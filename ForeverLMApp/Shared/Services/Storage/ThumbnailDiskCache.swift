@@ -12,7 +12,18 @@ import UIKit
 final class ThumbnailDiskCache: @unchecked Sendable {
     static let shared = ThumbnailDiskCache()
 
+    #if os(macOS)
+    /// The photographs of a Canvas's slides, whole and small
+    /// (`KnowledgeMapFigurePictures`), apart from the thumbnails: a canvas of
+    /// thousands of slides needs far more room than those, and in one folder
+    /// each launch threw most of them out, to be photographed again one by one
+    /// while their cards showed only a title.
+    static let slides = ThumbnailDiskCache(folder: "SlidePictures", diskBudget: 2048 * 1024 * 1024)
+    static let smallSlides = ThumbnailDiskCache(folder: "SlidePicturesSmall", diskBudget: 512 * 1024 * 1024)
+    #endif
+
     private let cacheDirectory: URL
+    private let diskBudget: Int64
 
     /// All encoding and file writes happen on this queue so callers (often the
     /// main actor) never block on JPEG encoding or disk I/O.
@@ -22,22 +33,24 @@ final class ThumbnailDiskCache: @unchecked Sendable {
     /// sources keeps gaining thumbnails, and without a cap none would ever go. Half a
     /// year, capped at 250 MB, outlasts any thumbnail a reader still scrolls
     /// past; anything evicted is re-fetched the next time its row is drawn.
-    private static let diskBudget: Int64 = 250 * 1024 * 1024
+    private static let thumbnailBudget: Int64 = 250 * 1024 * 1024
     private static let lifetime: TimeInterval = 180 * MemoryTutorScheduler.secondsPerDay
 
     /// Read and written only on `ioQueue`, which is what keeps the sweep to one
     /// per launch without a lock.
     private var hasSwept = false
 
-    private init() {
+    private init(folder: String = "Thumbnails", diskBudget: Int64 = ThumbnailDiskCache.thumbnailBudget) {
         let base = FileManager.default
             .urls(for: .cachesDirectory, in: .userDomainMask).first!
-        cacheDirectory = base.appendingPathComponent("Thumbnails", isDirectory: true)
+        cacheDirectory = base.appendingPathComponent(folder, isDirectory: true)
+        self.diskBudget = diskBudget
     }
 
     /// Test-only initializer that uses a custom cache directory.
     init(cacheDirectory: URL) {
         self.cacheDirectory = cacheDirectory
+        diskBudget = Self.thumbnailBudget
     }
 
     func cacheFileURL(for key: String) -> URL {
@@ -63,24 +76,37 @@ final class ThumbnailDiskCache: @unchecked Sendable {
         // inversion the Thread Performance Checker flags. A CGImage is
         // immutable and shares no lock with the image the UI is drawing.
         guard let snapshot = Self.snapshot(of: image) else { return }
-        let fileURL = cacheFileURL(for: key)
-        ioQueue.async { [cacheDirectory] in
-            let fm = FileManager.default
-            if !fm.fileExists(atPath: cacheDirectory.path) {
-                try? fm.createDirectory(at: cacheDirectory, withIntermediateDirectories: true)
-            }
-            if !self.hasSwept {
-                self.hasSwept = true
-                CacheDirectorySweep.sweep(
-                    directory: cacheDirectory,
-                    maximumBytes: Self.diskBudget,
-                    maximumAge: Self.lifetime
-                )
-            }
-
+        ioQueue.async {
             guard let data = Self.jpegData(from: snapshot) else { return }
-            try? data.write(to: fileURL, options: .atomic)
+            self.write(data, for: key)
         }
+    }
+
+    /// Writes a file already encoded, and returns once it is on disk.
+    func store(jpeg data: Data, for key: String) async {
+        await withCheckedContinuation { continuation in
+            ioQueue.async {
+                self.write(data, for: key)
+                continuation.resume()
+            }
+        }
+    }
+
+    /// Only on `ioQueue`.
+    private func write(_ data: Data, for key: String) {
+        let fm = FileManager.default
+        if !fm.fileExists(atPath: cacheDirectory.path) {
+            try? fm.createDirectory(at: cacheDirectory, withIntermediateDirectories: true)
+        }
+        if !hasSwept {
+            hasSwept = true
+            CacheDirectorySweep.sweep(
+                directory: cacheDirectory,
+                maximumBytes: diskBudget,
+                maximumAge: Self.lifetime
+            )
+        }
+        try? data.write(to: cacheFileURL(for: key), options: .atomic)
     }
 
     private static func snapshot(of image: PlatformImage) -> CGImage? {

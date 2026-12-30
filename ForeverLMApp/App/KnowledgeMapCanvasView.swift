@@ -1,3 +1,4 @@
+import OSLog
 import SwiftUI
 import UniformTypeIdentifiers
 import WebKit
@@ -7,6 +8,22 @@ import WebKit
 // writing in place, menus, keys and clicks are answered in
 // `KnowledgeMapCanvasView+Parity.swift`, and the native menu is built in
 // `KnowledgeMapCanvasMenu.swift`.
+
+/// A slide's picture as the Canvas's page asks for it: the card, and how many
+/// pixels wide it is drawn (`noteWant` in knowledge-map.js).
+struct KnowledgeMapPictureWant: Hashable {
+    var ref: String
+    var width: Int
+
+    /// The page's list, `[[ref, width]]`; anything else in it is left out.
+    static func list(_ value: Any?) -> [KnowledgeMapPictureWant] {
+        (value as? [Any] ?? []).compactMap { entry in
+            guard let pair = entry as? [Any], pair.count == 2, let ref = pair[0] as? String,
+                  let width = (pair[1] as? NSNumber)?.intValue, (1...KnowledgeMapFigureFiles.wholeWidth).contains(width) else { return nil }
+            return KnowledgeMapPictureWant(ref: ref, width: width)
+        }
+    }
+}
 
 /// The Map's plane: the renderer in `KnowledgeMapResources/` (built from
 /// `Web/KnowledgeMap/`), in a web view. It draws and takes pointer input; every
@@ -366,19 +383,33 @@ struct KnowledgeMapCanvasView: NSViewRepresentable {
 
         /// Each placed figure of a site, photographed from its page
         /// (`KnowledgeMapFigurePictures`, which keeps the photographs on disk),
-        /// sent whole, and its shape told to the model so the card is drawn
-        /// as tall as its figure. The live page can open immediately. Only
+        /// sent small, and its shape told to the model so the card is drawn
+        /// as tall as its figure. A sharper picture goes only of the cards the
+        /// page shows larger, when it asks (`servePictures`): a canvas can
+        /// hold thousands, more than a page can hold whole. The live page can
+        /// open immediately. Only
         /// its own version's photograph may follow it. Track the last key
         /// requested per ref so undo also requests a fresh picture.
         private var sentFigures: [String: String] = [:]
         private var pagesToPhotograph: [[KnowledgeMapFigureCard]] = []
         private var photographing = false
+        /// The pictures the page asked for last and has not been given, with
+        /// the width it draws each at; those being read; and those whose
+        /// photograph has to be taken first.
+        private var wantedPictures: [KnowledgeMapPictureWant] = []
+        private var picturesUnderWay: Set<KnowledgeMapPictureWant> = []
+        private var awaitingPhotograph: [String: Int] = [:]
+        /// The figures photographed again because their whole photograph was
+        /// gone, by cache key: once each, so a full disk starts no endless round.
+        private var photographedAgain: Set<String> = []
+        /// How many wanted pictures are read at once.
+        private static let wantedAtOnce = 4
         /// How many rounds of `sendFigurePictures` are reading kept pictures.
         private var readsUnderWay = 0
         /// How many pages are photographed at once, as many as cards' pages.
         private static let figurePagesAtOnce = 3
         /// How many kept pictures are sent at once.
-        private static let figuresAtOnce = 8
+        private static let figuresAtOnce = 48
         /// How often, at most, the cards are built again for the shapes of
         /// kept pictures while those are being sent.
         private static let shapesEvery: Duration = .seconds(1)
@@ -401,14 +432,15 @@ struct KnowledgeMapCanvasView: NSViewRepresentable {
                 for start in stride(from: 0, to: pending.count, by: Self.figuresAtOnce) {
                     guard let self else { return }
                     let batch = pending[start..<min(start + Self.figuresAtOnce, pending.count)].filter { self.isCurrentFigure($0) }
-                    let ready = await KnowledgeMapFigurePictures.shared.readyPictures(for: batch)
+                    let ready = await KnowledgeMapFigurePictures.shared.readyPictures(for: batch, width: KnowledgeMapFigureFiles.smallWidth)
                     let current = batch.filter { self.isCurrentFigure($0) }
                     wanted += current.filter { ready[$0.ref] == nil }
                     let pictures = ready.filter { ref, _ in current.contains { $0.ref == ref } }
                     let rebuilds = ContinuousClock.now - shapesAt > Self.shapesEvery
                     if rebuilds { shapesAt = .now }
                     self.model.noteFigureAspects(pictures.mapValues(\.aspect), rebuilds: rebuilds)
-                    await self.push(pictures)
+                    await self.push(pictures, width: KnowledgeMapFigureFiles.smallWidth)
+                    await self.giveFigures(current)
                 }
                 guard let self else { return }
                 self.readsUnderWay -= 1
@@ -424,20 +456,85 @@ struct KnowledgeMapCanvasView: NSViewRepresentable {
             guard !current.isEmpty else { return }
             let pages = Dictionary(grouping: current) { "\($0.artifactID)|\($0.page)" }
             pagesToPhotograph.append(contentsOf: pages.sorted { $0.key > $1.key }.map(\.value))
-            guard !photographing else { return }
+            startPhotographing()
+        }
+
+        private func startPhotographing() {
+            guard !photographing, !pagesToPhotograph.isEmpty else { return }
             photographing = true
             Task { [weak self] in
-                while let self {
-                    let count = min(Self.figurePagesAtOnce, self.pagesToPhotograph.count)
-                    guard count > 0 else {
-                        self.photographing = false
-                        return
+                // The next page starts as soon as one is done, the last of the
+                // line first: a slow page holds up none of the others.
+                await withTaskGroup(of: Void.self) { group in
+                    var running = 0
+                    while true {
+                        while running < Self.figurePagesAtOnce, let page = self?.pagesToPhotograph.popLast() {
+                            running += 1
+                            group.addTask { @MainActor [weak self] in await self?.sendFigures(page) }
+                        }
+                        guard await group.next() != nil else { break }
+                        running -= 1
                     }
-                    let round = self.pagesToPhotograph.suffix(count).map { group in
-                        Task { @MainActor in await self.sendFigures(group) }
+                }
+                self?.photographing = false
+                // Any that joined the line as its last page was finished.
+                self?.startPhotographing()
+            }
+        }
+
+        /// What the page shows and has no picture of, or none as sharp as it
+        /// is drawn: read from disk a few at once, the page's latest list
+        /// alone, so what was scrolled past is not read.
+        private func servePictures() {
+            while picturesUnderWay.count < Self.wantedAtOnce, let index = wantedPictures.firstIndex(where: { !picturesUnderWay.contains($0) }) {
+                let want = wantedPictures.remove(at: index)
+                guard let figure = model.figureCards[want.ref], isCurrentFigure(figure) else { continue }
+                picturesUnderWay.insert(want)
+                Task { [weak self] in
+                    let picture = await KnowledgeMapFigurePictures.shared.readyPictures(for: [figure], width: want.width)
+                    guard let self else { return }
+                    if self.isCurrentFigure(figure) {
+                        if picture.isEmpty {
+                            self.photographFirst(figure, width: want.width)
+                        } else {
+                            await self.push(picture, width: want.width)
+                        }
                     }
-                    self.pagesToPhotograph.removeLast(count)
-                    for page in round { await page.value }
+                    self.picturesUnderWay.remove(want)
+                    self.servePictures()
+                }
+            }
+        }
+
+        /// A card on screen whose photograph is not kept goes ahead of the
+        /// line, which can be thousands long.
+        private func photographFirst(_ figure: KnowledgeMapFigureCard, width: Int) {
+            awaitingPhotograph[figure.ref] = width
+            if let index = pagesToPhotograph.lastIndex(where: { $0.contains { $0.ref == figure.ref } }) {
+                pagesToPhotograph.append(pagesToPhotograph.remove(at: index))
+            } else if !KnowledgeMapFigurePictures.shared.isMissing(figure),
+                      photographedAgain.insert(KnowledgeMapFigurePictures.cacheKey(figure)).inserted {
+                queuePhotographs([figure])
+            }
+        }
+
+        /// The pictures an export of `refs` at `scale` draws, as sharp as it
+        /// draws them, brought to the page before it is drawn. One with no
+        /// photograph yet is left as it is.
+        func bringExportPictures(scale: Double, refs: String) async throws {
+            let answer = try await webView?.evaluateJavaScript("window.knowledgeMap ? window.knowledgeMap.picturesForExport(\(scale), \(refs)) : []")
+            let wants = KnowledgeMapPictureWant.list(answer)
+            for (width, group) in Dictionary(grouping: wants, by: \.width) {
+                for start in stride(from: 0, to: group.count, by: 16) {
+                    let figures = group[start..<min(start + 16, group.count)].compactMap { model.figureCards[$0.ref] }
+                    let pictures = await KnowledgeMapFigurePictures.shared.readyPictures(for: figures, width: width)
+                    let list: [[String: Any]] = figures.compactMap { figure in
+                        pictures[figure.ref].map { ["ref": figure.ref, "tier": width, "live": figure.liveAddress, "src": $0.dataURL] }
+                    }
+                    guard !list.isEmpty, let webView else { continue }
+                    _ = try await webView.callAsyncJavaScript(
+                        "await window.knowledgeMap.setExportPictures(pictures)", arguments: ["pictures": list], in: nil, contentWorld: .page
+                    )
                 }
             }
         }
@@ -453,9 +550,9 @@ struct KnowledgeMapCanvasView: NSViewRepresentable {
             let wanted = group.filter { isCurrentFigure($0) }
             guard !wanted.isEmpty else { return }
             let pictures = await KnowledgeMapFigurePictures.shared.pictures(for: wanted)
-            let encoded = await KnowledgeMapFigurePictures.encoded(pictures)
+            let small = await KnowledgeMapFigurePictures.small(pictures)
             let current = wanted.filter { isCurrentFigure($0) }
-            let shown = encoded.filter { ref, _ in current.contains { $0.ref == ref } }
+            let shown = small.filter { ref, _ in current.contains { $0.ref == ref } }
             var aspects = shown.mapValues(\.aspect)
             for figure in current where pictures[figure.ref] == nil {
                 if KnowledgeMapFigurePictures.shared.isMissing(figure) {
@@ -467,27 +564,39 @@ struct KnowledgeMapCanvasView: NSViewRepresentable {
                 }
             }
             model.noteFigureAspects(aspects)
-            await push(shown)
+            await push(shown, width: KnowledgeMapFigureFiles.smallWidth)
+            await giveFigures(current)
+            // The page waits for these larger, and does not ask twice.
+            for figure in current {
+                guard let width = awaitingPhotograph.removeValue(forKey: figure.ref), width > KnowledgeMapFigureFiles.smallWidth else { continue }
+                wantedPictures.append(KnowledgeMapPictureWant(ref: figure.ref, width: width))
+            }
+            servePictures()
         }
 
-        /// Gives the page `pictures`, and waits until it has them, so that
-        /// thousands do not pile up in front of it.
-        private func push(_ pictures: [String: KnowledgeMapFigurePicture]) async {
+        /// Gives the page `pictures`, asked for at `width`, and waits until it
+        /// has them, so that thousands do not pile up in front of it.
+        private func push(_ pictures: [String: KnowledgeMapFigurePicture], width: Int) async {
             guard !pictures.isEmpty else { return }
             // The width its page laid it out at: its live view lays the page
             // out as wide, so it reflows as photographed.
             call("setLiveWidths", json(pictures.mapValues(\.width)))
-            let batch = pictures.compactMapValues(\.dataURL)
-            guard !batch.isEmpty else { return }
-            let versions = batch.keys.reduce(into: [String: String]()) { result, ref in
-                result[ref] = model.figureCards[ref]?.liveAddress
-            }
             // Written by hand: a data URL made here is base64, with nothing
             // to escape, and the encoder reads each of its letters.
-            let images = batch.map { ref, dataURL in json(ref) + ":\"" + dataURL + "\"" }.joined(separator: ",")
-            givePictures(batch)
+            let list = pictures.map { ref, picture in
+                "{\"ref\":\(json(ref)),\"tier\":\(width),\"live\":\(json(model.figureCards[ref]?.liveAddress)),\"src\":\"\(picture.dataURL)\"}"
+            }.joined(separator: ",")
             await withCheckedContinuation { continuation in
-                run("setThumbnails", ["{" + images + "}", json(versions)]) { continuation.resume() }
+                run("setPictures", ["[" + list + "]"]) { continuation.resume() }
+            }
+        }
+
+        /// Another member of a shared canvas is given a slide's picture as
+        /// large as they can come to look at it: its page is not on their Mac.
+        private func giveFigures(_ figures: [KnowledgeMapFigureCard]) async {
+            for figure in figures where needsGiving(figure.ref) {
+                let picture = await KnowledgeMapFigurePictures.shared.readyPictures(for: [figure], width: Int(Self.pictureSize))[figure.ref]
+                if let picture, isCurrentFigure(figure) { givePictures([figure.ref: picture.dataURL]) }
             }
         }
 
@@ -652,10 +761,33 @@ struct KnowledgeMapCanvasView: NSViewRepresentable {
             run(method, arguments)
         }
 
+        /// The view the page last told of, and the one to go back to once a
+        /// page that was ended is loaded again.
+        private var lastView: KnowledgeMapViewport?
+        private var lostView: KnowledgeMapViewport?
+        private var endedAt: [ContinuousClock.Instant] = []
+
+        /// macOS ended the page (out of memory, or it crashed): it is loaded
+        /// again, given everything again and put back where it was. One that
+        /// ends three times in a minute is left, with a word on why.
+        func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
+            let now = ContinuousClock.now
+            endedAt = endedAt.filter { now - $0 < .seconds(60) } + [now]
+            Logger(subsystem: Bundle.main.bundleIdentifier ?? "ForeverLM", category: "Canvas")
+                .error("The canvas's page was ended by the system; ended \(self.endedAt.count) times in a minute")
+            isReady = false
+            lostView = lastView ?? lostView
+            guard endedAt.count < 3 else {
+                model.rendererError = "The Canvas stopped several times in a row. Close it and open it again."
+                return
+            }
+            webView.reload()
+        }
+
         /// `done` is called once the page has run it, or cannot.
         private func run(_ method: String, _ arguments: [String], done: @escaping @MainActor () -> Void = {}) {
             guard let webView else { return done() }
-            if method == "setThumbnails" { lastPicturesAt = .now }
+            if method == "setThumbnails" || method == "setPictures" { lastPicturesAt = .now }
             let script = "window.knowledgeMap && window.knowledgeMap.\(method)(\(arguments.joined(separator: ",")));"
             webView.evaluateJavaScript(script) { [weak self] _, error in
                 Task { @MainActor in done() }
@@ -670,11 +802,20 @@ struct KnowledgeMapCanvasView: NSViewRepresentable {
             guard message.isFrom(.appFile),
                   let body = message.body as? [String: Any], let type = body["type"] as? String else { return }
             // Nothing an agent's page says is anyone's act.
-            if role == .agent, type != "ready", type != "error" { return }
+            if role == .agent, !["ready", "error", "pictures"].contains(type) { return }
             switch type {
+            case "pictures":
+                wantedPictures = KnowledgeMapPictureWant.list(body["wants"])
+                servePictures()
             case "ready":
                 isReady = true
+                // A page that had to be loaded again has none of its pictures.
+                for task in [thumbnailTask, pictureTask, clipTask, pageTask] { task?.cancel() }
+                sentThumbnails.removeAll()
+                sentPictures.removeAll()
                 sentFigures.removeAll()
+                wantedPictures.removeAll()
+                awaitingPhotograph.removeAll()
                 pushedContent = -1
                 pushedLayout = -1
                 pushedLens = -1
@@ -690,6 +831,16 @@ struct KnowledgeMapCanvasView: NSViewRepresentable {
                 // whole map on its own.
                 if role != .agent { KnowledgeMapDisplayExtension.shared.canvasReady(self) }
                 sync()
+                if let lostView, let webView, lostView.span.w > 0 {
+                    // Where the learner was, not the whole canvas.
+                    let scale = Double(webView.bounds.width) / lostView.span.w
+                    callRenderer("setCamera", jsonObject: [
+                        "scale": scale, "stays": true,
+                        "ox": Double(webView.bounds.width) / 2 - lostView.center.x * scale,
+                        "oy": Double(webView.bounds.height) / 2 - lostView.center.y * scale,
+                    ])
+                }
+                lostView = nil
                 installRendererHooks()
                 followAgents()
             case "camera":
@@ -788,6 +939,7 @@ struct KnowledgeMapCanvasView: NSViewRepresentable {
                 if let span = body["span"] as? [String: Any], let w = KnowledgeMapModel.proposalNumber(span["w"]), let h = KnowledgeMapModel.proposalNumber(span["h"]) {
                     view.span = (w, h)
                 }
+                lastView = view
                 view.visibleRefs = body["visibleRefs"] as? [String] ?? []
                 view.visibleRegionIDs = body["visibleRegionIDs"] as? [String] ?? []
                 // The zoom readout, and whether anything is in view (Back to content).

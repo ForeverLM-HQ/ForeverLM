@@ -144,6 +144,12 @@ extension KnowledgeMapCanvasView.Coordinator {
         }
     }
 
+    /// Whether the other members have no picture of this card as it is now.
+    func needsGiving(_ ref: String) -> Bool {
+        guard role == .pane, let shared = model.shared, shared.canEdit, isPlacedPicture(ref), !model.drawsForeignPicture(ref) else { return false }
+        return model.sharedPictures.wants(ref, version: pictureVersion(of: ref), from: shared.personID)
+    }
+
     /// The pictures drawn before the canvas was shared, or before their card was placed, are drawn
     /// again once: what the page was given is not kept here.
     private func drawPicturesAgain() {

@@ -1102,6 +1102,7 @@
       ctx.fillRect(0, 0, W, H)
       drawGrid(W, H)
       if (awaitingCards()) return
+      if (!state.exporting) { drawCount += 1; wants = new Map() }
       stepFeet(now)
       stepCovers(now)
       copiesLeft = state.exporting ? Infinity : 6
@@ -1349,6 +1350,8 @@
       if (state.exporting) return
       drawPeers(now)
       drawAgents(now)
+      trimSharps()
+      if (!wantsTimer) wantsTimer = setTimeout(postWants, WANTS_MS)
       positionLive()
       positionCoverSpot()
       drawMinimap()
@@ -1966,7 +1969,8 @@
     // world's size, with the selection, hover, handles and overlays left out.
     function drawnOffscreen(b, s, paint) {
       const off = document.createElement('canvas')
-      off.width = Math.max(1, Math.ceil(b.w * s)); off.height = Math.max(1, Math.ceil(b.h * s))
+      const W = Math.max(1, Math.ceil(b.w * s)), H = Math.max(1, Math.ceil(b.h * s))
+      off.width = state.sizing ? 1 : W; off.height = state.sizing ? 1 : H
       const keep = {
         ctx, view: state.view, scale: state.scale, ox: state.ox, oy: state.oy, selection: state.selection,
         selectedRegion: state.selectedRegion, selectedEdge: state.selectedEdge, hover: state.hover, drag: state.drag,
@@ -1980,15 +1984,15 @@
       try {
         ctx = off.getContext('2d')
         state.exporting = true
-        state.view = { w: off.width, h: off.height }
+        state.view = { w: W, h: H }
         state.scale = s; state.ox = -b.x * s; state.oy = -b.y * s
         state.selection = new Set(); state.selectedRegion = null; state.selectedEdge = null; state.hover = null; state.drag = null
         state.ghostSelected = null; state.ghostHover = null; state.highlight = new Set(); state.marks = new Set(); state.review = null
         state.proposals = null; state.lasso = null; state.pendingIdeas = []
         state.bundleCache = null
         state.regionRefs = null
-        paint(off.width, off.height)
-        url = off.toDataURL('image/png')
+        paint(W, H)
+        if (!state.sizing) url = off.toDataURL('image/png')
       } finally {
         ctx = keep.ctx
         state.exporting = false
@@ -2662,8 +2666,15 @@
     const SMALL_WIDTHS = [320, 160, 80]
     const smallCopies = new WeakMap()
     let copiesLeft = 0
-    function fitted(img, width) {
+    function fitted(img, width, ref) {
       const need = width * (state.exporting ? 1 : window.devicePixelRatio || 1)
+      const kept = ref && smalls.get(ref)
+      if (kept) {
+        const best = need <= kept.naturalWidth ? kept : img
+        // Drawn far smaller than it is, a picture is averaged and not sampled.
+        ctx.imageSmoothingQuality = best.naturalWidth > need * 2 ? 'medium' : 'low'
+        return best
+      }
       if (need > SMALL_WIDTHS[0] || img.naturalWidth <= SMALL_WIDTHS[0]) return img
       let copies = smallCopies.get(img)
       if (!copies) {
@@ -2687,15 +2698,90 @@
       return best
     }
 
+    // ---- Slides' pictures, no larger than they are seen
+    //
+    // A canvas can hold thousands of slides (product owner, 2026-12-30: "make
+    // sure this is supported to have a lot of cards"), and all of their
+    // pictures at full size are more than a page can hold: WebKit ends the
+    // page, and every slide is only its title until it is sent again. So the
+    // page keeps a small picture of each for good (`smalls`), and has a sharper
+    // one (`sharps`) only of the slides on screen, as wide as they are drawn
+    // there. It asks for those by what the last frame drew (`postWants`), and
+    // lets the ones seen longest ago go past SHARP_PIXELS. Until a sharper one
+    // comes the picture it has is drawn larger, never the title.
+    // `state.thumbs` holds the best there is of each.
+    const TIERS = [160, 320, 640, 1280, 4096]
+    const SHARP_PIXELS = 64e6, WANTS_MS = 90, WANTS_MAX = 400
+    const smalls = new Map(), sharps = new Map(), pictureAsks = new Map(), pinned = new Set()
+    let wants = null, wantsTimer = 0, wantsPosted = '[]', drawCount = 0
+    // Notes that `node` is drawn `width` points wide in this frame.
+    function noteWant(node, width) {
+      if (!node.live || !wants || (state.exporting && !state.sizing)) return
+      const need = width * (state.exporting ? 1 : window.devicePixelRatio || 1)
+      const tier = TIERS.find(t => t >= need * 0.95) || TIERS[TIERS.length - 1]
+      const sharp = sharps.get(node.ref)
+      if (sharp && !state.exporting) sharp.seen = drawCount
+      if (tier === TIERS[0] ? smalls.has(node.ref) : sharp && (sharp.tier === tier || (state.exporting && sharp.tier > tier))) return
+      wants.set(node.ref, tier)
+    }
+    function postWants() {
+      wantsTimer = 0
+      const list = [...(wants || [])].slice(0, WANTS_MAX), said = JSON.stringify(list)
+      if (said === wantsPosted) return
+      wantsPosted = said
+      host.post('pictures', { wants: list })
+    }
+    function trimSharps() {
+      let pixels = 0
+      for (const s of sharps.values()) pixels += s.pixels
+      if (pixels <= SHARP_PIXELS) return
+      for (const [ref, s] of [...sharps].sort((a, b) => a[1].seen - b[1].seen)) {
+        if (pixels <= SHARP_PIXELS || s.seen === drawCount) return
+        if (pinned.has(ref) || !smalls.has(ref)) continue
+        sharps.delete(ref)
+        state.thumbs.set(ref, smalls.get(ref))
+        pixels -= s.pixels
+      }
+    }
+    function dropPictures(ref) {
+      state.thumbs.delete(ref); state.thumbsAsked.delete(ref)
+      smalls.delete(ref); sharps.delete(ref)
+      pictureAsks.delete(ref + ' small'); pictureAsks.delete(ref + ' sharp')
+      // What it lacks is asked for again, though the list may read the same.
+      wantsPosted = ''
+    }
+    // One picture as the Mac sends it, `tier` being the width it was asked for.
+    // Resolves once it can be drawn, or cannot.
+    function takePicture(ref, src, tier) {
+      const isSmall = tier <= TIERS[0], ask = ref + (isSmall ? ' small' : ' sharp')
+      return new Promise(done => {
+        const img = new Image()
+        pictureAsks.set(ask, img)
+        img.onerror = () => done()
+        img.onload = () => {
+          if (pictureAsks.get(ask) === img) {
+            pictureAsks.delete(ask)
+            if (isSmall) smalls.set(ref, img)
+            else sharps.set(ref, { img, tier, pixels: img.naturalWidth * img.naturalHeight, seen: drawCount })
+            if (!isSmall || !sharps.has(ref)) state.thumbs.set(ref, img)
+            redraw()
+          }
+          done()
+        }
+        img.src = src
+      })
+    }
+
     // A source's picture, filling the box (cropped to it), or false when
     // there is none yet.
     function drawThumb(node, x, y, w, h, r) {
+      noteWant(node, w)
       const img = state.thumbs.get(node.ref)
       if (!img || !img.complete || !img.naturalWidth) return false
       const k = Math.max(w / img.naturalWidth, h / img.naturalHeight)
       const iw = img.naturalWidth * k, ih = img.naturalHeight * k
       ctx.save(); roundRect(x, y, w, h, r); ctx.clip()
-      ctx.drawImage(fitted(img, iw), x + (w - iw) / 2, y + (h - ih) / 2, iw, ih)
+      ctx.drawImage(fitted(img, iw, node.ref), x + (w - iw) / 2, y + (h - ih) / 2, iw, ih)
       ctx.restore()
       return true
     }
@@ -2726,6 +2812,7 @@
       ctx.globalAlpha = alpha * base
       const radius = Math.max(2, 10 * s)
       const ringed = !ghost && (state.selection.has(node.ref) || state.highlight.has(node.ref) || state.marks.has(node.ref))
+      noteWant(node, w)
       const img = state.thumbs.get(node.ref)
       const ready = !!(img && img.complete && img.naturalWidth)
       // A new slide can play before the photographer gets to its page.
@@ -2761,7 +2848,7 @@
           const iw = img.naturalWidth * k, ih = img.naturalHeight * k
           if (iw > 0 && ih > 0) {
             ctx.save(); roundRect(x, y, fw, fh, radius); ctx.clip()
-            ctx.drawImage(fitted(img, iw), x + (fw - iw) / 2, y + (Math.max(2, hb) - ih) / 2, iw, ih)
+            ctx.drawImage(fitted(img, iw, node.ref), x + (fw - iw) / 2, y + (Math.max(2, hb) - ih) / 2, iw, ih)
             ctx.restore()
           }
           ctx.strokeStyle = tc ? withAlpha(tc, 0.7) : c.hairline; ctx.lineWidth = 1
@@ -9406,8 +9493,7 @@
         const next = new Map((content.nodes || []).map(n => [n.ref, n]))
         for (const node of state.nodes) {
           if (!node.live || node.live === next.get(node.ref)?.live) continue
-          state.thumbs.delete(node.ref)
-          state.thumbsAsked.delete(node.ref)
+          dropPictures(node.ref)
           state.live.get(node.ref)?.wrap.remove()
           state.live.delete(node.ref)
           if (!next.has(node.ref)) state.liveWidths.delete(node.ref)
@@ -9709,6 +9795,8 @@
         if (cam.restores && holdsAim()) { state.lastCam = null; keepAim(); reportCamera(); return }
         stopCamera()
         pendingFit = null
+        // Loaded again where it was: the first cards don't fit it to them.
+        if (cam.stays) state.firstContent = false
         if (cam.eases && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
           flyCamera(clamp(cam.scale, MIN_SCALE, MAX_SCALE), cam.ox, cam.oy, 320, () => {
             state.joining = false
@@ -9790,11 +9878,35 @@
       liveFigures() {
         return [...state.live].map(([ref, v]) => ({ ref, url: v.url, loaded: !!v.loaded, h: v.h, interactive: v.wrap.style.pointerEvents === 'auto' }))
       },
+      // Slides' pictures at the widths asked for (`pictures`) or, unasked, small:
+      // [{ref, tier, live, src}], `live` being the page each is a picture of.
+      setPictures(pictures) {
+        for (const p of pictures || []) if (state.byRef.get(p.ref)?.live === p.live) takePicture(p.ref, p.src, p.tier)
+      },
+      // What an export of `refs` at `scale` draws that is not here as sharp:
+      // [[ref, tier]]. `setExportPictures` brings those and resolves once they
+      // can be drawn; they stay until `endExport`.
+      picturesForExport(scale, refs) {
+        const keep = wants
+        wants = new Map()
+        state.sizing = true
+        try { api.exportImage(scale, refs); return [...wants] } finally { state.sizing = false; wants = keep }
+      },
+      async setExportPictures(pictures) {
+        const mine = (pictures || []).filter(p => state.byRef.get(p.ref)?.live === p.live)
+        for (const p of mine) pinned.add(p.ref)
+        await Promise.all(mine.map(p => takePicture(p.ref, p.src, p.tier)))
+      },
+      endExport() { pinned.clear(); redraw() },
+      // How many pictures are held, and the pixels of the sharp ones, for checks.
+      pictureCounts() {
+        return { small: smalls.size, sharp: sharps.size, pixels: [...sharps.values()].reduce((sum, s) => sum + s.pixels, 0) }
+      },
       // Pictures as the Mac renders them: {ref: data URL}, merged in batches.
       setThumbnails(thumbs, liveURLs) {
         for (const [ref, src] of Object.entries(thumbs || {})) {
           if (liveURLs && state.byRef.get(ref)?.live !== liveURLs[ref]) continue
-          if (!src) { state.thumbs.delete(ref); state.thumbsAsked.delete(ref); continue }
+          if (!src) { dropPictures(ref); continue }
           // A card keeps the picture it has until the new one can be drawn.
           const img = new Image(), had = state.thumbs.get(ref)
           state.thumbsAsked.set(ref, img)
