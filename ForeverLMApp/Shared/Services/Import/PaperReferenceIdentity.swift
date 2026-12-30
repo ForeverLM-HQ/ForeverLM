@@ -1,3 +1,4 @@
+import AppKit
 import Foundation
 import PDFKit
 
@@ -291,8 +292,7 @@ enum PrintedCitationReader {
         var citedOrdinals: Set<Int> { Set(citations.flatMap(\.ordinals)) }
     }
 
-    /// Reads the whole paper. Slow (every page's text, and the place of every number that may
-    /// be raised), so never on the main actor.
+    /// Reads the whole paper. Slow (every page's text, and how it is set), so never on the main actor.
     static func read(_ document: PDFDocument, references: [PaperReference]) -> Reading {
         var reading = Reading()
         let list = ReferenceList(references)
@@ -366,30 +366,39 @@ enum PrintedCitationReader {
         pattern: #"(?<=[\p{L}.,;:)\]”"’'%?!])[ \x{00A0}\x{2009}\x{200A}\x{202F}]?(\d{1,3}(?:\s?[,\-\x{2010}-\x{2014}\x{2212}]\s?\d{1,3})*)(?![\d+\p{L}])"#
     )
 
+    /// Where PDFKit's text keeps how far a character stands above its line. The place of a
+    /// selection cannot say it: a raised number's box is as high as the line's.
+    private static let baselineOffset = NSAttributedString.Key("CTBaselineOffset")
+
     /// The raised numbers on a page that name entries. The text only says where a number
-    /// stands; that it is raised is read from the page: smaller than the character before it,
-    /// and higher.
+    /// stands; that it is raised is read from how it is set beside the character before it.
     private static func raised(on page: PDFPage, text: String, isFirstPage: Bool, list: ReferenceList) -> [Mark] {
         guard list.isNumbered else { return [] }
         let ns = text as NSString
-        return raisedCandidates(in: text, isFirstPage: isFirstPage).compactMap { range -> Mark? in
-            guard let ordinals = list.ordinals(named: ns.substring(with: range)) else { return nil }
+        let named = raisedCandidates(in: text, isFirstPage: isFirstPage).compactMap { range in
+            list.ordinals(named: ns.substring(with: range)).map { (range: range, ordinals: $0) }
+        }
+        guard !named.isEmpty, let set = page.attributedString, set.length == ns.length else { return [] }
+        func setting(_ index: Int) -> (size: CGFloat, offset: CGFloat)? {
+            let attributes = set.attributes(at: index, effectiveRange: nil)
+            guard let font = attributes[.font] as? NSFont else { return nil }
+            let offset = (attributes[baselineOffset] ?? attributes[.baselineOffset]) as? NSNumber
+            return (font.pointSize, CGFloat(offset?.doubleValue ?? 0))
+        }
+        return named.compactMap { range, ordinals -> Mark? in
             var before = range.location - 1
             while before >= 0, let scalar = Unicode.Scalar(ns.character(at: before)), CharacterSet.whitespaces.contains(scalar) { before -= 1 }
-            guard before >= 0,
-                  let own = page.selection(for: NSRange(location: range.location, length: 1))?.bounds(for: page),
-                  let word = page.selection(for: NSRange(location: before, length: 1))?.bounds(for: page),
-                  isRaised(own, beside: word) else { return nil }
+            guard before >= 0, let own = setting(range.location), let word = setting(before),
+                  isRaised(size: own.size, offset: own.offset, besideSize: word.size, offset: word.offset) else { return nil }
             return Mark(range: range, ordinals: ordinals, style: .superscript)
         }
     }
 
-    static func isRaised(_ box: CGRect, beside word: CGRect) -> Bool {
-        guard box.height > 0, word.height > 0 else { return false }
-        return box.height < word.height * 0.85
-            && box.midY > word.midY + word.height * 0.08
-            && box.midY - word.midY < word.height
-            && box.minX >= word.minX
+    /// Smaller than the text and well above its line. Measured in a Nature Communications
+    /// paper: six tenths of the text's size, four tenths of it up; plain text strays by less
+    /// than a thousandth.
+    static func isRaised(size: CGFloat, offset: CGFloat, besideSize: CGFloat, offset besideOffset: CGFloat) -> Bool {
+        size > 0 && size < besideSize * 0.9 && offset - besideOffset > besideSize * 0.12
     }
 
     /// The numbers in a page's text that could be raised citations: straight after a word or its
