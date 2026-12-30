@@ -517,6 +517,7 @@ struct SlideStoryView: View {
         .foregroundStyle(.white)
         .onAppear {
             takeDraft()
+            if hasTold, let about = session.about.first { shown = about }
             if isRevealed { reveal() }
         }
         .onChange(of: session.index) { _, _ in
@@ -601,23 +602,36 @@ struct SlideStoryView: View {
     private var strip: some View {
         HStack(spacing: 10) {
             stepButton(-1, "chevron.left", "Previous Slide", "[", .leftArrow)
-            ScrollViewReader { proxy in
-                ScrollView(.horizontal) {
-                    LazyHStack(spacing: 10) {
-                        ForEach(Array(session.line.enumerated()), id: \.element) { offset, id in stripSlide(id, number: offset + 1) }
-                    }
-                    .padding(.vertical, 3)
-                    .padding(.horizontal, 3)
+            // A few slides stand in the middle; more than fit scroll.
+            if session.line.count <= 16 {
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: 10) { stripSlides }.padding(3)
+                    scrollingStrip
                 }
-                .scrollIndicators(.never)
-                .onChange(of: shown) { _, shown in
-                    withAnimation(reduceMotion ? nil : .easeOut(duration: 0.2)) { proxy.scrollTo(shown, anchor: .center) }
-                }
-                .onAppear { proxy.scrollTo(shown, anchor: .center) }
+            } else {
+                scrollingStrip
             }
             stepButton(1, "chevron.right", "Next Slide", "]", .rightArrow)
         }
+        .frame(maxWidth: .infinity)
         .frame(height: Self.thumb.height + 26)
+    }
+
+    private var stripSlides: some View {
+        ForEach(Array(session.line.enumerated()), id: \.element) { offset, id in stripSlide(id, number: offset + 1) }
+    }
+
+    private var scrollingStrip: some View {
+        ScrollViewReader { proxy in
+            ScrollView(.horizontal) {
+                LazyHStack(spacing: 10) { stripSlides }.padding(3)
+            }
+            .scrollIndicators(.never)
+            .onChange(of: shown) { _, shown in
+                withAnimation(reduceMotion ? nil : .easeOut(duration: 0.2)) { proxy.scrollTo(shown, anchor: .center) }
+            }
+            .onAppear { proxy.scrollTo(shown, anchor: .center) }
+        }
     }
 
     private func stepButton(_ by: Int, _ symbol: String, _ name: String, _ key: KeyEquivalent, _ arrow: KeyEquivalent) -> some View {
@@ -631,6 +645,7 @@ struct SlideStoryView: View {
         // The arrow keys are the text's, except while speaking: then they turn the slides.
         .keyboardShortcut(speech.phase == .idle ? key : arrow, modifiers: speech.phase == .idle ? .command : [])
         .disabled(!session.line.indices.contains(index + by))
+        .opacity(session.line.indices.contains(index + by) ? 1 : 0.3)
         .help("\(name) (⌘\(String(key.character)))")
         .accessibilityLabel(name)
     }
@@ -638,6 +653,7 @@ struct SlideStoryView: View {
     private func stripSlide(_ id: String, number: Int) -> some View {
         let isShown = session.line.indices.contains(index) && session.line[index] == id
         let isCovered = hasTold && session.covered.contains(id)
+        let isAsked = hasTold && !isRevealed && session.about.contains(id)
         return Button { shown = id } label: {
             VStack(spacing: 5) {
                 SlideReviewStill(id: id, pictures: pictures, fills: true)
@@ -650,16 +666,17 @@ struct SlideStoryView: View {
                 HStack(spacing: 3) {
                     Text("\(number)").monospacedDigit()
                     if isCovered { Image(systemName: "checkmark").imageScale(.small) }
+                    if isAsked { Image(systemName: "questionmark").imageScale(.small) }
                 }
                 .font(Metrics.smallFont)
-                .foregroundStyle(.white.opacity(isShown ? 1 : 0.7))
+                .foregroundStyle(.white.opacity(isShown || isAsked ? 1 : 0.7))
             }
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .id(id)
         .accessibilityLabel("Slide \(number)")
-        .accessibilityValue(isCovered ? "In your story" : "")
+        .accessibilityValue(isAsked ? "The question is about this slide" : isCovered ? "In your story" : "")
         .accessibilityAddTraits(isShown ? .isSelected : [])
     }
 
@@ -1117,6 +1134,7 @@ private struct SlideReviewStill: View {
             .overlay {
                 if let image {
                     Image(decorative: image, scale: 2).resizable().aspectRatio(contentMode: fills ? .fill : .fit)
+                        .clipShape(RoundedRectangle(cornerRadius: fills ? 0 : 10, style: .continuous))
                 }
             }
             .clipped()
