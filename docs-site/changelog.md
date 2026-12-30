@@ -57,6 +57,7 @@ ForeverLM follows [semantic versioning](https://semver.org) against its public s
 - **Assistants can save slides straight into a deck.** `save_slides` takes a `deck`, and `save_slide_deck` makes one from slides you have, from a slide on a canvas with everything under it, or from a talk or a PDF, each page a slide.
 - **An update installs by itself on every Mac that has automatic updates on.** Where updates were already set to download in the background, one could wait, ready, for an hour or longer after you had left the Mac.
 - **Less to wait for when the Mac wakes.** Two small pieces of work, for the day's plan and for the bell, no longer add to a pause as you come back to the Mac.
+- **A change on a canvas with thousands of slides no longer holds up the app.** The Mac now gives the canvas only the cards that changed, where it gave it all of them again each time, and an assistant's check of the layout (`lint_canvas`) takes far less time on a canvas with many stacks.
 
 ## 1.7.26 (build 426) — 2026-12-30
 

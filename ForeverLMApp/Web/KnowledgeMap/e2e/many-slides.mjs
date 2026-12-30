@@ -116,6 +116,20 @@ try {
     return [dropped, map.pictureCounts().small]
   })
   assert.deepEqual(late, [COUNT - 1, COUNT - 1])
+
+  // Only what changed is sent: the other slides keep their pictures and places.
+  const changed = await page.evaluate(async () => {
+    const map = window.knowledgeMap, [first, second] = window.refs, count = () => Object.keys(map.drawn().cards).length
+    const before = map.pictureCounts().small
+    map.changeContent({ nodes: [{ ...window.nodes[1], live: window.nodes[1].live + '&v=2' }], gone: [first], partial: false })
+    const after = map.pictureCounts().small
+    map.fit(); await new Promise((done) => setTimeout(done, 900))
+    const without = [count(), !!map.drawn().cards[first], !!map.drawn().cards[second]]
+    map.changeContent({ nodes: [{ ...window.nodes[0] }], gone: [], order: window.refs, partial: false })
+    await new Promise((done) => setTimeout(done, 300))
+    return { dropped: before - after, without, whole: count() }
+  })
+  assert.deepEqual(changed, { dropped: 1, without: [COUNT - 1, false, true], whole: COUNT })
   assert.deepEqual(errors, [])
   console.log('many slides: ok', { COUNT, farFrameMs: far.median, mostPixels: Math.round(most / 1e6) + 'M' })
 } finally {

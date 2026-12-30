@@ -1460,6 +1460,48 @@ struct KnowledgeMapContent: Encodable, Equatable, Sendable {
     var partial: Bool? = nil
 }
 
+/// What of the cards changed since the page was last given them, so that one
+/// new card does not send thousands again. The page puts them together
+/// (`changeContent` in knowledge-map.js).
+struct KnowledgeMapContentChange: Encodable, Equatable, Sendable {
+    /// The cards that are new or not as they were.
+    var nodes: [KnowledgeMapNode]
+    /// The cards that are no longer there.
+    var gone: [String]
+    /// Every card in its order, when that is not the order they had with the
+    /// new ones after them.
+    var order: [String]?
+    /// All of them when any changed; nil when none did.
+    var links: [KnowledgeMapLink]?
+    var notebooks: [KnowledgeMapNotebook]?
+    var partial: Bool
+
+    /// Nil when only the whole content will do: a card is there twice.
+    init?(from old: KnowledgeMapContent, to new: KnowledgeMapContent) {
+        var before: [String: KnowledgeMapNode] = [:]
+        before.reserveCapacity(old.nodes.count)
+        for node in old.nodes { before[node.ref] = node }
+        let refs = new.nodes.map(\.ref), kept = Set(refs)
+        guard before.count == old.nodes.count, kept.count == refs.count else { return nil }
+        nodes = new.nodes.filter { before[$0.ref] != $0 }
+        gone = old.nodes.map(\.ref).filter { !kept.contains($0) }
+        let expected = old.nodes.map(\.ref).filter { kept.contains($0) } + nodes.map(\.ref).filter { before[$0] == nil }
+        order = expected == refs ? nil : refs
+        links = old.links == new.links ? nil : new.links
+        notebooks = old.notebooks == new.notebooks ? nil : new.notebooks
+        partial = new.partial == true
+        changesPartial = partial != (old.partial == true)
+    }
+
+    private let changesPartial: Bool
+    /// Whether the page has all of it already.
+    var isEmpty: Bool {
+        nodes.isEmpty && gone.isEmpty && order == nil && links == nil && notebooks == nil && !changesPartial
+    }
+
+    private enum CodingKeys: String, CodingKey { case nodes, gone, order, links, notebooks, partial }
+}
+
 /// The cards placed on one canvas as they last were, kept on this Mac so the
 /// canvas is whole the moment the app opens, before the library is read
 /// (product owner, 2026-12-28: "why does it take so long to load … upon

@@ -590,6 +590,54 @@ struct KnowledgeMapLensTests {
 
 @Suite("Map: cards and summaries")
 struct KnowledgeMapContentTests {
+    /// The page's `changeContent`, in Swift.
+    private static func applying(_ change: KnowledgeMapContentChange, to old: KnowledgeMapContent) -> KnowledgeMapContent {
+        var refs = old.nodes.map(\.ref).filter { !change.gone.contains($0) }
+        var nodes = Dictionary(uniqueKeysWithValues: old.nodes.map { ($0.ref, $0) })
+        for node in change.nodes {
+            if !refs.contains(node.ref) { refs.append(node.ref) }
+            nodes[node.ref] = node
+        }
+        let ordered = (change.order ?? refs).compactMap { nodes[$0] }
+        return KnowledgeMapContent(
+            nodes: ordered, links: change.links ?? old.links, notebooks: change.notebooks ?? old.notebooks,
+            partial: change.partial ? true : nil
+        )
+    }
+
+    @Test("Only the cards that changed go to the page, and it ends with the same cards in the same order")
+    func contentChange() throws {
+        func card(_ id: String, _ title: String = "") -> KnowledgeMapNode {
+            KnowledgeMapNode(ref: "slide:\(id)", kind: "figure", type: "figure", title: title, sub: "", detail: [], shore: "")
+        }
+        let link = KnowledgeMapLink(a: "slide:a", b: "slide:b", kind: "chat")
+        let old = KnowledgeMapContent(nodes: [card("a"), card("b"), card("c")], links: [link])
+        let same = try #require(KnowledgeMapContentChange(from: old, to: old))
+        #expect(same.isEmpty)
+
+        let added = KnowledgeMapContent(nodes: [card("a"), card("b", "new title"), card("c"), card("d")], links: [link])
+        let small = try #require(KnowledgeMapContentChange(from: old, to: added))
+        #expect(small.nodes.map(\.ref) == ["slide:b", "slide:d"])
+        #expect(small.order == nil && small.links == nil && small.gone.isEmpty && !small.isEmpty)
+
+        let later: [KnowledgeMapContent] = [
+            added,
+            KnowledgeMapContent(nodes: [card("n"), card("a"), card("c")], links: []),
+            KnowledgeMapContent(nodes: [card("c"), card("b"), card("a")], links: [link]),
+            KnowledgeMapContent(nodes: old.nodes, links: [link], partial: true),
+            KnowledgeMapContent(nodes: [], links: []),
+        ]
+        for new in later {
+            let change = try #require(KnowledgeMapContentChange(from: old, to: new))
+            #expect(!change.isEmpty)
+            #expect(Self.applying(change, to: old) == new)
+            let back = try #require(KnowledgeMapContentChange(from: new, to: old))
+            #expect(Self.applying(back, to: new) == old)
+        }
+        let twice = KnowledgeMapContent(nodes: [card("a"), card("a")], links: [])
+        #expect(KnowledgeMapContentChange(from: old, to: twice) == nil)
+    }
+
     @Test("Cards carry the source's faces, wait in their notebook on the shore, and relate through shared chats and Ideas")
     func content() {
         var paper = StudioArticle(url: "https://example.com/p", title: "In vivo imaging of membrane potential", sourceType: .paper, id: "p")
