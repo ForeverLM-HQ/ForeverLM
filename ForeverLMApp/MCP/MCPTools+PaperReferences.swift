@@ -31,7 +31,7 @@ extension MCPToolRegistry {
             ),
             MCPToolDef(
                 name: "check_paper_citations",
-                description: "Find the papers whose citations can't be clicked. In the Mac app's Reader a citation in a paper's text (\"[26]\", \"(26)\", a raised 26, \"(Yang et al., 2021)\") opens the reference it names, through the PDF's own link or the paper's stored reference list. This opens each paper's PDF, finds the citations it prints, and lists the papers with a problem: no_reference_list (no entries are stored, so nothing can open: run resolve_paper_references with force, and if that reads none, save the list with save_paper_references), few_citations_open (the citations found name less than half of the list: it may have been read wrongly, or the paper cites in a way the reader does not know), no_text (a scanned PDF) and no_pdf (no PDF on this Mac). Each has its entry_count, how many entries its citations reach (cited_entry_count) and the styles found. A call checks as many papers as it can in about 40 seconds and returns next_offset while papers are left: call again with that offset. Pass source_ids to check only those. Read-only, no model, no web.",
+                description: "Find the papers whose citations can't be clicked. In the Mac app's Reader a citation in a paper's text (\"[26]\", \"(26)\", a raised 26, \"(Yang et al., 2021)\") opens the reference it names, through the PDF's own link or the paper's stored reference list. This opens each paper's PDF, finds the citations it prints, and lists the papers with a problem: no_reference_list (no entries are stored, so nothing can open: run resolve_paper_references with force, and if that reads none, save the list with save_paper_references), few_citations_open (the citations found name less than half of the list: it may have been read wrongly, or the paper cites in a way the reader does not know), no_text (a scanned PDF), no_pdf (no PDF on this Mac) and not_checked (a very long PDF that took too long among others: pass its id alone). Each has its entry_count, how many entries its citations reach (cited_entry_count) and the styles found. A call checks as many papers as it can in about 25 seconds and returns next_offset while papers are left: call again with that offset. Pass source_ids to check only those. Read-only, no model, no web.",
                 inputSchema: [
                     "type": "object",
                     "properties": [
@@ -236,15 +236,18 @@ extension MCPDataStore {
         if let sourceIDs { ids = sourceIDs } else { ids = try await storage.activePaperIDs() }
         let began = ContinuousClock.now
         let atOnce = 4
+        // A call is given up on after a minute, with everything it found: no paper may hold the
+        // others' answers past it.
+        let patience: Duration = ids.count == 1 ? .seconds(40) : .seconds(12)
         var next = max(0, offset)
         var checks: [CitationCheck] = []
-        while next < ids.count, ContinuousClock.now - began < .seconds(40) {
+        while next < ids.count, ContinuousClock.now - began < .seconds(25) {
             try Task.checkCancellation()
             let batch = Array(ids[next..<min(next + atOnce, ids.count)])
             next += batch.count
             checks += try await withThrowingTaskGroup(of: CitationCheck?.self) { group in
                 for id in batch {
-                    group.addTask(priority: .utility) { try await Self.citationCheck(of: id, in: storage) }
+                    group.addTask(priority: .utility) { try await Self.citationCheck(of: id, in: storage, patience: patience) }
                 }
                 var found: [CitationCheck] = []
                 for try await check in group { if let check { found.append(check) } }
@@ -268,17 +271,26 @@ extension MCPDataStore {
         return try jsonString(payload)
     }
 
-    private static func citationCheck(of sourceID: String, in storage: StorageService) async throws -> CitationCheck? {
+    private static func citationCheck(
+        of sourceID: String, in storage: StorageService, patience: Duration
+    ) async throws -> CitationCheck? {
         guard let article = try await storage.loadSourceWithoutContent(sourceID), article.sourceType == .paper else { return nil }
         let references = try await storage.loadPaperReferences(sourceID: sourceID)
         let pdf = article.pdfPages
-        let reading = await Task.detached(priority: .utility) {
+        let work = Task.detached(priority: .utility) {
             pdf?.document().map { PrintedCitationReader.read($0, references: references) }
-        }.value
+        }
+        let limit = Task {
+            try await Task.sleep(for: patience)
+            work.cancel()
+        }
+        let reading = await withTaskCancellationHandler { await work.value } onCancel: { work.cancel() }
+        limit.cancel()
         return CitationCheck(
             sourceID: sourceID,
             title: article.title,
-            problem: PrintedCitationReader.problem(of: reading, entryCount: references.count),
+            problem: work.isCancelled
+                ? .notChecked : PrintedCitationReader.problem(of: reading, entryCount: references.count),
             entryCount: references.count,
             citedCount: reading?.citedOrdinals.count ?? 0,
             styles: Set((reading?.citations ?? []).map(\.style.rawValue)).sorted()
