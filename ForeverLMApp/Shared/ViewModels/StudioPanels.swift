@@ -1710,6 +1710,15 @@ struct StudioWindowPlacement: Codable, Equatable {
     var normalizedY: Double
     var normalizedWidth: Double
     var normalizedHeight: Double
+    /// Whether the window was in full screen as the app quit. Kept with the
+    /// last session only; nil in a named workspace and in older records.
+    var isFullScreen: Bool? = nil
+
+    /// Whether a window put back goes into full screen: only on the display
+    /// it was on, never on another in place of one that is gone.
+    func returnsToFullScreen(on currentDisplayUUID: String?) -> Bool {
+        isFullScreen == true && displayUUID != nil && displayUUID == currentDisplayUUID
+    }
 
     /// Left-to-right, top-to-bottom across the connected displays. Workspace
     /// restore matches saved windows in this order, and so does any command

@@ -1934,9 +1934,13 @@ final class StudioWorkspaceWindowCoordinator {
                 if let window = entry.window {
                     updatePlacement(for: entry.state, window: window)
                 }
+                var placement = entry.state.workspacePlacement
+                if includingContent, entry.window?.styleMask.contains(.fullScreen) == true {
+                    placement?.isFullScreen = true
+                }
                 return StudioSavedWorkspaceWindow(
                     snapshot: entry.state.snapshot,
-                    placement: entry.state.workspacePlacement,
+                    placement: placement,
                     content: includingContent ? Self.content(of: entry.state) : nil
                 )
             }
@@ -2055,12 +2059,17 @@ final class StudioWorkspaceWindowCoordinator {
             for pause in Self.placementChecks {
                 try? await Task.sleep(for: pause)
                 guard let self, let window, NSEvent.pressedMouseButtons == 0,
-                      !window.styleMask.contains(.fullScreen),
-                      !KnowledgeMapDisplayExtension.shared.isUsing(window) else { return }
+                      !window.styleMask.contains(.fullScreen) else { return }
+                guard !KnowledgeMapDisplayExtension.shared.isUsing(window) else { break }
                 guard window.frame != placed else { continue }
                 self.logger.notice("Window placement: moved after it was placed, from \(NSStringFromRect(placed), privacy: .public) to \(NSStringFromRect(window.frame), privacy: .public); putting it back")
                 self.apply(placement, to: window)
             }
+            // A window that was in full screen goes back into it, once it is
+            // where it belongs (an update, a restart).
+            guard let self, let window, let screen = window.screen,
+                  placement.returnsToFullScreen(on: self.displayUUID(for: screen)) else { return }
+            FullScreenReturn.shared.enter(window)
         }
     }
 
@@ -2123,6 +2132,32 @@ final class StudioWorkspaceWindowCoordinator {
             return nil
         }
         return CFUUIDCreateString(nil, uuid.takeRetainedValue()) as String
+    }
+}
+
+/// Puts windows back into full screen as the app opens, one after the other:
+/// macOS drops a window's change to full screen while another's is under way.
+@MainActor
+final class FullScreenReturn {
+    static let shared = FullScreenReturn()
+
+    private let logger = Logger(subsystem: "com.foreverlm", category: "StudioLastSession")
+    private var last: Task<Void, Never>?
+
+    func enter(_ window: NSWindow) {
+        let before = last
+        last = Task { [weak window, logger] in
+            await before?.value
+            for attempt in 1...3 {
+                guard let window, window.isVisible, !window.styleMask.contains(.fullScreen) else { return }
+                window.toggleFullScreen(nil)
+                // The change takes most of a second to draw.
+                try? await Task.sleep(for: .milliseconds(1500))
+                let entered = window.styleMask.contains(.fullScreen)
+                logger.notice("Window placement: back into full screen, attempt \(attempt, privacy: .public): \(entered ? "done" : "refused", privacy: .public)")
+                if entered { return }
+            }
+        }
     }
 }
 
