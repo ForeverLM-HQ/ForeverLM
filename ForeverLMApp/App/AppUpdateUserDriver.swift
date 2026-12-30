@@ -95,8 +95,15 @@ enum AppUpdateOfferPolicy {
 /// Pure so the rules can be tested; `UnattendedUpdateConditions.current()`
 /// reads them from the running app.
 enum UnattendedUpdatePolicy {
-    /// How long the Mac must have gone without a key, click or pointer move.
-    static let idleSeconds: TimeInterval = 5 * 60
+    /// How long the Mac must have gone without a key, click or pointer move
+    /// once its screen is locked or asleep. Nobody reads a dark screen; the
+    /// minute is for someone who locked it by mistake.
+    static let screenOffIdleSeconds: TimeInterval = 60
+    /// The same with the screen on. Reading a page of a paper takes many
+    /// minutes without a touch, so stillness means someone may be reading, in
+    /// ForeverLM or in the app in front of it, until it has lasted far longer
+    /// than that. It is for a Mac that is kept awake and never locks.
+    static let screenOnIdleSeconds: TimeInterval = 60 * 60
     /// How long since an assistant's last tool call. Between two calls it is
     /// thinking, not done.
     static let assistantQuietSeconds: TimeInterval = 2 * 60
@@ -116,7 +123,7 @@ enum UnattendedUpdatePolicy {
             && build != lastTriedBuild
             && conditions.canReplaceApp
             && conditions.secondsSinceInput.isFinite
-            && conditions.secondsSinceInput >= idleSeconds
+            && conditions.secondsSinceInput >= (conditions.isScreenOff ? screenOffIdleSeconds : screenOnIdleSeconds)
             && conditions.secondsSinceAssistantCall >= assistantQuietSeconds
             && !conditions.isBusy
     }
@@ -152,6 +159,8 @@ struct UnattendedUpdateConditions: Equatable {
     /// nobody is there to type.
     var canReplaceApp: Bool
     var secondsSinceInput: TimeInterval
+    /// The screen is locked or asleep, or shows another account's desktop.
+    var isScreenOff: Bool
     /// Infinite when no assistant has called since launch.
     var secondsSinceAssistantCall: TimeInterval
     /// Something runs, plays or records that a restart would cut off.
@@ -166,6 +175,7 @@ struct UnattendedUpdateConditions: Equatable {
                 .combinedSessionState,
                 eventType: CGEventType(rawValue: ~0)!
             ),
+            isScreenOff: isScreenOffNow,
             secondsSinceAssistantCall: MCPRunningWork.shared.lastCallEndedAt
                 .map { Date().timeIntervalSince($0) } ?? .infinity,
             isBusy: isBusyNow
@@ -173,6 +183,15 @@ struct UnattendedUpdateConditions: Equatable {
     }
 
     static var isOnNow: Bool { Preferences.value(Prefs.Lifecycle.installsUpdatesAutomatically) }
+
+    private static var isScreenOffNow: Bool {
+        if CGDisplayIsAsleep(CGMainDisplayID()) != 0 { return true }
+        guard let session = CGSessionCopyCurrentDictionary() as? [String: Any] else { return false }
+        // The lock key is there only while the screen is locked; the other is
+        // kCGSessionOnConsoleKey, which Swift does not import.
+        return session["CGSSessionScreenIsLocked"] as? Bool == true
+            || session["kCGSSessionOnConsoleKey"] as? Bool == false
+    }
 
     static var canReplaceAppNow: Bool {
         let app = Bundle.main.bundleURL
