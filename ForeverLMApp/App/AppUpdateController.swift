@@ -642,7 +642,10 @@ final class AppUpdateController: NSObject, ObservableObject {
     /// Being away has no event of its own: it is input that did not come.
     private func startUnattendedInstalls() {
         let timer = Timer(timeInterval: UnattendedUpdatePolicy.checkInterval, repeats: true) { [weak self] _ in
-            MainActor.assumeIsolated { self?.installUnattendedIfPossible() }
+            MainActor.assumeIsolated {
+                self?.installUnattendedIfPossible()
+                self?.checkForBetaIfDue()
+            }
         }
         timer.tolerance = 10
         RunLoop.main.add(timer, forMode: .common)
@@ -682,6 +685,16 @@ final class AppUpdateController: NSObject, ObservableObject {
         case .idle, .downloading, .preparing:
             return
         }
+    }
+
+    /// Sparkle asks the feed at most once an hour, which left a finished beta
+    /// unused that long on a Mac nobody was at to bring the app forward.
+    private func checkForBetaIfDue() {
+        guard UnattendedUpdatePolicy.looksForBeta(
+            isSignedUp: BetaReleases.isSignedUp,
+            secondsSinceLastLook: lastEventDrivenCheck.map { Date().timeIntervalSince($0) } ?? .infinity
+        ) else { return }
+        checkForUpdates(cooldown: UnattendedUpdatePolicy.betaLookInterval)
     }
 
     /// Nothing is replaced in a plain restart, so whose app it is does not matter.
@@ -747,6 +760,11 @@ final class AppUpdateController: NSObject, ObservableObject {
     }
 
     private func checkForUpdatesOnActivity() {
+        checkForUpdates(cooldown: Self.eventDrivenCheckCooldown)
+    }
+
+    /// A silent check, unless one went out less than `cooldown` ago.
+    private func checkForUpdates(cooldown: TimeInterval) {
         guard let updater,
               updater.automaticallyChecksForUpdates,
               updater.canCheckForUpdates else { return }
@@ -765,7 +783,7 @@ final class AppUpdateController: NSObject, ObservableObject {
             return
         }
         if let last = lastEventDrivenCheck,
-           Date().timeIntervalSince(last) < Self.eventDrivenCheckCooldown {
+           Date().timeIntervalSince(last) < cooldown {
             return
         }
         lastEventDrivenCheck = Date()
