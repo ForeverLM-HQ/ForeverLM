@@ -1025,6 +1025,9 @@ extension AppUpdateController: SPUUpdaterDelegate, SPUStandardUserDriverDelegate
 
     @objc(updater:didExtractUpdate:)
     func updater(_ updater: SPUUpdater, didExtractUpdate item: SUAppcastItem) {
+        // With Sparkle's own automatic downloads on, no offer is ever shown
+        // (`recordPillOwnedUpdate`), so this is where the build is learned.
+        offeredBuild = item.versionString
         setPhase(.readyToInstall(version: updateLabel(for: item)))
     }
 
