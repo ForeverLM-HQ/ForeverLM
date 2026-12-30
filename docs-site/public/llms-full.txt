@@ -575,6 +575,12 @@ what is written on it. A click opens the deck; right-click to put one slide, or
 the whole deck, on a canvas. A PowerPoint or Keynote file can't be added itself:
 save it as a PDF and add that. The Space's **Slides** has them too, under **Talks and PDFs**.
 
+Where a talk was filmed in a room or beside a webcam, ask an assistant to cut its
+slides out: the room, the speaker and moments that show only people are then left
+out, and the whole pictures are kept, so a cut can be taken back.
+Beside a playing video its slides stand in a column; click one to go to that
+moment. **⋯ › Video › Hide Slides Beside Video** puts the column away.
+
 ### Slides
 
 **Slides** in the Space's sidebar holds your decks: the slides of one book or
@@ -4096,7 +4102,7 @@ choosing the closest match. `get_mcp_status` says which Mac that is.
 | `list_sources` | none | List source metadata from the library. |
 | `get_source_content` | `source_id` | Return canonical readable text for one exact source ID. |
 | `inspect_paper_figure` | `source_id`, `figure_label`, `panel_label?`, `approved_spend_usd?` | See a figure of a paper as an image, rendered from the paper's own PDF on the Mac and cropped to the figure, with its caption and ForeverLM's explanation of it. `panel_label` crops to one subfigure. The first look at a figure runs the vision model. Needs the Mac open and connected. |
-| `show_source_image` | `source_id`, `query?`, `page?`, `slide?`, `at?`, `crop?` | See a picture from a source as an image: a figure from a paper, chapter or article by label or caption words, a PDF page a listing named, or a slide captured from a video or recording. `at` captures the frame on screen at any time in a video (`4:25`, or seconds), and `crop` zooms in on part of a slide or frame. No filter lists the pictures; up to four matches come back as images. Needs the Mac open and connected. |
+| `show_source_image` | `source_id`, `query?`, `page?`, `slide?`, `at?`, `crop?`, `sheet?`, `whole?` | See a picture from a source as an image: a figure from a paper, chapter or article by label or caption words, a PDF page a listing named, or a slide captured from a video or recording. `at` captures the frame on screen at any time in a video (`4:25`, or seconds), and `crop` zooms in on part of a slide or frame. No filter lists the pictures; up to four matches come back as images. Needs the Mac open and connected. |
 | `search_sources_semantic` | `query?`, `source_type?`, `added_from?`, `added_to?`, `limit?`, `threshold?`, `notebook_id?`, `exclude_notebook_id?`, `show?` | Search on-device source embeddings, optionally within one source type or by the local day a source was saved to the library (`added_from`, `added_to`, full `YYYY-MM-DD` days; a work's publication year belongs in `query`, never here). `query` may be left out when the type or the days name the sources. Without an active Mac it works once `prepare_index` has made the hosted index ([Hosted and active-Mac execution](#hosted-and-active-mac-execution)); until then the answer says so instead of silently changing the result. |
 | `search_sources_keyword` | `keywords`, `match?`, `limit?`, `snippets_per_source?`, `source_type?`, `notebook_id?`, `show?`, `source_ids?` | Find every source whose title, author, or text literally contains a word or phrase, as a case-insensitive substring, with a mention count and passages for each. This is the exhaustive sweep the ranked search is not: `uncoupler` finds a source that only says `uncouplers`. One call takes up to 30 keywords; `source_ids` limits the sweep to particular sources, such as the papers in a chat, and the answer names the keywords none of them contain. It requires an active Mac, because the full text lives there. |
 | `list_shows` | `kind?` | List every podcast show and YouTube channel in the library with its episode count. Gives the exact names `filter_sources` and a search's `show` take. |
@@ -4783,7 +4789,7 @@ it.
 
 | Tool | Parameters | Description |
 |---|---|---|
-| `extract_video_slides` | `source_id` | Capture a video's slide frames so they can be shown and read. The Mac app takes a talk's slides by itself; use this when they are not there yet, or for a video it skipped. No model call. |
+| `extract_video_slides` | `source_id`, `cuts?`, `find_slides?` | Capture a video's slide frames so they can be shown and read. The Mac app takes a talk's slides by itself; use this when they are not there yet, or for a video it skipped. `cuts` cuts the slides of a captured video out by eye: the corners of the slide for a range of slides, or that they are whole, or show no slide; `show_source_image` with `whole` and `sheet` shows the frames, 20 at a time. `find_slides` makes a first go at it by itself. No model call. |
 | `scan_video_for_cited_papers` | `source_id`, `force?`, `all_slides?`, `approved_spend_usd?` | Read a video's distinct captured slides for the papers they cite, capturing the slides first when needed. Independent slides are read concurrently. The default pass reads at most 40 and reports how many were skipped; `all_slides` reads the complete deck. A video already scanned is not scanned again unless `force`, which keeps every earlier decision. |
 | `scan_meeting_for_mentioned_papers` | `source_id`, `force?`, `approved_spend_usd?` | Read a meeting's whole transcript and notes for papers someone named, transcribing a recording-only meeting on the Mac first. |
 | `scan_article_for_linked_sources` | `source_id`, `force?`, `approved_spend_usd?` | Read a web article's saved page for the sources its links point at (articles, papers, videos, podcast episodes), each with a line on what the article says about it. The links are read off the page; a model only judges which of them are sources. |
@@ -7160,6 +7166,8 @@ ForeverLM follows [semantic versioning](https://semver.org) against its public s
 
 ## Unreleased
 
+- **A talk's slides can be cut out of the picture.** Where a talk was filmed in a room or beside a webcam, an assistant can look at its frames, cut the slide out and square it up, so the deck looks like the speaker's own, and leave out moments that show only people. The whole pictures are kept, so a cut can be corrected or taken back.
+- **A talk's slides stand beside the playing video.** Click one to go to that moment; the one on screen is outlined. **⋯ › Video › Hide Slides Beside Video** puts them away.
 - **On the iPhone, buttons stay visible under a red screen filter.** With the red Color Filter some people read with at night, blue and green buttons went black on a dark screen. The player's controls are now white on dark and black on light, the app's blue is a pale blue in Dark Mode, and main buttons carry dark text on it. Marks for done, warnings and recording changed shade the same way.
 - **On the iPhone and in the car, the voice assistant talks on OpenAI's newest voice model, GPT-Live.** It listens while it speaks, looks things up in your library, canvases and slides while you go on talking, and on the iPhone what is said shows on screen as text. It has voices of its own to pick from. If your OpenAI key can't use GPT-Live, voice works as before. Conversations about one source, card reviews and the Mac keep the model they had.
 - **On the iPhone, voice finishes its sentences.** On the phone's own speaker or in the car, the microphone took ForeverLM's own voice for yours and cut it off. It now waits while a reply plays, and **Interrupt** stops the reply when you want to talk. With headphones you still just talk over it. The voice screen shows a still symbol in place of the moving logo, and voice no longer asks you to open a canvas so it can look at it.

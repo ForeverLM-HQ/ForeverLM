@@ -710,6 +710,69 @@ extension MCPDataStore {
         ] as [String: Any])
     }
 
+    /// `extract_video_slides` with `cuts`: the slides of a captured deck cut out as someone
+    /// who looked at its frames says.
+    func cutVideoSlides(sourceID rawSourceID: String, cuts: Any?, judged: Bool) async throws -> String {
+        let verdicts = try cuts.map { try Self.slideCuts($0) } ?? [:]
+        guard let id = try await notebookFileStorage.resolveSourceID(forLinkToken: rawSourceID) else {
+            throw MCPError.notFound("No source has source_id \(rawSourceID).")
+        }
+        let shown = try await Self.cutSlides(of: id, as: verdicts, judged: judged)
+        return try jsonString([
+            "source_id": id,
+            "slide_count": shown,
+            "message": shown == 0
+                ? "No frame is a slide, so the video has no slides any more. extract_video_slides without cuts takes them again."
+                : "The deck now shows \(shown) slide(s). Look at them with show_source_image and sheet 1; a cut can be corrected or taken back (whole) by calling this again.",
+        ] as [String: Any])
+    }
+
+    @MainActor
+    private static func cutSlides(of sourceID: String, as verdicts: [Int: SlideCutout.Verdict], judged: Bool) async throws -> Int {
+        try await AppModelBridge.requireStudio().cutSlides(of: sourceID, as: verdicts, judged: judged)
+    }
+
+    /// `[{"slides": "1-4,7", "corners": [x, y, …]}, {"slides": "5", "no_slide": true}, {"slides": "6", "whole": true}]`.
+    static func slideCuts(_ raw: Any) throws -> [Int: SlideCutout.Verdict] {
+        var raw = raw
+        if let text = raw as? String, let parsed = try? JSONSerialization.jsonObject(with: Data(text.utf8)) { raw = parsed }
+        guard let entries = raw as? [[String: Any]], !entries.isEmpty else {
+            throw MCPError.invalidInput("cuts must be a list of {slides, corners | whole | no_slide}.")
+        }
+        var verdicts: [Int: SlideCutout.Verdict] = [:]
+        for entry in entries {
+            let verdict: SlideCutout.Verdict
+            if entry["no_slide"] as? Bool == true {
+                verdict = .notSlide
+            } else if entry["whole"] as? Bool == true {
+                verdict = .whole
+            } else {
+                let numbers = (entry["corners"] as? [Any] ?? []).compactMap { ($0 as? NSNumber)?.doubleValue }
+                guard numbers.count == 8, numbers.allSatisfy({ (-0.05...1.05).contains($0) }) else {
+                    throw MCPError.invalidInput("corners must be 8 fractions of the frame: x, y of the top left, top right, bottom right and bottom left corner.")
+                }
+                let corners = stride(from: 0, to: 8, by: 2).map { CGPoint(x: numbers[$0], y: numbers[$0 + 1]) }
+                let quad = SlideCutout.Quad(topLeft: corners[0], topRight: corners[1], bottomRight: corners[2], bottomLeft: corners[3])
+                guard quad.topRight.x - quad.topLeft.x > 0.05, quad.bottomRight.x - quad.bottomLeft.x > 0.05,
+                      quad.bottomLeft.y - quad.topLeft.y > 0.05, quad.bottomRight.y - quad.topRight.y > 0.05 else {
+                    throw MCPError.invalidInput("corners must go top left, top right, bottom right, bottom left, and hold more than a twentieth of the frame each way.")
+                }
+                verdict = .cut(quad)
+            }
+            let slides = (entry["slides"] as? String) ?? (entry["slides"] as? NSNumber)?.stringValue ?? ""
+            let parts = slides.split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }
+            guard !parts.isEmpty else { throw MCPError.invalidInput("Each cut needs slides, such as 1-4,7.") }
+            for part in parts {
+                let ends = part.split(separator: "-").compactMap { Int($0.trimmingCharacters(in: .whitespaces)) }
+                guard let first = ends.first, let last = ends.last, ends.count <= 2, first >= 1, last >= first, last <= 5_000 else {
+                    throw MCPError.invalidInput("'\(part)' is no slide number or range.")
+                }
+                for number in first...last { verdicts[number] = verdict }
+            }
+        }
+        return verdicts
+    }
+
     // MARK: scan_video_for_cited_papers
 
     /// Read a library video's slides for cited papers.

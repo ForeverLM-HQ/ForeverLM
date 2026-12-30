@@ -1523,6 +1523,12 @@
       "synced": false
     },
     {
+      "name": "reader.youtubeSlidesBesideVideo",
+      "reason": "view state: whether this Mac's video reader shows the talk's slides beside the player",
+      "scope": "device",
+      "synced": false
+    },
+    {
       "name": "reader.youtubeTranscriptBesideVideo",
       "scope": "account",
       "synced": true,

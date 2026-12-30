@@ -1638,6 +1638,9 @@ struct SlideMarginThumb: View {
             guard image == nil else { return }
             Task { await load() }
         }
+        .onReceive(NotificationCenter.default.publisher(for: SlideDeckCutting.picturesChanged)) { _ in
+            Task { await load() }
+        }
     }
 
     private func load() async {
