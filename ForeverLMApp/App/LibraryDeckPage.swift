@@ -168,16 +168,14 @@ struct LibraryDeckPage: View {
                     .help(vm.slideTalkTitle(talk) ?? talk.absoluteString)
                     .accessibilityIdentifier("space.deck.talk")
             }
-<<<<<<< ours
             if !papers.isEmpty, !deck.isOneSlide {
                 StudioChromeIconButton(systemImage: "doc.text", label: "Papers in This Deck") { showsPapers = true }
                     .popover(isPresented: $showsPapers, arrowEdge: .bottom) { papersList(rows) }
                     .accessibilityIdentifier("space.deck.papers")
-=======
+            }
             if !rows.isEmpty {
                 StudioChromeIconButton(systemImage: "note.text", label: "Speaker Notes", isActive: showsNotes) { showsNotes.toggle() }
                     .accessibilityIdentifier("space.deck.notes")
->>>>>>> theirs
             }
             if rows.contains(where: \.slide.isCard) { reviewMenu(rows) }
             if !rows.isEmpty, !deck.isOneSlide {
