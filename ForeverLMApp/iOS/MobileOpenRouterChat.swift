@@ -102,10 +102,8 @@ enum MobileOpenRouterChat {
         // summary back (see `AIService.applyReasoningEffort`).
         if let effort = route.effort { payload["reasoning"] = ["effort": effort] }
         if jsonMode { payload["response_format"] = ["type": "json_object"] }
-        if stream {
-            payload["stream"] = true
-            payload["usage"] = ["include": true]
-        }
+        if stream { payload["stream"] = true }
+        payload["usage"] = ["include": true]
         // The account's data-policy switch, read with the route so this
         // builder stays synchronous; see `AIDataPolicy`.
         if route.deniesDataCollection {
@@ -147,6 +145,7 @@ enum MobileOpenRouterChat {
             throw MobileSourceChatError.badResponse("The AI response was not valid JSON.")
         }
         let json = OpenAIDirect.chatCompletion(from: answer)
+        ClaudeSpendGuard.shared.finished(answer: json)
         guard let choices = json["choices"] as? [[String: Any]],
               let message = choices.first?["message"] as? [String: Any],
               let content = message["content"] as? String else {
@@ -201,6 +200,7 @@ enum MobileOpenRouterChat {
                   let event = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { return }
             if OpenAIDirect.endsStream(event) { isFinished = true }
             let frame = OpenAIDirect.chatChunk(from: event)
+            ClaudeSpendGuard.shared.finished(answer: frame)
             if let error = frame["error"] as? [String: Any] {
                 providerError = (error["message"] as? String) ?? "The AI provider ended the answer with an error."
                 isFinished = true

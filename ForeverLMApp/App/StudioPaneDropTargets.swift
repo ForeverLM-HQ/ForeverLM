@@ -305,6 +305,177 @@ enum StudioPaneDropDestination: Equatable {
     case place(StudioRailShortcut)
     /// A row of the notebook's Studio column: the output opens in the pane.
     case output(NotebookOutput)
+    /// A thing dragged as itself (`StudioItemDragPayload`): it opens in the
+    /// window it was dropped on, from this pane.
+    case item(StudioWindowDestination)
+}
+
+/// A thing dragged from a list, a sidebar or a deck, which the window it is
+/// dropped on opens as itself (product owner, 2026-12-30: "i should be able to
+/// drag anything from left to right and it should work"). What has no payload
+/// of its own (a deck, a slide, a canvas, a list, a course) rides as a token
+/// that stays in this process, like `NotebookOutputDragPayload`; a source, a
+/// chat, a page and a notebook are read off the payload they always carry.
+@MainActor
+enum StudioItemDragPayload {
+    static let pasteboardType = NSPasteboard.PasteboardType(UTType.windowItem.identifier)
+    /// The payloads that name one thing to open, the most telling first.
+    static let contentTypes: [UTType] = [
+        .reviewSession, .studioArtifact, .studioNotebook, .studioSourceID, .studioArticle, .studioGroup,
+    ]
+    static let contentPasteboardTypes = contentTypes.map { NSPasteboard.PasteboardType($0.identifier) }
+    static let types: [UTType] = [.windowItem] + contentTypes
+
+    private struct Dragged {
+        let token: String
+        let destination: StudioWindowDestination
+        /// The drag carries something a chat takes as well (a picture's file, a
+        /// course's sources): over one, that is what counts.
+        let besideContent: Bool
+    }
+    private static var registered: [Dragged] = []
+    private static let kept = 8
+
+    /// Adds `destination` to a drag. `besideContent` when a chat or a canvas
+    /// takes what `provider` already carries.
+    static func carry(
+        _ destination: StudioWindowDestination, on provider: NSItemProvider, besideContent: Bool = false
+    ) -> NSItemProvider {
+        let data = register(destination, besideContent: besideContent)
+        provider.registerDataRepresentation(
+            forTypeIdentifier: UTType.windowItem.identifier,
+            visibility: .ownProcess
+        ) { completion in
+            completion(data, nil)
+            return nil
+        }
+        return provider
+    }
+
+    /// The same for a drag AppKit runs.
+    static func pasteboardItem(for destination: StudioWindowDestination) -> NSPasteboardItem {
+        let item = NSPasteboardItem()
+        item.setData(register(destination, besideContent: false), forType: pasteboardType)
+        return item
+    }
+
+    private static func register(_ destination: StudioWindowDestination, besideContent: Bool) -> Data {
+        let token = UUID().uuidString
+        registered.append(Dragged(token: token, destination: destination, besideContent: besideContent))
+        if registered.count > kept { registered.removeFirst(registered.count - kept) }
+        return Data(token.utf8)
+    }
+
+    /// The thing a drag names. `takesContent` is false for a pane that has its
+    /// own use for a source, a page or a picture: a chat, a Reader, a canvas.
+    static func destination(on pasteboard: NSPasteboard, takesContent: Bool) -> StudioWindowDestination? {
+        func data(_ type: UTType) -> Data? {
+            let type = NSPasteboard.PasteboardType(type.identifier)
+            return pasteboard.data(forType: type) ?? pasteboard.string(forType: type).map { Data($0.utf8) }
+        }
+        if let token = data(.windowItem) {
+            guard let dragged = dragged(token) else { return nil }
+            return takesContent || !dragged.besideContent ? dragged.destination : nil
+        }
+        guard takesContent else { return nil }
+        for type in contentTypes {
+            if let data = data(type), let found = destination(type, data) { return found }
+        }
+        return nil
+    }
+
+    /// The same for a SwiftUI drop, whose data comes later. False when none of
+    /// `providers` names a thing.
+    @discardableResult
+    static func load(
+        from providers: [NSItemProvider], _ receive: @escaping @MainActor (StudioWindowDestination) -> Void
+    ) -> Bool {
+        for type in types {
+            guard let provider = providers.first(where: { $0.hasItemConformingToTypeIdentifier(type.identifier) }) else { continue }
+            provider.loadDataRepresentation(forTypeIdentifier: type.identifier) { data, _ in
+                guard let data else { return }
+                Task { @MainActor in
+                    if let found = destination(type, data) { receive(found) }
+                }
+            }
+            return true
+        }
+        return false
+    }
+
+    private static func dragged(_ token: Data) -> Dragged? {
+        let token = String(decoding: token, as: UTF8.self)
+        return registered.last { $0.token == token }
+    }
+
+    /// What one payload opens: a source in the Reader (the first of several, or
+    /// of a book), a chat, a page or site, a notebook.
+    static func destination(_ type: UTType, _ data: Data) -> StudioWindowDestination? {
+        func decoded<Payload: Decodable>(_: Payload.Type) -> Payload? { try? JSONDecoder().decode(Payload.self, from: data) }
+        switch type {
+        case .windowItem: return dragged(data)?.destination
+        case .reviewSession: return decoded(ReviewSessionTransfer.self).map { .chat($0.sessionID) }
+        case .studioArtifact: return decoded(StudioArtifactTransfer.self).map { .doc($0.artifactID) }
+        case .studioNotebook: return decoded(StudioNotebookTransfer.self).map { .notebook($0.notebookID) }
+        case .studioArticle: return decoded(StudioArticleTransfer.self).map { .source($0.articleId) }
+        case .studioGroup: return decoded(StudioGroupTransfer.self)?.sourceIDs?.first.map { .source($0) }
+        case .studioSourceID:
+            let id = String(decoding: data, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
+            return id.isEmpty ? nil : .source(id)
+        default: return nil
+        }
+    }
+}
+
+/// Which pane the press that began the drag in flight was in, so a row let go
+/// over the list it came from opens nothing. Every pane's
+/// `StudioPaneFocusObserver` sees every press in the app and says when it is
+/// its own.
+@MainActor
+enum StudioPressedPane {
+    private(set) static var id: UUID?
+    private static var pressedAt: TimeInterval?
+
+    static func note(_ event: NSEvent, isIn paneID: UUID?) { note(at: event.timestamp, isIn: paneID) }
+
+    static func note(at time: TimeInterval, isIn paneID: UUID?) {
+        // The first pane to hear of a press forgets the one before.
+        if pressedAt != time {
+            pressedAt = time
+            id = nil
+        }
+        if let paneID { id = paneID }
+    }
+}
+
+/// A pane's own SwiftUI destination for a source, a chat, a page or another
+/// thing dropped where nothing in the pane takes it: it opens there. A row
+/// inside the pane that takes the drag (a notebook a source is added to) is
+/// deeper, so it still comes first.
+struct StudioPaneItemDropDelegate: DropDelegate {
+    let paneID: UUID
+    let onTargeted: (Bool) -> Void
+    let onDrop: (StudioWindowDestination) -> Void
+
+    private func takes(_ info: DropInfo) -> Bool {
+        StudioPressedPane.id != paneID && info.hasItemsConforming(to: StudioItemDragPayload.types)
+    }
+
+    func validateDrop(info: DropInfo) -> Bool { takes(info) }
+
+    func dropEntered(info: DropInfo) {
+        if takes(info) { onTargeted(true) }
+    }
+
+    func dropExited(info: DropInfo) { onTargeted(false) }
+
+    func dropUpdated(info: DropInfo) -> DropProposal? { DropProposal(operation: takes(info) ? .copy : .cancel) }
+
+    func performDrop(info: DropInfo) -> Bool {
+        onTargeted(false)
+        StudioDragVisibility.shared.endSoon()
+        return StudioItemDragPayload.load(from: info.itemProviders(for: StudioItemDragPayload.types), onDrop)
+    }
 }
 
 /// The drag a row of a notebook's Studio column starts: a token naming the
@@ -384,6 +555,12 @@ extension StudioViewModel {
             }
         case .output(let output):
             Task { await openNotebookOutput(output, inPaneAt: groupIndex, in: windowState) }
+        case .item(let item):
+            // Where it opens is the ordinary rule: where it already is in this
+            // window, else as a tab of the pane it was dropped on.
+            let groups = windowState.centerTabGroups.groups
+            if groups.indices.contains(groupIndex) { windowState.focusedGroupID = groups[groupIndex].id }
+            item.open(in: windowState, vm: self)
         }
     }
 }
@@ -400,6 +577,12 @@ extension StudioViewModel {
 /// carries content is read off the pasteboard, so the answer does not depend
 /// on the drag's visibility state still being alive.
 struct StudioPaneReplaceDropTarget: NSViewRepresentable {
+    /// The pane, for a drag that began in it (`StudioPressedPane`).
+    let paneID: UUID
+    /// Whether a source, a chat or a page dropped here opens: true for a pane
+    /// that has no use of its own for one and no rows that take one, such as a
+    /// deck or the Browser, whose web page would swallow the drag.
+    let takesContent: Bool
     /// The pointer's place across the pane, 0 at its leading edge and 1 at
     /// its trailing one; nil when the drag leaves or is not one it takes.
     let onTargeted: (CGFloat?) -> Void
@@ -416,6 +599,8 @@ struct StudioPaneReplaceDropTarget: NSViewRepresentable {
     }
 
     private func update(_ view: StudioPaneReplaceDropView) {
+        view.paneID = paneID
+        view.takesContent = takesContent
         view.onTargeted = onTargeted
         view.onDrop = onDrop
     }
@@ -424,6 +609,14 @@ struct StudioPaneReplaceDropTarget: NSViewRepresentable {
 final class StudioPaneReplaceDropView: NSView {
     var onTargeted: (CGFloat?) -> Void = { _ in }
     var onDrop: (StudioPaneDropDestination, CGFloat) -> Void = { _, _ in }
+    var paneID: UUID?
+    var takesContent = false {
+        didSet {
+            guard takesContent != oldValue else { return }
+            unregisterDraggedTypes()
+            registerTypes()
+        }
+    }
     private var targetedAt: CGFloat?
 
     private static let shortcutType = NSPasteboard.PasteboardType(UTType.studioRailShortcut.identifier)
@@ -434,12 +627,27 @@ final class StudioPaneReplaceDropView: NSView {
 
     override init(frame frameRect: NSRect) {
         super.init(frame: frameRect)
-        registerForDraggedTypes([StudioCenterTabDragPayload.pasteboardType, Self.shortcutType, NotebookOutputDragPayload.pasteboardType])
+        registerTypes()
     }
 
     required init?(coder: NSCoder) {
         super.init(coder: coder)
-        registerForDraggedTypes([StudioCenterTabDragPayload.pasteboardType, Self.shortcutType, NotebookOutputDragPayload.pasteboardType])
+        registerTypes()
+    }
+
+    private func registerTypes() {
+        registerForDraggedTypes([
+            StudioCenterTabDragPayload.pasteboardType, Self.shortcutType, NotebookOutputDragPayload.pasteboardType,
+            StudioItemDragPayload.pasteboardType,
+        ] + (takesContent ? StudioItemDragPayload.contentPasteboardTypes : []))
+    }
+
+    /// What `pasteboard` opens here: a pane or a place, as `destination(on:)`
+    /// reads it, or a thing from another pane or window.
+    func dropped(on pasteboard: NSPasteboard) -> StudioPaneDropDestination? {
+        if let destination = Self.destination(on: pasteboard) { return destination }
+        guard paneID == nil || StudioPressedPane.id != paneID else { return nil }
+        return StudioItemDragPayload.destination(on: pasteboard, takesContent: takesContent).map { .item($0) }
     }
 
     /// Destinations are chosen from registered bounds, not mouse hit testing,
@@ -464,17 +672,19 @@ final class StudioPaneReplaceDropView: NSView {
 
     override func performDragOperation(_ sender: NSDraggingInfo) -> Bool {
         defer { setTargeted(nil) }
-        guard let destination = Self.destination(on: sender.draggingPasteboard) else { return false }
+        guard let destination = dropped(on: sender.draggingPasteboard) else { return false }
         onDrop(destination, fraction(of: sender))
         return true
     }
 
     private func update(for sender: NSDraggingInfo) -> NSDragOperation {
-        guard Self.destination(on: sender.draggingPasteboard) != nil else {
+        guard let destination = dropped(on: sender.draggingPasteboard) else {
             setTargeted(nil)
             return []
         }
         setTargeted(fraction(of: sender))
+        // The thing stays where it was dragged from.
+        if case .item = destination { return .copy }
         return .move
     }
 

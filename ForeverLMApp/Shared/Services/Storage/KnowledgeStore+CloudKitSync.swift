@@ -878,6 +878,25 @@ extension KnowledgeStore {
         return totals
     }
 
+    /// What each Claude call cost, for the learner's monthly limits. One that
+    /// OpenRouter says its own credits paid is not on their Anthropic key.
+    func loadClaudeCharges(since: Date) throws -> [(at: Date, usd: Double)] {
+        var charges: [(at: Date, usd: Double)] = []
+        try queryBind("""
+            SELECT created_at, \(Self.aiUsageEventCostExpression)
+            FROM ai_usage_events
+            \(AIUsageEventFilter(since: since).whereClause)
+              AND (LOWER(model) LIKE 'anthropic/%' OR LOWER(model) LIKE 'claude%')
+              AND COALESCE(\(Self.creditUsagePredicate), 0) = 0
+        """, bind: { stmt in
+            sqlite3_bind_double(stmt, 1, since.timeIntervalSinceReferenceDate)
+        }) { stmt in
+            guard let usd = self.optionalDouble(stmt, 1), usd > 0 else { return }
+            charges.append((Date(timeIntervalSinceReferenceDate: sqlite3_column_double(stmt, 0)), usd))
+        }
+        return charges
+    }
+
     /// Total recorded calls matching the filter, so the pane can say how many
     /// rows remain unloaded instead of implying the first page is everything.
     func countAIUsageEvents(filter: AIUsageEventFilter = .init()) throws -> Int {

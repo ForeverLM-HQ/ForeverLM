@@ -21,6 +21,8 @@ struct LibraryDeckStage: NSViewRepresentable {
     let onShown: (String?) -> Void
     /// The slide's menu, as the page's own right-click builds it.
     let menu: () -> NSMenu?
+    /// The slide, for a drag of it to another pane or window, and its picture.
+    let dragged: () -> (destination: StudioWindowDestination, picture: NSImage?)
 
     static let handlerName = "deckStage"
 
@@ -40,6 +42,35 @@ struct LibraryDeckStage: NSViewRepresentable {
     })();
     """
 
+    /// In a slide's frame: a press where the slide has nothing of its own to
+    /// press, select or move may drag the slide out (`SlideDragOut`).
+    static let grabScript = """
+    (function () {
+      if (window === window.top) return;
+      function onWords(x, y) {
+        var at = document.caretRangeFromPoint && document.caretRangeFromPoint(x, y);
+        if (!at || at.startContainer.nodeType !== 3) return false;
+        var words = document.createRange();
+        words.selectNodeContents(at.startContainer);
+        return Array.prototype.some.call(words.getClientRects(), function (r) {
+          return x >= r.left && x <= r.right && y >= r.top && y <= r.bottom;
+        });
+      }
+      window.addEventListener('pointerdown', function (event) {
+        if (event.button !== 0 || event.ctrlKey || event.defaultPrevented) return;
+        var el = event.composedPath()[0];
+        if (!el || !el.closest || el.isContentEditable) return;
+        if (el.closest('a, button, input, textarea, select, label, summary, video, audio, canvas, iframe, [role], [tabindex], [onclick], [onpointerdown], [onmousedown], [draggable="true"]')) return;
+        for (var up = el; up; up = up.parentElement) {
+          var style = getComputedStyle(up);
+          if (style.touchAction !== 'auto' || !/^(auto|default|text)$/.test(style.cursor)) return;
+        }
+        if (onWords(event.clientX, event.clientY)) return;
+        window.parent.postMessage({ foreverlmDeckGrab: true }, '*');
+      });
+    })();
+    """
+
     func makeCoordinator() -> Coordinator { Coordinator(self) }
 
     func makeNSView(context: Context) -> WKWebView {
@@ -51,7 +82,7 @@ struct LibraryDeckStage: NSViewRepresentable {
         LocalSiteSchemeHandler.install(on: configuration)
         configuration.mediaTypesRequiringUserActionForPlayback = .audio
         configuration.preferences.javaScriptCanOpenWindowsAutomatically = false
-        for source in [LocalSiteServing.figureFocusScript, LocalSiteServing.canvasLiveScript, Self.keyScript] {
+        for source in [LocalSiteServing.figureFocusScript, LocalSiteServing.canvasLiveScript, Self.keyScript, Self.grabScript] {
             configuration.userContentController.addUserScript(
                 WKUserScript(source: source, injectionTime: .atDocumentEnd, forMainFrameOnly: false)
             )
@@ -64,6 +95,7 @@ struct LibraryDeckStage: NSViewRepresentable {
         webView.navigationDelegate = context.coordinator
         webView.uiDelegate = context.coordinator
         context.coordinator.webView = webView
+        context.coordinator.dragOut.watch(webView)
         if let page = Bundle.main.url(forResource: "deck-stage", withExtension: "html", subdirectory: "KnowledgeMapResources") {
             webView.loadFileURL(page, allowingReadAccessTo: page.deletingLastPathComponent())
         }
@@ -78,6 +110,7 @@ struct LibraryDeckStage: NSViewRepresentable {
 
     static func dismantleNSView(_ webView: WKWebView, coordinator: Coordinator) {
         webView.configuration.userContentController.removeScriptMessageHandler(forName: handlerName)
+        coordinator.dragOut.stop()
         webView.stopLoading()
         coordinator.webView = nil
     }
@@ -98,6 +131,7 @@ struct LibraryDeckStage: NSViewRepresentable {
     final class Coordinator: NSObject, WKNavigationDelegate, WKUIDelegate {
         var parent: LibraryDeckStage
         weak var webView: WKWebView?
+        private(set) lazy var dragOut = SlideDragOut { [weak self] in self?.parent.dragged() }
         private var isReady = false
         private var shown: String?
 
@@ -122,6 +156,8 @@ struct LibraryDeckStage: NSViewRepresentable {
                 show()
             } else if let drawn = body["shown"] as? String {
                 parent.onShown(drawn.isEmpty ? nil : drawn)
+            } else if body["grab"] as? Bool == true {
+                dragOut.arm()
             } else if let key = body["key"] as? String {
                 parent.onKey(key)
             } else if let at = body["menu"] as? [String: Any], let webView,
@@ -157,6 +193,87 @@ struct LibraryDeckStage: NSViewRepresentable {
             parent.onShown(nil)
             webView.reload()
         }
+    }
+}
+
+/// Drags the slide shown large out of its web page, onto another pane or window
+/// (product owner, 2026-12-30: "dragging a slide to the other window still opens
+/// spaces"). The page has the mouse, so the press is watched on its way there;
+/// the slide says whether it was on nothing of its own (`grabScript`), and only
+/// then does moving it pick the slide up.
+@MainActor
+final class SlideDragOut: NSObject, NSDraggingSource {
+    private let dragged: () -> (destination: StudioWindowDestination, picture: NSImage?)?
+    private weak var view: NSView?
+    private var monitor: Any?
+    private var press: NSEvent?
+    private var isArmed = false
+
+    init(_ dragged: @escaping () -> (destination: StudioWindowDestination, picture: NSImage?)?) { self.dragged = dragged }
+
+    func watch(_ view: NSView) {
+        stop()
+        self.view = view
+        monitor = NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown, .leftMouseDragged, .leftMouseUp]) { [weak self] event in
+            self?.heard(event) == true ? nil : event
+        }
+    }
+
+    func stop() {
+        if let monitor { NSEvent.removeMonitor(monitor) }
+        monitor = nil
+        press = nil
+        isArmed = false
+    }
+
+    /// The press in hand was on nothing the slide uses.
+    func arm() { isArmed = press != nil }
+
+    /// True when the event picked the slide up, and is the page's no longer.
+    private func heard(_ event: NSEvent) -> Bool {
+        guard let view, let window = view.window else { return false }
+        switch event.type {
+        case .leftMouseDown:
+            isArmed = false
+            press = nil
+            // On the page itself, not on something over it.
+            guard event.window === window, event.clickCount < 2,
+                  let hit = window.contentView?.superview?.hitTest(event.locationInWindow), hit.isDescendant(of: view) else { return false }
+            press = event
+            return false
+        case .leftMouseDragged:
+            guard isArmed, let press,
+                  hypot(event.locationInWindow.x - press.locationInWindow.x, event.locationInWindow.y - press.locationInWindow.y) > 4,
+                  let slide = dragged() else { return false }
+            self.press = nil
+            isArmed = false
+            let item = NSDraggingItem(pasteboardWriter: StudioItemDragPayload.pasteboardItem(for: slide.destination))
+            let at = view.convert(press.locationInWindow, from: nil)
+            let picture = slide.picture ?? NSImage(systemSymbolName: Slide.symbolName, accessibilityDescription: nil)
+            let shape = slide.picture?.size ?? NSSize(width: 16, height: 9)
+            let size = NSSize(width: 200, height: shape.width > 0 ? 200 * shape.height / shape.width : 112)
+            item.setDraggingFrame(NSRect(x: at.x - size.width / 2, y: at.y - size.height / 2, width: size.width, height: size.height), contents: picture)
+            view.beginDraggingSession(with: [item], event: press, source: self)
+            return true
+        default:
+            press = nil
+            isArmed = false
+            return false
+        }
+    }
+
+    func draggingSession(_ session: NSDraggingSession, sourceOperationMaskFor context: NSDraggingContext) -> NSDragOperation {
+        context == .withinApplication ? .copy : []
+    }
+
+    /// The drag took the mouse-up, which the page is still waiting for.
+    func draggingSession(_ session: NSDraggingSession, endedAt screenPoint: NSPoint, operation: NSDragOperation) {
+        guard let view, let window = view.window, let up = NSEvent.mouseEvent(
+            with: .leftMouseUp, location: window.convertPoint(fromScreen: screenPoint), modifierFlags: [],
+            timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber, context: nil,
+            eventNumber: 0, clickCount: 1, pressure: 0
+        ) else { return }
+        view.mouseUp(with: up)
     }
 }
 #endif

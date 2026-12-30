@@ -568,6 +568,12 @@ right-click menu. It docks as a pane next to your chat, a Page or a canvas
 and draws the compact list, with the same tabs, search and row menus; drag a
 source from it into a chat, or onto a canvas. Close it with its ×.
 
+With two ForeverLM windows open, drag anything from one to the other and it opens
+there: a tab with what it shows, or a paper, book, video, podcast, page, chat,
+notebook, course, canvas, picture, deck or single slide from its list. Let go on
+the page or on the row of tabs. A chat attaches a source instead of opening it,
+and a canvas sets it down as a card.
+
 The slides of your sources are in the Space, under **Slides** › **Talks and PDFs**, newest
 first: talks and meeting recordings whose slides were taken from the video, and
 PDFs whose pages are slides. The search finds a deck by its title and a slide by
@@ -7246,6 +7252,15 @@ ForeverLM follows [semantic versioning](https://semver.org) against its public s
 - **Links in a page on the iPhone are the app's blue**, not the web's old default.
 - **iPhone Home follows the text size you set in iOS.** Its menu, suggestions and composer stayed one size under Larger Text.
 - **iPhone Home in dark mode shows its edges:** the menu slides out from under a visible sheet, and the composer and round buttons are raised from the black. The composer grows up to five lines for a long question; Return starts a new line.
+
+## 1.7.39 (build 439) — 2026-12-30
+
+**Highlights:**
+- **The Claude limits count only Claude**, no longer other models that ran on your own keys.
+- **Whatever you drag to another window opens there:** a deck at its slide, a course, a canvas or a web page, and items from their lists too.
+
+- **The Claude limits count only Claude.** They went by OpenRouter's total for all your own keys, so GPT answers and images used them up too. ForeverLM now adds up what each Claude call was charged, on your Mac and your iPhone.
+- **Whatever you drag to another window opens there.** On the Mac, a tab dragged from one ForeverLM window to another shows what it showed: a deck at its slide, a course, a canvas, a web page, where it used to open the Space or the place's first page. Decks, single slides, canvases, lists, notebooks, courses, pictures, talks and PDFs of slides, pinned items and recent ones can now be dragged from their lists onto any pane or tab row, in the same window or another, as sources, chats and pages can. A chat still attaches what it can read, and a canvas still sets cards down. A card dragged off a canvas onto a window without one opens there and stays on its canvas.
 
 ## 1.7.38 (build 438) — 2026-12-30
 

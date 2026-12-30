@@ -201,24 +201,34 @@ struct StudioCenterTabDropDelegate: DropDelegate {
     let arriving: () -> StudioCenterTabWindowDrag.Origin?
     let perform: (StudioCenterTab) -> Void
     let receive: (StudioCenterTabWindowDrag.Origin) -> Void
+    /// A thing dragged onto the strip opens in its pane, whose outline shows
+    /// while it is over it, as a drop on the pane's page does.
+    let itemTargeted: (Bool) -> Void
+    let receiveItem: (StudioWindowDestination) -> Void
+
+    private func carriesItem(_ info: DropInfo) -> Bool {
+        !takesDrag && info.hasItemsConforming(to: StudioItemDragPayload.types)
+    }
 
     private var takesDrag: Bool { draggingTab != nil || arriving() != nil }
 
     func validateDrop(info: DropInfo) -> Bool {
-        takesDrag
+        takesDrag || carriesItem(info)
     }
 
     func dropEntered(info: DropInfo) {
+        if carriesItem(info) { itemTargeted(true) }
         guard takesDrag else { return }
         dropTarget = target
     }
 
     func dropExited(info: DropInfo) {
         if dropTarget == target { dropTarget = nil }
+        itemTargeted(false)
     }
 
     func dropUpdated(info: DropInfo) -> DropProposal? {
-        DropProposal(operation: takesDrag ? .move : .cancel)
+        DropProposal(operation: takesDrag ? .move : carriesItem(info) ? .copy : .cancel)
     }
 
     func performDrop(info: DropInfo) -> Bool {
@@ -230,9 +240,13 @@ struct StudioCenterTabDropDelegate: DropDelegate {
             perform(tab)
             return true
         }
-        guard let origin = arriving() else { return false }
-        receive(origin)
-        return true
+        if let origin = arriving() {
+            receive(origin)
+            return true
+        }
+        itemTargeted(false)
+        StudioDragVisibility.shared.endSoon()
+        return StudioItemDragPayload.load(from: info.itemProviders(for: StudioItemDragPayload.types), receiveItem)
     }
 }
 
@@ -250,20 +264,24 @@ extension View {
 /// web view, a text view, a tab. A local monitor sees the press before AppKit
 /// routes it, so no subview can swallow it first.
 struct StudioPaneFocusObserver: NSViewRepresentable {
+    let paneID: UUID
     let onFocus: () -> Void
 
     func makeNSView(context: Context) -> ObserverView {
         let view = ObserverView()
         view.onFocus = onFocus
+        view.paneID = paneID
         return view
     }
 
     func updateNSView(_ nsView: ObserverView, context: Context) {
         nsView.onFocus = onFocus
+        nsView.paneID = paneID
     }
 
     final class ObserverView: NSView {
         var onFocus: (() -> Void)?
+        var paneID: UUID?
         private var monitor: Any?
 
         override func hitTest(_ point: NSPoint) -> NSView? { nil }
@@ -274,8 +292,10 @@ struct StudioPaneFocusObserver: NSViewRepresentable {
                 removeMonitor()
             } else if monitor == nil {
                 monitor = NSEvent.addLocalMonitorForEvents(matching: .leftMouseDown) { [weak self] event in
-                    guard let self, let window = self.window, event.window === window,
-                          self.bounds.contains(self.convert(event.locationInWindow, from: nil)) else { return event }
+                    guard let self, let window = self.window else { return event }
+                    let isHere = event.window === window && self.bounds.contains(self.convert(event.locationInWindow, from: nil))
+                    StudioPressedPane.note(event, isIn: isHere ? self.paneID : nil)
+                    guard isHere else { return event }
                     // Never mutate SwiftUI state while a render may be
                     // tracking access.
                     Task { @MainActor [weak self] in self?.onFocus?() }

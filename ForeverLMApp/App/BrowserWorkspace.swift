@@ -324,10 +324,12 @@ final class BrowserWorkspace {
 
     /// The workspace of the side browser in `paneID`'s pane, made the first
     /// time with one tab on `url` (blank when nil).
-    static func forSidePane(_ paneID: UUID, inWindow windowID: UUID, startingAt url: URL?) -> BrowserWorkspace {
+    static func forSidePane(
+        _ paneID: UUID, inWindow windowID: UUID, startingAt url: URL?, profileID: UUID = BrowserWorkspace.newTabProfileID
+    ) -> BrowserWorkspace {
         if let existing = bySidePane[paneID] { return existing.workspace }
         let workspace = BrowserWorkspace(profiles: BrowserProfileStore.shared)
-        workspace.openTab(url: url)
+        workspace.openTab(url: url, profileID: profileID)
         bySidePane[paneID] = (windowID, workspace)
         return workspace
     }

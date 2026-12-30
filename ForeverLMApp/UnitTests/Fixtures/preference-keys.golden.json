@@ -247,6 +247,12 @@
       "traits": []
     },
     {
+      "name": "aiSpend.claudeCalls",
+      "reason": "this device's own Claude calls; the days they cost are shared in aiSpend.claudeReadings",
+      "scope": "device",
+      "synced": false
+    },
+    {
       "name": "aiSpend.claudeLimits",
       "scope": "account",
       "synced": true,

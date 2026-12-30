@@ -295,6 +295,15 @@ enum StudioWindowDestination: Equatable {
     case spaceList(String)
     /// One deck of slides, shown in the Space.
     case deck(String)
+    /// One slide of a deck, shown in it.
+    case slide(String, deckID: String)
+    /// The slides of a talk, a recording or a PDF, at one of them: a moment of
+    /// the first two, a page of the last.
+    case sourceSlides(SlideDeckRequest, page: Int?)
+    /// A source, in the Reader.
+    case source(String)
+    /// A picture, open over Images.
+    case image(String)
     /// The Atlas pane, showing the Atlas on screen.
     case atlas
     /// The Memory pane's To Check, over one notebook (its Notebook id) or,
@@ -330,6 +339,9 @@ enum StudioWindowDestination: Equatable {
         case .canvas: return "canvas"
         case .spaceList: return "list"
         case .deck: return "deck"
+        case .slide, .sourceSlides: return "slides"
+        case .source: return "source"
+        case .image: return "image"
         case .atlas: return "Atlas"
         case .cardsToCheck: return "cards to check"
         case .memoryReview: return "Memory"
@@ -374,7 +386,21 @@ enum StudioWindowDestination: Equatable {
             case .knowledgeMap: vm.openKnowledgeMap()
             case .canvas(let id): vm.openCanvas(id)
             case .spaceList(let id): vm.openSpaceList(id, in: target)
-            case .deck(let id): vm.openLibraryDeck(id, in: target)
+            // Beside a chat that is on screen, as a slide opens anywhere.
+            case .deck(let id):
+                if !vm.showSlideOrDeck(id, in: target) { vm.openLibraryDeck(id, in: target) }
+            case .slide(let id, let deckID): vm.showSlide(id, inDeck: deckID, in: target)
+            case .sourceSlides(let request, let page):
+                if let page {
+                    vm.task(in: target) { _ = await vm.openLinkedSourceInReader(request.sourceID, page: page, beside: .library) }
+                } else {
+                    target.slideDeckToOpen = request
+                    vm.task(in: target) { await vm.selectArticle(request.sourceID, in: target, revealingReader: true) }
+                }
+            case .source(let id): vm.task(in: target) { await vm.selectArticle(id, in: target, revealingReader: true) }
+            case .image(let id):
+                target.imageAsk = id
+                vm.showSpace(.images, in: target)
             case .atlas: vm.openAtlasPane(in: target)
             case .cardsToCheck(let notebookID):
                 vm.openCardsToCheck(scope: notebookID.map { .notebook($0) } ?? .allNotebooks)

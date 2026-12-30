@@ -1304,6 +1304,11 @@ final class KnowledgeMapCarriedCards {
     private let canvases = NSHashTable<KnowledgeMapCanvasView.Coordinator>.weakObjects()
     private weak var source: KnowledgeMapCanvasView.Coordinator?
     private weak var target: KnowledgeMapCanvasView.Coordinator?
+    /// The Studio window under the pointer when it shows no canvas: a card let
+    /// go there opens there (product owner, 2026-12-30: "i should be able to
+    /// drag anything from left to right and it should work"), and stays where
+    /// it is on its own canvas.
+    private weak var window: StudioWindowState?
 
     func add(_ canvas: KnowledgeMapCanvasView.Coordinator) {
         if canvas.role != .agent { canvases.add(canvas) }
@@ -1321,12 +1326,14 @@ final class KnowledgeMapCarriedCards {
             source = canvas
         }
         let over = self.canvas(under: NSEvent.mouseLocation, besides: canvas)
-        if over !== target {
+        let window = over == nil ? self.window(under: NSEvent.mouseLocation, besides: canvas) : nil
+        if over !== target || window !== self.window {
             leaveTarget()
             target = over
+            self.window = window
             // Off and on again, so the page sends its picture to each canvas.
             canvas.call("carriedAway", "false")
-            if over != nil { canvas.call("carriedAway", "true") }
+            if over != nil || window != nil { canvas.call("carriedAway", "true") }
         }
         guard let over, let point = pagePoint(in: over) else { return }
         over.callRenderer("carriedOver", jsonObject: ["x": Double(point.x), "y": Double(point.y)])
@@ -1343,7 +1350,20 @@ final class KnowledgeMapCarriedCards {
         source = nil
     }
 
+    /// The card a drop on a window with no canvas opens: the one chosen, or
+    /// the top of the stack held.
+    nonisolated static func opened(refs: [String], chosen: [String]) -> String? {
+        refs.first(where: chosen.contains) ?? refs.first
+    }
+
     func dropped(_ body: [String: Any], from canvas: KnowledgeMapCanvasView.Coordinator) {
+        if canvas === source, let window, let actions = canvas.actions {
+            end(from: canvas)
+            guard let ref = Self.opened(refs: body["refs"] as? [String] ?? [], chosen: body["chosen"] as? [String] ?? []) else { return }
+            StudioWorkspaceWindowCoordinator.shared.bringToFront(window)
+            actions.vm.task(in: window) { await actions.vm.openCarriedCard(ref, in: window) }
+            return
+        }
         guard canvas === source, let over = target, let point = pagePoint(in: over), let page = over.webView, let actions = over.actions,
               let grab = body["grab"] as? [String: Any],
               let x = KnowledgeMapModel.proposalNumber(grab["x"]), let y = KnowledgeMapModel.proposalNumber(grab["y"]) else { return end(from: canvas) }
@@ -1378,6 +1398,18 @@ final class KnowledgeMapCarriedCards {
     private func leaveTarget() {
         target?.callRenderer("carriedOver", jsonObject: nil)
         target = nil
+        window = nil
+    }
+
+    /// The Studio window in front at `point` on the screen, when it is another
+    /// than the one the cards are in and shows no canvas.
+    private func window(under point: NSPoint, besides source: KnowledgeMapCanvasView.Coordinator) -> StudioWindowState? {
+        let front = NSWindow.windowNumber(at: point, belowWindowWithWindowNumber: 0)
+        return StudioWindowRegistry.shared.states.first { state in
+            state !== source.actions?.windowState
+                && StudioWorkspaceWindowCoordinator.shared.window(for: state)?.windowNumber == front
+                && !state.centerTabGroups.groups.contains { $0.activeTab == .knowledgeMap }
+        }
     }
 
     /// The canvas in the frontmost window at `point` on the screen, when it is
