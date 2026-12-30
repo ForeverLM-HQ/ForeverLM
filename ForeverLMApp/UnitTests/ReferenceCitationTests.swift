@@ -364,9 +364,114 @@ struct PrintedReferenceCitationTests {
                 PaperReference(sourceID: "s", ordinal: $0.offset + 1, label: $0.element, text: $0.element)
             })
         }
-        #expect(ReaderPDFReferencePreview.listsInCitationOrder(index(["1", "2", "3"])))
-        #expect(ReaderPDFReferencePreview.listsInCitationOrder(index(["Jacobi 2015", "Lee 2003", "Buck 2016", "Adams 2001", "Zhou 2008", "Chen 2010"])))
-        #expect(!ReaderPDFReferencePreview.listsInCitationOrder(index(["Adams 2001", "Buck 2016", "Chen 2010", "Jacobi 2015", "Lee 2003", "Zhou 2008"])))
-        #expect(!ReaderPDFReferencePreview.listsInCitationOrder(index([])))
+        #expect(PrintedCitationReader.listsInCitationOrder(index(["1", "2", "3"]).references))
+        #expect(PrintedCitationReader.listsInCitationOrder(index(["Jacobi 2015", "Lee 2003", "Buck 2016", "Adams 2001", "Zhou 2008", "Chen 2010"]).references))
+        #expect(!PrintedCitationReader.listsInCitationOrder(index(["Adams 2001", "Buck 2016", "Chen 2010", "Jacobi 2015", "Lee 2003", "Zhou 2008"]).references))
+        #expect(!PrintedCitationReader.listsInCitationOrder(index([]).references))
+    }
+
+    // MARK: Names and years
+
+    private func list(_ entries: [(label: String, text: String)]) -> [PaperReference] {
+        entries.enumerated().map {
+            PaperReference(sourceID: "s", ordinal: $0.offset + 1, label: $0.element.label, text: $0.element.text)
+        }
+    }
+
+    private var authorYearList: [PaperReference] {
+        list([
+            ("Adams 2004", "Adams SS, Kemp ME, 2004. Acute stress."),
+            ("Adams 2004", "Adams SS, Green TL, Kemp ME, 2004. The social self."),
+            ("Damas 2018", "Damas A, 2018. The strange order."),
+            ("Holt-Glover 1984", "Holt-Glover JK, Garner W, 1984. Immunity."),
+            ("Holt-Glover 1995", "Holt-Glover JK, Marsh PT, 1995. Slowing."),
+            ("Pike 2018a", "Pike M, Epps ES, 2018a. An energetic view."),
+            ("Pike 2018b", "Pike M, Prater AA, 2018b. A mitochondrial index."),
+            ("Yang 2021", "Yang X, Heiman M, 2021. Physical bioenergetics."),
+        ])
+    }
+
+    private func cited(_ text: String, in references: [PaperReference]) -> [[Int]] {
+        PrintedCitationReader.ReferenceList(references).marks(in: text).map(\.ordinals)
+    }
+
+    @Test("A citation by name and year names its entry, in parentheses or in the sentence")
+    func namesAndYears() {
+        let text = "ability to transform\nenergy (Yang et al., 2021). The cost of life (Damas,\n2018); Yang and Heiman (2021) agree."
+        #expect(cited(text, in: authorYearList) == [[8], [3], [8]])
+        let mark = PrintedCitationReader.ReferenceList(authorYearList).marks(in: text)[0]
+        #expect((text as NSString).substring(with: mark.range) == "Yang et al., 2021")
+    }
+
+    @Test("Several years, year letters, and a name broken at the line's end")
+    func yearsAndBreaks() {
+        #expect(cited("(Pike et al., 2018a, b; Pike et al. 2018b)", in: authorYearList) == [[6, 7], [7]])
+        #expect(cited("wounds heal slower (Holt-\nGlover et al., 1984, 1995)", in: authorYearList) == [[4, 5]])
+        #expect(cited("as Yang\u{2019}s (2021) review, and in 2021 again", in: authorYearList) == [[8]])
+    }
+
+    @Test("The second author tells two papers of one author and year apart; a stranger names nothing")
+    func secondAuthor() {
+        // Both papers name Kemp; the card shows both rather than guess.
+        #expect(cited("(Adams and Kemp, 2004)", in: authorYearList) == [[1, 2]])
+        #expect(cited("(Adams, Green, & Kemp, 2004)", in: authorYearList) == [[2]])
+        #expect(cited("(Adams et al., 2004)", in: authorYearList) == [[1, 2]])
+        #expect(cited("(Yang and Smith, 2021), (Miller, 2018), In 2018, Table 2021", in: authorYearList).isEmpty)
+        #expect(cited("Damas A, 2018. The strange order.", in: authorYearList).isEmpty)
+    }
+
+    // MARK: Raised numbers and parentheses
+
+    private func numberedList(_ count: Int) -> [PaperReference] {
+        list((1...count).map { ("\($0)", "Entry \($0).") })
+    }
+
+    @Test("A paper drawn with raised citations gets them all, and not its exponents, isotopes or affiliations")
+    func raisedNumbers() throws {
+        let data = try Self.page { draw in
+            draw([("Zara Holt", false), ("1", true), (", Ann Lee", false), ("2", true)], 740)
+            draw([("Cells divide", false), ("1,2", true), (" and then rest.", false), ("3\u{2013}5", true), (" The area was 4 cm", false), ("2", true)], 700)
+            draw([("Later work", false), ("6", true), (" used 7 mice and ", false), ("8", true), ("C tracing in a cell line", false), ("7", true)], 680)
+        }
+        let document = try #require(PDFDocument(data: data))
+        let reading = PrintedCitationReader.read(document, references: numberedList(10))
+        let found = reading.pages[0] ?? []
+        #expect(Set(found.map(\.ordinals)) == [[1, 2], [3, 4, 5], [6], [7]])
+        #expect(found.allSatisfy { $0.style == .superscript && !$0.isLinkedByFile })
+        #expect(PrintedCitationReader.problem(of: reading, entryCount: 10) == nil)
+        #expect(PrintedCitationReader.problem(of: reading, entryCount: 0) == .noReferenceList)
+        #expect(PrintedCitationReader.problem(of: nil, entryCount: 10) == .noPDF)
+    }
+
+    @Test("Numbers in parentheses are citations only in a paper that cites that way")
+    func parentheses() {
+        let list = PrintedCitationReader.ReferenceList(numberedList(10))
+        let science = list.marks(in: "Cells divide (1, 2). They rest (3\u{2013}5), and grow (6).")
+        #expect(science.map(\.ordinals) == [[1, 2], [3, 4, 5], [6]])
+        #expect(PrintedCitationReader.stylesInUse(science, entryCount: 10).contains(.parentheses))
+        let equations = list.marks(in: "Cells divide [1, 2], rest [3\u{2013}5] and grow [6]; see equation (1) and (2).")
+        #expect(!PrintedCitationReader.stylesInUse(equations, entryCount: 10).contains(.parentheses))
+    }
+
+    /// One page of lines, each made of pieces set in the text's size or small and raised.
+    private static func page(_ content: (([(String, Bool)], CGFloat) -> Void) -> Void) throws -> Data {
+        let data = NSMutableData()
+        let consumer = try #require(CGDataConsumer(data: data as CFMutableData))
+        var mediaBox = CGRect(x: 0, y: 0, width: 612, height: 792)
+        let context = try #require(CGContext(consumer: consumer, mediaBox: &mediaBox, nil))
+        context.beginPDFPage(nil)
+        content { pieces, baseline in
+            var x: CGFloat = 72
+            for (text, raised) in pieces {
+                let font = CTFontCreateWithName("Helvetica" as CFString, raised ? 6.5 : 10, nil)
+                let line = CTLineCreateWithAttributedString(NSAttributedString(string: text, attributes: [.font: font]))
+                context.textPosition = CGPoint(x: x, y: baseline + (raised ? 4 : 0))
+                CTLineDraw(line, context)
+                x += CGFloat(CTLineGetTypographicBounds(line, nil, nil, nil))
+            }
+        }
+        context.endPDFPage()
+        context.closePDF()
+        return data as Data
     }
 }

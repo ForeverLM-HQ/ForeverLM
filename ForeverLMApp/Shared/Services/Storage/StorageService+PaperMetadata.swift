@@ -32,6 +32,11 @@ extension StorageService {
         return try knowledgeStore().paperReferenceReadState(sourceID: sourceID)
     }
 
+    func activePaperIDs() throws -> [String] {
+        try ensureStoreExists()
+        return try knowledgeStore().activePaperIDs()
+    }
+
     func loadPaperReferences(sourceID: String) throws -> [PaperReference] {
         try ensureStoreExists()
         return try knowledgeStore().loadPaperReferences(sourceID: sourceID)

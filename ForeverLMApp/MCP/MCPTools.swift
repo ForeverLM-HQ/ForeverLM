@@ -659,6 +659,8 @@ final class MCPToolRegistry: @unchecked Sendable {
         "list_video_cited_papers",
         // A paper's stored reference list, and its PDF's reference text on request.
         "get_paper_references",
+        // Reads papers' files and says whose citations open nothing.
+        "check_paper_citations",
         "list_scheduled_tasks", "get_scheduled_task",
         "read_site_file", "list_site_versions",
         // The animations kept in the library, and an article's reading view
@@ -741,6 +743,9 @@ final class MCPToolRegistry: @unchecked Sendable {
         // Explains a figure it has never seen with a vision model call — tens
         // of seconds — and reads the paper through the storage actor.
         "inspect_paper_figure",
+        // Open papers' PDFs, or ask the catalogs about a whole list, for up to
+        // minutes; both reach the library through the storage actor alone.
+        "check_paper_citations", "resolve_paper_references",
         // A stop must not queue behind the writer it stops, nor a resume
         // behind whatever is writing. None of them touches the cached
         // connection; stopping audio resolves its link token through the
