@@ -223,6 +223,10 @@ enum SlideCutout {
         var taken = Set<Int>()
         for index in windows.indices {
             windows[index].frames.subtract(taken)
+            // Where the camera turned to the speaker there is no slide to cut.
+            windows[index].frames = windows[index].frames.filter { frame in
+                looks[frame].map { $0.peopleScore < 0.6 || !isFilledByPerson(windows[index].quad, $0) } ?? false
+            }
             taken.formUnion(windows[index].frames)
         }
         windows = windows.filter { !$0.frames.isEmpty }
@@ -232,7 +236,7 @@ enum SlideCutout {
             let mask = TileMask(windows[index].quad)
             let members = windows[index].frames.sorted().compactMap { looks[$0] }
             for frame in looks.indices where !taken.contains(frame) {
-                guard let look = looks[frame] else { continue }
+                guard let look = looks[frame], look.peopleScore < 0.6 || !isFilledByPerson(windows[index].quad, look) else { continue }
                 let fits = members.filter { member in
                     let calm = mask.outside.filter { !look.peopleTiles[$0] && !member.peopleTiles[$0] }
                     let marks = calm.filter { member.tiles.spread[$0] > 6 }.count
@@ -312,16 +316,21 @@ enum SlideCutout {
         outsideChange /= Double(pairs)
         // A filmed room may move around the slide, when the slide was laid over it. Its
         // sides then hold still while all else moves, which nothing in a room does.
-        let isRoom = 10 * distinct.filter({ isInRoom(quad, $0, mask: mask) }).count >= 7 * distinct.count
+        let isOverlay = distinct.count >= 5 && isLaidOver(quad, shown)
+        let hasSpeaker = 2 * distinct.filter { look in
+            look.peopleScore >= 0.6 && (look.people + look.faces).contains { !contains(quad, middle($0)) }
+        }.count >= distinct.count
+        let isRoom = isOverlay || 10 * distinct.filter({ isInRoom(quad, $0, mask: mask) }).count >= 7 * distinct.count
         guard insideChange >= 0.1, isRoom || (outsideChange < 0.25 && outsideChange < 0.5 * insideChange) else { return nil }
 
         if shown[0].edges.coverage(of: quad).count == 1 { guard isRoom, area(quad) >= 0.5 else { return nil } }
 
         // Words outside that come and go with the slides are part of them.
         let losing = distinct.filter { look in
-            lostText(outside: quad, look).reduce(0) { $0 + $1.letters } >= 4
+            lostText(outside: quad, look).filter { !isInPlace($0, of: look, in: distinct) }.reduce(0) { $0 + $1.letters } >= 4
         }.count
-        guard Double(losing) <= (isRoom ? 0.4 : 0.2) * Double(distinct.count) else { return nil }
+        // Where nothing else changes there, it is a name plate that was read differently.
+        guard Double(losing) <= ((isRoom && (hasSpeaker || !isOverlay)) || outsideChange < 0.01 ? 0.4 : 0.2) * Double(distinct.count) else { return nil }
         // A lasting title over a figure looks like a banner, but the page around it is plain.
         let plain = distinct.map { $0.tiles.plainShare(in: mask.outside) }.reduce(0, +) / Double(distinct.count)
         if plain > 0.6, distinct.count < 6 {
@@ -339,10 +348,38 @@ enum SlideCutout {
             let sides = look.edges.coverage(of: quad)
             return sides.reduce(0, +) / Double(max(1, sides.count))
         }.reduce(0, +) / Double(shown.count)
-        guard sides >= 0.72, hasCorners(quad, shown) else { return nil }
+        // A place where little changes but the people in it is a stage.
+        guard fit > -0.3, sides >= 0.72, hasCorners(quad, shown) else { return nil }
         // The frame's own border is a weaker sign than an edge in the picture.
         let real = Double(shown[0].edges.coverage(of: quad).count)
         return 10 + 10 * fit + 30 * (real * sides + (4 - real) * 0.75) / 4 + 10 * Double(shown.count) / Double(looks.count)
+    }
+
+    /// Whether `quad` was laid over a moving picture: it is upright, and its sides are
+    /// whole and in the same place while the rest of the frame changes.
+    static func isLaidOver(_ quad: Quad, _ shown: [Look]) -> Bool {
+        let points = corners(quad)
+        let isUpright = (0..<4).allSatisfy { side in
+            let a = points[side], b = points[(side + 1) % 4]
+            return min(abs(a.x - b.x), abs(a.y - b.y)) < 0.006
+        }
+        guard isUpright, hasCorners(quad, shown) else { return false }
+        let strong = shown.filter { $0.edges.coverage(of: quad).allSatisfy { $0 >= 0.85 } }.count
+        return 10 * strong >= 7 * shown.count
+    }
+
+    /// Whether the words of `line` are at their place in most of the other frames too, as
+    /// those on a banner or a name plate are. They may be read differently each time.
+    static func isInPlace(_ line: TextLine, of look: Look, in looks: [Look]) -> Bool {
+        let tiles = Tiles.indices(in: line.box)
+        guard !tiles.isEmpty else { return false }
+        let same = looks.filter { other in
+            // Titles of different slides are not all of one length.
+            if other.text.contains(where: { $0.box.insetBy(dx: -0.01, dy: -0.01).contains(line.box) }) { return true }
+            let differing = tiles.filter { look.tiles.differs(from: other.tiles, at: $0, shift: .zero) }.count
+            return 4 * differing <= tiles.count && other.text.contains { $0.box.intersects(line.box) }
+        }
+        return same.count >= 3 && 2 * same.count > looks.count
     }
 
     /// Whether the sides of `quad` reach its corners. Those of a figure do not reach up to
