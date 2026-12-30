@@ -48,9 +48,17 @@ actor PDFReferenceEntries {
     enum Origin: Sendable {
         case file(URL)
         case bytes(Data)
+
+        /// A copy of the document of its own, for reading off the main actor.
+        func document() -> PDFDocument? {
+            switch self {
+            case .file(let url): PDFDocument(url: url)
+            case .bytes(let data): PDFDocument(data: data)
+            }
+        }
     }
 
-    private let origin: Origin
+    nonisolated let origin: Origin
     private var document: PDFDocument?
     /// Page index → the page's links and where they land, read once.
     private var targets: [Int: [Target]]?
@@ -249,12 +257,7 @@ actor PDFReferenceEntries {
     }
 
     private func loadedDocument() -> PDFDocument? {
-        if document == nil {
-            switch origin {
-            case .file(let url): document = PDFDocument(url: url)
-            case .bytes(let data): document = PDFDocument(data: data)
-            }
-        }
+        if document == nil { document = origin.document() }
         return document
     }
 

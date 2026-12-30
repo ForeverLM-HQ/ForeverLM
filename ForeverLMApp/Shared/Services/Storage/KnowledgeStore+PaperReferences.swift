@@ -155,6 +155,18 @@ extension KnowledgeStore {
         return candidates
     }
 
+    /// Every paper in the library, in an order that holds from one call to the next.
+    func activePaperIDs() throws -> [String] {
+        var ids: [String] = []
+        try query("""
+            SELECT p.source_id FROM papers p JOIN sources s ON s.id = p.source_id
+            WHERE s.status = 'active' ORDER BY p.source_id ASC
+        """, []) { row in
+            if let id = row.text(0) { ids.append(id) }
+        }
+        return ids
+    }
+
     func paperReferenceReadQueueCount() throws -> Int {
         Int(try scalarInteger(
             "SELECT COUNT(*) FROM paper_reference_reads WHERE state = 'queued' AND attempt_count < ?",

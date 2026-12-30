@@ -1407,6 +1407,31 @@
     "readOnlyHint" : false
   },
   {
+    "description" : "Find the papers whose citations can't be clicked. In the Mac app's Reader a citation in a paper's text (\"[26]\", \"(26)\", a raised 26, \"(Yang et al., 2021)\") opens the reference it names, through the PDF's own link or the paper's stored reference list. This opens each paper's PDF, finds the citations it prints, and lists the papers with a problem: no_reference_list (no entries are stored, so nothing can open: run resolve_paper_references with force, and if that reads none, save the list with save_paper_references), few_citations_open (the citations found name less than half of the list: it may have been read wrongly, or the paper cites in a way the reader does not know), no_text (a scanned PDF) and no_pdf (no PDF on this Mac). Each has its entry_count, how many entries its citations reach (cited_entry_count) and the styles found. A call checks as many papers as it can in about 40 seconds and returns next_offset while papers are left: call again with that offset. Pass source_ids to check only those. Read-only, no model, no web.",
+    "inputSchema" : {
+      "properties" : {
+        "offset" : {
+          "description" : "Where to go on: next_offset of the call before. Defaults to 0.",
+          "minimum" : 0,
+          "type" : "integer"
+        },
+        "source_ids" : {
+          "description" : "Only these papers, by source ID. Defaults to every paper in the library.",
+          "items" : {
+            "type" : "string"
+          },
+          "type" : "array"
+        }
+      },
+      "required" : [
+
+      ],
+      "type" : "object"
+    },
+    "name" : "check_paper_citations",
+    "readOnlyHint" : true
+  },
+  {
     "description" : "Delete an article's reading view, so the Reader shows the original page and the list of hidden pieces is gone. Make a new one with make_article_reading_view.",
     "inputSchema" : {
       "properties" : {

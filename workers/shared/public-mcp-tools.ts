@@ -572,6 +572,7 @@ export const DESKTOP_ONLY_TOOL_NAMES: ReadonlySet<string> = new Set([
   // none of it. get_paper_references is the one way to read a paper's reference
   // text, since get_source_content leaves bibliography entries out.
   "get_paper_references",
+  "check_paper_citations",
   "resolve_paper_references",
   "save_paper_references",
   // Images are files under the Mac's content root, each carrying its prompt

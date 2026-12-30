@@ -91,9 +91,20 @@ extension ReferenceCitation {
     /// entry of a bracketed reference list, not a citation of it, and is left out; so is a
     /// bracket that reads no citation numbers ("[Ca2+]", "[0, 1]").
     static func printed(in text: String) -> [Printed] {
+        printed(in: text, matching: printedPattern)
+    }
+
+    /// The same in parentheses, as Science and PNAS cite: "(26)", "(3, 5–7)". Such a number may
+    /// be an equation's or a list's, so whoever asks has to know the paper cites this way
+    /// (`PrintedCitationReader.stylesInUse`).
+    static func printedInParentheses(in text: String) -> [Printed] {
+        printed(in: text, matching: parenthesisPattern)
+    }
+
+    private static func printed(in text: String, matching pattern: NSRegularExpression) -> [Printed] {
         let ns = text as NSString
         var found: [Printed] = []
-        for match in printedPattern.matches(in: text, range: NSRange(location: 0, length: ns.length)) {
+        for match in pattern.matches(in: text, range: NSRange(location: 0, length: ns.length)) {
             let inner = ns.substring(with: match.range(at: 1))
             guard let numbers = numbers(in: inner), !numbers.isEmpty else { continue }
             if opensListEntry(match.range, in: ns) { continue }
@@ -104,6 +115,10 @@ extension ReferenceCitation {
 
     private static let printedPattern = try! NSRegularExpression(
         pattern: "[\\[\\uFF3B]\\s?(\\d{1,3}(?:[\\s\\u00A0\\u2009]*[,;\\-\\u2010-\\u2014\\u2212][\\s\\u00A0\\u2009]*\\d{1,3})*)\\s?[\\]\\uFF3D]"
+    )
+
+    private static let parenthesisPattern = try! NSRegularExpression(
+        pattern: "\\(\\s?(\\d{1,3}(?:[\\s\\u00A0\\u2009]*[,;\\-\\u2010-\\u2014\\u2212][\\s\\u00A0\\u2009]*\\d{1,3})*)\\s?\\)"
     )
 
     /// "[12] Smith J, …" at the start of a line: where an entry of the list begins.

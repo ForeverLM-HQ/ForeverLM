@@ -1,4 +1,6 @@
+import AppKit
 import Foundation
+import PDFKit
 
 /// What a reference entry prints that names its paper, read by rule.
 ///
@@ -244,5 +246,338 @@ extension PaperCitationMarker.AuthorYear {
         guard labelYear == year, SlideCitationService.surnamesMatch(labelSurname, surname) else { return false }
         guard let suffix else { return true }
         return labelSuffix == suffix
+    }
+}
+
+// MARK: - The citations a paper prints
+
+/// Finds every citation a paper's text prints, in whatever style its journal sets them, and
+/// names the entries of the stored reference list each one cites: "[26]", "(26)", a raised
+/// "26" and "(Yang et al., 2021)". The reader lays a link over the ones the PDF does not link
+/// itself, so in every paper a citation opens its reference (product owner, 2026-12-30: "those
+/// things have to be clickable").
+///
+/// A link is only laid where the list has the entry. Brackets and names say what they are; a
+/// number in parentheses may be an equation's and a raised one an exponent or an affiliation,
+/// so those two count only in a paper that cites a good part of its list that way.
+enum PrintedCitationReader {
+
+    enum Style: String, Sendable, CaseIterable {
+        case brackets, parentheses, superscript, authorYear
+    }
+
+    /// A citation in a page's text.
+    struct Mark: Equatable, Sendable {
+        let range: NSRange
+        let ordinals: [Int]
+        let style: Style
+    }
+
+    /// A citation where it stands on the page, one rectangle a line.
+    struct Citation: Equatable, Sendable {
+        let lines: [CGRect]
+        let ordinals: [Int]
+        let style: Style
+        /// Whether the PDF has a link of its own there.
+        let isLinkedByFile: Bool
+    }
+
+    struct Reading: Sendable {
+        /// By page of the paper's file.
+        var pages: [Int: [Citation]] = [:]
+        /// Whether the file has any text to find a citation in.
+        var hasText = false
+
+        var citations: [Citation] { pages.values.flatMap { $0 } }
+        var citedOrdinals: Set<Int> { Set(citations.flatMap(\.ordinals)) }
+    }
+
+    /// Reads the whole paper. Slow (every page's text, and how it is set), so never on the main actor.
+    static func read(_ document: PDFDocument, references: [PaperReference]) -> Reading {
+        var reading = Reading()
+        let list = ReferenceList(references)
+        var marks: [Int: [Mark]] = [:]
+        for pageIndex in 0..<document.pageCount {
+            if Task.isCancelled { return Reading() }
+            autoreleasepool {
+                guard let page = document.page(at: pageIndex), let text = page.string, !text.isEmpty else { return }
+                reading.hasText = true
+                marks[pageIndex] = list.marks(in: text) + raised(on: page, text: text, isFirstPage: pageIndex == 0, list: list)
+            }
+        }
+        let styles = stylesInUse(marks.values.flatMap { $0 }, entryCount: references.count)
+        for (pageIndex, found) in marks {
+            if Task.isCancelled { return Reading() }
+            autoreleasepool {
+                guard let page = document.page(at: pageIndex) else { return }
+                let links = page.annotations.filter { ($0.type ?? "").lowercased().contains("link") }.map(\.bounds)
+                let placed = found.filter { styles.contains($0.style) }.compactMap { mark -> Citation? in
+                    guard let selection = page.selection(for: mark.range) else { return nil }
+                    // A raised number is a small target: a little is added around it.
+                    let margin: CGFloat = mark.style == .superscript ? -1.5 : 0
+                    let lines = selection.selectionsByLine().map { $0.bounds(for: page) }
+                        .filter { !$0.isNull && $0.width > 0 && $0.height > 0 }
+                        .map { $0.insetBy(dx: margin, dy: margin) }
+                    guard !lines.isEmpty else { return nil }
+                    let linked = lines.contains { line in links.contains { $0.insetBy(dx: -1, dy: -1).intersects(line) } }
+                    return Citation(lines: lines, ordinals: mark.ordinals, style: mark.style, isLinkedByFile: linked)
+                }
+                if !placed.isEmpty { reading.pages[pageIndex] = placed }
+            }
+        }
+        return reading
+    }
+
+    /// The styles whose marks are citations in this paper. Parentheses and raised numbers have
+    /// to name at least three entries and three in ten of the list, and more of it than the
+    /// other numbered styles do.
+    static func stylesInUse(_ marks: [Mark], entryCount: Int) -> Set<Style> {
+        func coverage(_ style: Style) -> Int {
+            Set(marks.lazy.filter { $0.style == style }.flatMap(\.ordinals)).count
+        }
+        let needed = max(3, Int((Double(entryCount) * 0.3).rounded(.up)))
+        let brackets = coverage(.brackets), parentheses = coverage(.parentheses), raised = coverage(.superscript)
+        var styles: Set<Style> = [.brackets, .authorYear]
+        if raised >= needed, raised > brackets, raised >= parentheses { styles.insert(.superscript) }
+        if parentheses >= needed, parentheses > brackets, parentheses > raised { styles.insert(.parentheses) }
+        return styles
+    }
+
+    /// Why a paper's citations open nothing, or too little.
+    enum Problem: String, Sendable {
+        case noPDF = "no_pdf"
+        case noText = "no_text"
+        case noReferenceList = "no_reference_list"
+        case fewCitationsOpen = "few_citations_open"
+    }
+
+    /// `reading` nil when the paper has no file here. A paper cites every entry of its list, so
+    /// citations that reach less than half of it say that one of the two was read wrongly.
+    static func problem(of reading: Reading?, entryCount: Int) -> Problem? {
+        guard let reading else { return .noPDF }
+        guard reading.hasText else { return .noText }
+        guard entryCount > 0 else { return .noReferenceList }
+        return reading.citedOrdinals.count * 2 < entryCount ? .fewCitationsOpen : nil
+    }
+
+    // MARK: Raised numbers
+
+    private static let raisedPattern = try! NSRegularExpression(
+        pattern: #"(?<=[\p{L}.,;:)\]”"’'%?!])[ \x{00A0}\x{2009}\x{200A}\x{202F}]?(\d{1,3}(?:\s?[,\-\x{2010}-\x{2014}\x{2212}]\s?\d{1,3})*)(?![\d+\p{L}])"#
+    )
+
+    /// Where PDFKit's text keeps how far a character stands above its line. The place of a
+    /// selection cannot say it: a raised number's box is as high as the line's.
+    private static let baselineOffset = NSAttributedString.Key("CTBaselineOffset")
+
+    /// The raised numbers on a page that name entries. The text only says where a number
+    /// stands; that it is raised is read from how it is set beside the character before it.
+    private static func raised(on page: PDFPage, text: String, isFirstPage: Bool, list: ReferenceList) -> [Mark] {
+        guard list.isNumbered else { return [] }
+        let ns = text as NSString
+        let named = raisedCandidates(in: text, isFirstPage: isFirstPage).compactMap { range in
+            list.ordinals(named: ns.substring(with: range)).map { (range: range, ordinals: $0) }
+        }
+        guard !named.isEmpty, let set = page.attributedString, set.length == ns.length else { return [] }
+        func setting(_ index: Int) -> (size: CGFloat, offset: CGFloat)? {
+            let attributes = set.attributes(at: index, effectiveRange: nil)
+            guard let font = attributes[.font] as? NSFont else { return nil }
+            let offset = (attributes[baselineOffset] ?? attributes[.baselineOffset]) as? NSNumber
+            return (font.pointSize, CGFloat(offset?.doubleValue ?? 0))
+        }
+        return named.compactMap { range, ordinals -> Mark? in
+            var before = range.location - 1
+            while before >= 0, let scalar = Unicode.Scalar(ns.character(at: before)), CharacterSet.whitespaces.contains(scalar) { before -= 1 }
+            guard before >= 0, let own = setting(range.location), let word = setting(before),
+                  isRaised(size: own.size, offset: own.offset, besideSize: word.size, offset: word.offset) else { return nil }
+            return Mark(range: range, ordinals: ordinals, style: .superscript)
+        }
+    }
+
+    /// Smaller than the text and well above its line. Measured in a Nature Communications
+    /// paper: six tenths of the text's size, four tenths of it up; plain text strays by less
+    /// than a thousandth.
+    static func isRaised(size: CGFloat, offset: CGFloat, besideSize: CGFloat, offset besideOffset: CGFloat) -> Bool {
+        size > 0 && size < besideSize * 0.9 && offset - besideOffset > besideSize * 0.12
+    }
+
+    /// The numbers in a page's text that could be raised citations: straight after a word or its
+    /// punctuation, and neither a unit's or a symbol's exponent ("cm2", "R2") nor, on the first
+    /// page, an author's affiliation ("Zara Holt1,2, Ann Lee3").
+    static func raisedCandidates(in text: String, isFirstPage: Bool) -> [NSRange] {
+        let ns = text as NSString
+        return raisedPattern.matches(in: text, range: NSRange(location: 0, length: ns.length)).compactMap { match in
+            let range = match.range(at: 1)
+            let start = max(0, range.location - 40)
+            let lead = ns.substring(with: NSRange(location: start, length: range.location - start))
+            let word = lead.trimmingCharacters(in: .whitespaces)
+                .components(separatedBy: CharacterSet.letters.inverted).last ?? ""
+            let endsOnWord = lead.trimmingCharacters(in: .whitespaces).last?.isLetter == true
+            if endsOnWord, word.count <= 2 || ["log", "min"].contains(word.lowercased()) { return nil }
+            if isFirstPage, word.first?.isUppercase == true {
+                let rest = ns.substring(with: NSRange(location: NSMaxRange(range), length: min(12, ns.length - NSMaxRange(range))))
+                if rest.range(of: #"^\s*(?:$|[,*†‡§¶&;✉]|and\s+\p{Lu}|\p{Lu})"#, options: .regularExpression) != nil { return nil }
+            }
+            return range
+        }
+    }
+
+    // MARK: The list
+
+    /// A stored reference list, ready to be asked what a mark names.
+    struct ReferenceList {
+        /// Whether a number names an entry by its place (`listsInCitationOrder`).
+        let isNumbered: Bool
+        private let known: Set<Int>
+        private let byYear: [String: [PaperReference]]
+
+        init(_ references: [PaperReference]) {
+            isNumbered = PrintedCitationReader.listsInCitationOrder(references)
+            known = Set(references.map(\.ordinal))
+            var byYear: [String: [PaperReference]] = [:]
+            for reference in references {
+                guard let space = reference.label.lastIndex(of: " ") else { continue }
+                let year = String(reference.label[reference.label.index(after: space)...].prefix(4))
+                byYear[year, default: []].append(reference)
+            }
+            self.byYear = byYear
+        }
+
+        /// The entries a run of numbers names; nil unless the list has every one.
+        func ordinals(named text: String) -> [Int]? {
+            guard let numbers = ReferenceCitation.numbers(in: text), !numbers.isEmpty,
+                  numbers.allSatisfy(known.contains) else { return nil }
+            return numbers
+        }
+
+        /// The citations a page's words alone show: by bracket, parenthesis, or name and year.
+        func marks(in text: String) -> [Mark] {
+            var marks: [Mark] = []
+            if isNumbered {
+                for (style, found) in [(Style.brackets, ReferenceCitation.printed(in: text)),
+                                       (.parentheses, ReferenceCitation.printedInParentheses(in: text))] {
+                    marks += found.filter { $0.numbers.allSatisfy(known.contains) }
+                        .map { Mark(range: $0.range, ordinals: $0.numbers, style: style) }
+                }
+            }
+            if !byYear.isEmpty { marks += authorYearMarks(in: text) }
+            return marks
+        }
+
+        private func authorYearMarks(in text: String) -> [Mark] {
+            let ns = text as NSString
+            return PrintedCitationReader.authorYearPattern
+                .matches(in: text, range: NSRange(location: 0, length: ns.length))
+                .compactMap { match in
+                    let names = ns.substring(with: match.range(at: 1))
+                    let years = ns.substring(with: match.range(at: 2))
+                    let ordinals = entries(by: names, in: years)
+                    return ordinals.isEmpty ? nil : Mark(range: match.range, ordinals: ordinals, style: .authorYear)
+                }
+        }
+
+        private func entries(by printedNames: String, in printedYears: String) -> [Int] {
+            let names = PrintedCitationReader.surnames(in: printedNames)
+            guard !names.isEmpty else { return [] }
+            var found: [Int] = []
+            for (year, suffix) in PrintedCitationReader.years(in: printedYears) {
+                let sameYear = byYear[year] ?? []
+                // The first name is the first author; in a row of names, one before it may be
+                // the sentence's own word ("In Mice, Holt and Lee (2004)").
+                for (position, name) in names.enumerated() {
+                    let citation = PaperCitationMarker.AuthorYear(surname: name, year: year, suffix: suffix)
+                    var candidates = sameYear.filter { citation.matches(label: $0.label) }
+                    if candidates.isEmpty {
+                        candidates = sameYear.filter { PDFReferenceEntries.authorYearCitation(citation, names: $0.label) }
+                    }
+                    // "2018a" of a list that prints the paper as "2018".
+                    if candidates.isEmpty, suffix != nil {
+                        let plain = PaperCitationMarker.AuthorYear(surname: name, year: year, suffix: nil)
+                        let unlettered = sameYear.filter { $0.label.last?.isNumber == true && plain.matches(label: $0.label) }
+                        if unlettered.count == 1 { candidates = unlettered }
+                    }
+                    let others = names.dropFirst(position + 1)
+                    let withOthers = candidates.filter { candidate in
+                        let head = PrintedCitationReader.letters(String(candidate.text.prefix(300)))
+                        // A particle may be printed apart from its name ("Moal M, Le").
+                        return others.allSatisfy { other in
+                            head.contains(PrintedCitationReader.letters(other.components(separatedBy: .whitespacesAndNewlines).last ?? other))
+                        }
+                    }
+                    // "Holt and Lee, 2004" is not "Holt, Park, 2004", unless the entry stops at "et al.".
+                    candidates = withOthers.isEmpty && position == 0
+                        ? candidates.filter { $0.text.contains("et al") } : withOthers
+                    // The same surname whole before one that only ends alike.
+                    let exact = candidates.filter {
+                        PrintedCitationReader.letters(String($0.label.dropLast($0.label.last?.isLetter == true ? 6 : 5)))
+                            == PrintedCitationReader.letters(name)
+                    }
+                    if !exact.isEmpty { candidates = exact }
+                    guard !candidates.isEmpty else { continue }
+                    for candidate in candidates where !found.contains(candidate.ordinal) { found.append(candidate.ordinal) }
+                    break
+                }
+            }
+            return found
+        }
+    }
+
+    /// Whether "[26]" is the list's 26th entry. A numbered list is; so is one stored in print
+    /// order that prints no numbers, its entries labelled by author and year (MDPI, EMBO
+    /// Reports), when that order is not the alphabet's: an author-year paper's list is
+    /// alphabetical, and a bracket in its text names no entry by place.
+    static func listsInCitationOrder(_ references: [PaperReference]) -> Bool {
+        guard !references.isEmpty else { return false }
+        if references.allSatisfy({ $0.label == String($0.ordinal) }) { return true }
+        guard references.count >= 5 else { return false }
+        let labels = references.map { $0.label.lowercased() }
+        let inOrder = zip(labels, labels.dropFirst()).filter { $0 <= $1 }.count
+        return Double(inOrder) < Double(labels.count - 1) * 0.8
+    }
+
+    // MARK: Names and years
+
+    /// Group 1 the names, group 2 the years: "Yang et al., 2021", "Holt and Lee (2003)",
+    /// "Holt, Lee, & Park 2004", "Kiecolt-⏎Glaser et al., 1984, 1995", "Picard et al., 2018a, b".
+    /// Any of it may run over a line's end.
+    private static let authorYearPattern: NSRegularExpression = {
+        let name = #"(?:(?:[Vv]an|[Vv]on|[Dd]e|[Dd]er|[Dd]en|[Dd]i|[Dd]a|[Dd]el|[Ll]a|[Ll]e|[Ee]l|[Aa]l|[Tt]en|[Tt]er|[Dd]os|[Dd]u)\s+)*\p{Lu}[\p{L}'\x{2019}\x{2010}\x{2011}\-]+(?:(?<=[\-\x{2010}\x{2011}\x{00AD}])\s*\n\s*\p{L}[\p{L}'\x{2019}\x{2010}\x{2011}\-]+)?"#
+        let year = #"(?:1[5-9]|20)\d{2}(?:[a-z](?:\s*,\s*[a-z](?![\p{L}\d]))*)?(?![\p{L}\d])"#
+        return try! NSRegularExpression(pattern:
+            "(?<![\\p{L}\\-])(\(name)(?:(?:\\s*,\\s*\(name)){0,5}\\s*,?\\s*(?:and|&)\\s+\(name))?(?:\\s*,?\\s*et\\s*al(?![\\p{L}])\\.?)?)"
+            + "\\s*,?\\s*[(\\[]?\\s*(\(year)(?:\\s*(?:,|&|and)\\s*\(year))*)"
+        )
+    }()
+
+    /// The surnames of a citation's names, a line's hyphen closed up and a possessive dropped.
+    static func surnames(in names: String) -> [String] {
+        names
+            .replacingOccurrences(of: #"(?<=\p{L})([\-\x{2010}\x{2011}])\s*\n\s*(?=\p{Lu})"#, with: "$1", options: .regularExpression)
+            .replacingOccurrences(of: #"(?<=\p{L})[\-\x{2010}\x{2011}\x{00AD}]\s*\n\s*(?=\p{Ll})"#, with: "", options: .regularExpression)
+            .replacingOccurrences(of: #"\s*,?\s*et\s*al\.?\s*$"#, with: "", options: .regularExpression)
+            .replacingOccurrences(of: #"\s+(?:and|&)\s+|\s*&\s*"#, with: ",", options: .regularExpression)
+            .split(separator: ",")
+            .map {
+                $0.trimmingCharacters(in: .whitespacesAndNewlines)
+                    .replacingOccurrences(of: #"['\x{2019}]s$"#, with: "", options: .regularExpression)
+            }
+            .filter { !$0.isEmpty }
+    }
+
+    /// "2018a, b" as 2018a and 2018b; "1984, 1995" as both.
+    static func years(in text: String) -> [(year: String, suffix: String?)] {
+        var found: [(year: String, suffix: String?)] = []
+        for token in text.components(separatedBy: CharacterSet.alphanumerics.inverted) where !token.isEmpty && token != "and" {
+            if token.count >= 4 {
+                found.append((String(token.prefix(4)), token.count > 4 ? String(token.dropFirst(4)) : nil))
+            } else if let last = found.last {
+                found.append((last.year, token))
+            }
+        }
+        return found
+    }
+
+    static func letters(_ value: String) -> String {
+        value.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: nil).filter(\.isLetter)
     }
 }
