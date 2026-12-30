@@ -1230,6 +1230,18 @@ private struct UpwardMenuAnchorView: NSViewRepresentable {
 
 // MARK: - Effort slider
 
+/// A slider that follows the mouse in an open menu. From macOS 27 AppKit's own
+/// slider is dragged by gesture recognizers, and only one view hierarchy may
+/// have a gesture at a time: the press on the chip that opened the menu isn't
+/// over until the menu closes, so the thumb never moved. A control that
+/// overrides `mouseDown` keeps AppKit's tracking loop (Apple's TN3212), which
+/// works in a menu.
+final class EffortSlider: NSSlider {
+    override func mouseDown(with event: NSEvent) {
+        super.mouseDown(with: event)
+    }
+}
+
 /// The model menu's Effort row: the level by name, and a slider with one stop
 /// per level the model takes, fastest at the leading end. A slider moves
 /// without closing the menu, so the level can be tried and changed in one go.
@@ -1242,7 +1254,7 @@ final class EffortSliderRowView: NSView {
     static let height: CGFloat = 72
     private static let minimumWidth: CGFloat = 240
 
-    let slider = NSSlider()
+    let slider: NSSlider = EffortSlider()
     private let name = NSTextField(labelWithString: EffortSliderRowView.itemTitle)
     private let level = NSTextField(labelWithString: "")
     private let fastest = NSTextField(labelWithString: "Faster")

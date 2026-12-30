@@ -303,6 +303,190 @@ struct EffortSliderRowTests {
         #expect(openHeight == measured)
     }
 
+    // PROBE-BEGIN (temporary): AppKit's own slider beside the app's, in the same menu.
+    @Test("Drag probe")
+    func dragProbe() async throws {
+        guard #available(macOS 14.4, *) else { return }
+        var report = ["os \(ProcessInfo.processInfo.operatingSystemVersionString) canPost \(CGPreflightPostEventAccess())"]
+        for (name, make) in [("stock", { NSSlider() }), ("app", { EffortSlider() }), ("own loop", { OwnLoopSlider() })] as [(String, () -> NSSlider)] {
+            report.append("\(name): \(await MenuDrag.run(make))")
+        }
+        Issue.record(Comment(rawValue: report.joined(separator: " || ")))
+    }
+
+    private final class OwnLoopSlider: NSSlider {
+        override func mouseDown(with event: NSEvent) {
+            follow(event)
+            window?.trackEvents(matching: [.leftMouseDragged, .leftMouseUp], timeout: NSEvent.foreverDuration, mode: .eventTracking) { event, stop in
+                guard let event else { stop.pointee = true; return }
+                self.follow(event)
+                if event.type == .leftMouseUp { stop.pointee = true }
+            }
+        }
+        private func follow(_ event: NSEvent) {
+            let x = convert(event.locationInWindow, from: nil).x
+            doubleValue = (min(max((x - 10) / (bounds.width - 20), 0), 1) * (maxValue - minValue) + minValue).rounded()
+            sendAction(action, to: target)
+        }
+    }
+    // PROBE-END
+
+    @Test("The mouse drags the slider in the menu a click on the chip opened, also past the menu's edge")
+    func mouseDragsInTheOpenMenu() async throws {
+        guard #available(macOS 14.4, *) else { return }
+        let drag = await MenuDrag.run(nil)
+        #expect(drag.opened && drag.closed)
+        // Three stops to the right, let go outside the menu, then back to the first.
+        #expect(drag.stops.first == [.high, .extraHigh, .max])
+        #expect(drag.stops.last == [.extraHigh, .high, .medium, .low])
+    }
+
+    /// Clicks a model chip in a window of its own and drags the slider in the
+    /// menu that opens, with mouse events posted to the app. The chip's label
+    /// follows the effort, as the chat's does.
+    @available(macOS 14.4, *)
+    @MainActor
+    private enum MenuDrag {
+        struct Result { var opened = false, closed = false, stops: [[AIEffort]] = [] }
+
+        @MainActor
+        final class Picked: ObservableObject { @Published var efforts: [AIEffort] = [] }
+
+        @MainActor
+        final class Seen { var result = Result(); weak var menu: NSMenu? }
+
+        struct Chip: View {
+            @ObservedObject var picked: Picked
+            /// Another slider in the row's place, to compare with.
+            let slider: (() -> NSSlider)?
+
+            var body: some View {
+                UpwardMenuChip(prepare: { menu in
+                    EffortSliderRowView.install(
+                        in: menu, efforts: EffortSliderRowTests.efforts, current: .medium, modelDefault: .high
+                    ) { picked.efforts.append($0) }
+                    guard let slider, let row = menu.items.compactMap({ $0.view as? EffortSliderRowView }).first,
+                          !row.subviews.contains(where: { $0.identifier?.rawValue == "other" }) else { return }
+                    let other = slider()
+                    other.identifier = .init("other")
+                    other.minValue = 0
+                    other.maxValue = row.slider.maxValue
+                    other.numberOfTickMarks = row.slider.numberOfTickMarks
+                    other.allowsTickMarkValuesOnly = true
+                    other.doubleValue = row.slider.doubleValue
+                    other.isContinuous = true
+                    row.layoutSubtreeIfNeeded()
+                    other.frame = row.slider.frame
+                    other.autoresizingMask = [.width]
+                    row.slider.isHidden = true
+                    row.addSubview(other)
+                    other.target = Forward.shared
+                    other.action = #selector(Forward.moved(_:))
+                    Forward.shared.row = row
+                }) {
+                    Button(EffortSliderRowView.itemTitle) {}
+                    Divider()
+                    Button("Choose Models\u{2026}") {}
+                } label: {
+                    Text("Model \(picked.efforts.last?.displayName ?? "")")
+                }
+                .frame(width: 300, height: 40)
+            }
+        }
+
+        @MainActor
+        final class Forward: NSObject {
+            static let shared = Forward()
+            weak var row: EffortSliderRowView?
+            @objc func moved(_ sender: NSSlider) {
+                guard let row else { return }
+                row.slider.doubleValue = sender.doubleValue
+                row.slider.sendAction(row.slider.action, to: row.slider.target)
+            }
+        }
+
+        static func post(_ type: NSEvent.EventType, _ point: NSPoint, in window: NSWindow) {
+            guard let event = NSEvent.mouseEvent(
+                with: type, location: point, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+                windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1,
+                pressure: type == .leftMouseUp ? 0 : 1) else { return }
+            NSApp.postEvent(event, atStart: false)
+        }
+
+        /// Runs `steps` one after another, in an open menu's run loop too.
+        static func schedule(_ steps: [@MainActor () -> Void], every interval: TimeInterval) {
+            var left = steps[...]
+            let timer = Timer(timeInterval: interval, repeats: true) { timer in
+                MainActor.assumeIsolated {
+                    if let step = left.popFirst() { step() }
+                }
+                if left.isEmpty { timer.invalidate() }
+            }
+            RunLoop.main.add(timer, forMode: .common)
+            RunLoop.main.add(timer, forMode: .eventTracking)
+        }
+
+        static func run(_ slider: (() -> NSSlider)?) async -> Result {
+            let seen = Seen()
+            let picked = Picked()
+            let window = NSWindow(contentRect: NSRect(x: 300, y: 200, width: 300, height: 40), styleMask: [.borderless], backing: .buffered, defer: false)
+            window.isReleasedWhenClosed = false
+            window.contentView = NSHostingView(rootView: Chip(picked: picked, slider: slider))
+            NSApp.activate()
+            window.orderFrontRegardless()
+            defer { window.close() }
+
+            let begin = NotificationCenter.default.addObserver(forName: NSMenu.didBeginTrackingNotification, object: nil, queue: nil) { note in
+                let menu = note.object as? NSMenu
+                MainActor.assumeIsolated {
+                    guard !seen.result.opened, let menu else { return }
+                    seen.menu = menu
+                    seen.result.opened = true
+                    @MainActor func control() -> NSSlider? {
+                        let row = menu.items.compactMap { $0.view as? EffortSliderRowView }.first
+                        return row?.subviews.compactMap { $0 as? NSSlider }.first { !$0.isHidden }
+                    }
+                    /// A stop's middle in the menu's window, moved by `offset`.
+                    @MainActor func send(_ type: NSEvent.EventType, _ stop: Double, offset: NSSize = .zero) {
+                        guard let control = control(), let window = control.window else { return }
+                        let x = 10 + (control.bounds.width - 20) * stop / 4
+                        let point = control.convert(NSPoint(x: x, y: control.bounds.midY), to: nil)
+                        post(type, NSPoint(x: point.x + offset.width, y: point.y + offset.height), in: window)
+                    }
+                    @MainActor func take() { seen.result.stops.append(picked.efforts); picked.efforts = [] }
+                    let pause = [@MainActor () -> Void](repeating: {}, count: 12)
+                    var steps = pause
+                    steps.append { send(.leftMouseDown, 1) }
+                    for stop in [1.5, 2, 2.5, 3, 3.5, 4] { steps.append { send(.leftMouseDragged, stop) } }
+                    steps.append { send(.leftMouseDragged, 4, offset: NSSize(width: 80, height: 0)) }
+                    steps.append { send(.leftMouseUp, 4, offset: NSSize(width: 80, height: 0)) }
+                    steps += pause
+                    steps.append { take() }
+                    steps.append { send(.leftMouseDown, 4) }
+                    for stop in [3.5, 3, 2.5, 2, 1.5, 1, 0.5, 0] { steps.append { send(.leftMouseDragged, stop) } }
+                    steps.append { send(.leftMouseUp, 0) }
+                    steps += pause
+                    steps.append { take(); menu.cancelTrackingWithoutAnimation() }
+                    schedule(steps, every: 0.05)
+                }
+            }
+            let end = NotificationCenter.default.addObserver(forName: NSMenu.didEndTrackingNotification, object: nil, queue: nil) { note in
+                let menu = note.object as? NSMenu
+                MainActor.assumeIsolated { if let menu, menu === seen.menu { seen.result.closed = true } }
+            }
+            defer {
+                NotificationCenter.default.removeObserver(begin)
+                NotificationCenter.default.removeObserver(end)
+            }
+            try? await Task.sleep(for: .milliseconds(300))
+            let middle = NSPoint(x: 150, y: 20)
+            post(.leftMouseDown, middle, in: window)
+            post(.leftMouseUp, middle, in: window)
+            for _ in 0..<100 where !seen.result.closed { try? await Task.sleep(for: .milliseconds(100)) }
+            return seen.result
+        }
+    }
+
     /// With `FOREVERLM_PICTURES` naming a folder (the Check workflow's), the
     /// open menu is also drawn there as a picture to look at.
     private static func draw(_ view: NSView) {
