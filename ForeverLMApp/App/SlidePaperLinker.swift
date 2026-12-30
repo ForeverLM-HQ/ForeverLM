@@ -25,6 +25,8 @@ actor SlidePaperLinker {
     private struct Ledger: Codable {
         struct Slide: Codable { var changed: Double; var isOpen: Bool; var read: Date }
         struct Paper: Codable { var link: SlidePaperLink?; var asked: Date }
+        /// A talk's slide that a model was given, by its picture. `failures` is 0 once it was read.
+        struct Scan: Codable { var failures: Int; var last: Date }
         struct Picture: Codable { var changed: Double; var areas: [SlidePaperArea]; var isOpen: Bool; var read: Date }
 
         /// Raised when the lines are read in a new way: everything is read again.
@@ -34,7 +36,12 @@ actor SlidePaperLinker {
         var slides: [String: Slide] = [:]
         var papers: [String: Paper] = [:]
         var pictures: [String: Picture] = [:]
+        /// Kept when the rule is raised: these cost model calls. Not in a file from before 1.7.42.
+        var scans: [String: Scan]?
     }
+
+    /// A slide no model could read this often waits as long as an unknown paper does.
+    private static let triesPerScan = 3
 
     /// A paper that was not known is asked for again: a new one can take a while to be listed.
     private static let askAgain: TimeInterval = 30 * 86_400
@@ -135,6 +142,32 @@ actor SlidePaperLinker {
         return found.areas.map(\.link)
     }
 
+    // MARK: A model's look at a talk
+
+    /// Those of `frames` that no model has read yet and whose picture is on this Mac.
+    func unscanned(among frames: [YouTubeSlideFrameContext]) -> [YouTubeSlideFrameContext] {
+        let scans = remembered().scans ?? [:]
+        return frames.filter { frame in
+            if let scan = scans[frame.imagePath] {
+                guard scan.failures > 0,
+                      scan.failures < Self.triesPerScan || Date().timeIntervalSince(scan.last) > Self.askAgain else { return false }
+            }
+            return StorageService.locateSourceFile(frame.imagePath) != nil
+        }
+    }
+
+    /// `unread` are those of `paths` to read again.
+    func markScanned(_ paths: [String], unread: Set<String>) {
+        var ledger = remembered()
+        var scans = ledger.scans ?? [:]
+        for path in paths {
+            scans[path] = Ledger.Scan(failures: unread.contains(path) ? (scans[path]?.failures ?? 0) + 1 : 0, last: Date())
+        }
+        ledger.scans = scans
+        kept = ledger
+        isChanged = true
+    }
+
     // MARK: Papers
 
     private enum Answer { case paper(SlidePaperLink), noPaper, unanswered }
@@ -214,7 +247,7 @@ actor SlidePaperLinker {
     private func remembered() -> Ledger {
         if let kept { return kept }
         let read = file.flatMap { try? Data(contentsOf: $0) }.flatMap { try? JSONDecoder().decode(Ledger.self, from: $0) }
-        let ledger = read.flatMap { $0.rule == Ledger.currentRule ? $0 : nil } ?? Ledger()
+        let ledger = read.map { $0.rule == Ledger.currentRule ? $0 : Ledger(scans: $0.scans) } ?? Ledger()
         kept = ledger
         return ledger
     }
@@ -244,6 +277,9 @@ final class SlidePaperPass {
     var namesPapers: [String: (changed: Date, names: Bool)] = [:]
     /// When every talk was last gone through.
     var talksRead: Date?
+    /// A model is reading talks. `scansAgain` when another talk came in meanwhile.
+    var scan: Task<Void, Never>?
+    var scansAgain = false
 }
 
 extension StudioViewModel {
@@ -287,6 +323,7 @@ extension StudioViewModel {
             await linker.save()
             guard !Task.isCancelled else { return }
             if await linker.unanswered == unansweredBefore { slidePaperPass.talksRead = Date() }
+            scanTalksForPapersSoon()
         }
         // The rest is read from the pictures alone, in case their words were taken down wrong.
         guard await linkPapers(onAll: others, with: linker, waitsForPower: true) else { return }
@@ -405,7 +442,91 @@ extension StudioViewModel {
             let frames = await Task.detached(priority: .utility) { YouTubeSlideContentParser.parse(content).displaySlides }.value
             await listPapers(on: frames, ofTalk: sourceID, with: .shared)
             await SlidePaperLinker.shared.save()
+            scanTalksForPapersSoon()
         }
+    }
+
+    // MARK: A model's look at every talk
+
+    private static let slidesPerScan = 4
+    /// OpenRouter answers about twenty requests a minute on its free models, for everything
+    /// in the app together. At this pace most slides are read there and few on the backup.
+    private static let scanPace: Duration = .seconds(15)
+    /// Rounds in a row that read nothing, before the rest waits for the next pass.
+    private static let failedScansBeforeStopping = 3
+
+    /// Has a model read the slides of every YouTube talk for papers that are printed without
+    /// a journal or as a picture of their first page (product owner, 2026-12-30: "now just
+    /// always do it", "it can use openrouters free model and the free anthropic api credits").
+    func scanTalksForPapersSoon() {
+        guard !ForeverLMRuntimeIdentity.isTestHost, PaidSourceCleanupPolicy.runsPaidCleanup else { return }
+        guard slidePaperPass.scan == nil else {
+            slidePaperPass.scansAgain = true
+            return
+        }
+        slidePaperPass.scan = Task(priority: .utility) { [weak self] in
+            repeat {
+                self?.slidePaperPass.scansAgain = false
+                await self?.scanTalksForPapers(with: .shared)
+            } while self?.slidePaperPass.scansAgain == true
+            self?.slidePaperPass.scan = nil
+        }
+    }
+
+    /// The free models, then Claude for a learner who set a monthly limit for it, which it
+    /// stays under (`ClaudeSpendGuard`). No other model that costs money, whatever the
+    /// Background settings name. Reads the keychain: call off the main actor.
+    nonisolated static func modelsForTalkScan() -> [AITaskConfig] {
+        var routes: [AITaskModelRoute] = []
+        if !AIDataPolicy.hidesTrainingModels {
+            routes.append(AITaskModelRoute(provider: .openRouter, model: AIModelDefaults.openRouterFreeRouter))
+        }
+        let claude = ClaudeSpendGuard.shared.settings
+        if !claude.limits.isEmpty, !claude.isPaused {
+            routes.append(AITaskModelRoute(provider: .anthropic, model: "claude-haiku-5-5"))
+        }
+        return routes.compactMap { AIBackupModels.config(for: $0, task: .slideCitationExtraction) }
+    }
+
+    /// The newest talk first, a few slides at a time. Only slides whose words hint at a paper
+    /// are sent, each once. A meeting's never are: free models may keep what they are given.
+    private func scanTalksForPapers(with linker: SlidePaperLinker) async {
+        let models = await Task.detached(priority: .utility) { Self.modelsForTalkScan() }.value
+        guard !models.isEmpty, let decks = await readSlideDecks() else { return }
+        var failuresInARow = 0
+        for deck in decks.filter({ $0.kind == .video }).sorted(by: { $0.added > $1.added }) {
+            guard let article = articles.first(where: { $0.id == deck.sourceID }), article.teamID == nil,
+                  article.sourceType != .meeting, YouTubeTranscriptService.isYouTubeURL(article.url) else { continue }
+            let frames = await linker.unscanned(among: deck.slides.compactMap { slide in
+                guard case .frame(let frame) = slide.place, SlidePaperText.mayShowPapers(frame.recognizedText) else { return nil }
+                return frame
+            })
+            for start in stride(from: 0, to: frames.count, by: Self.slidesPerScan) {
+                guard !Task.isCancelled, activeTeamID == nil, screenRecordScope == nil, !ScreenRecordMode.isEffective,
+                      await backgroundAISpendAllowed() else { return }
+                let part = Array(frames[start..<min(start + Self.slidesPerScan, frames.count)])
+                let next = ContinuousClock.now + Self.scanPace
+                do {
+                    let read = try await SlideCitationService.shared.papers(
+                        on: part, source: AIUsageSource(source: article),
+                        videoContext: slideCitationVideoContext(for: deck.sourceID), models: models, aiService: aiService
+                    )
+                    await listCitedPapers(read.papers, of: deck.sourceID)
+                    await linker.markScanned(part.map(\.imagePath), unread: read.unread)
+                    await linker.save()
+                    failuresInARow = read.unread.count == part.count ? failuresInARow + 1 : 0
+                } catch {
+                    slidePaperLogger.error("Talks can't be read for papers now: \(error.localizedDescription, privacy: .public)")
+                    return
+                }
+                guard failuresInARow < Self.failedScansBeforeStopping else {
+                    slidePaperLogger.notice("Reading talks for papers waits: nothing could be read \(failuresInARow) times in a row")
+                    return
+                }
+                guard (try? await Task.sleep(until: next, clock: .continuous)) != nil else { return }
+            }
+        }
+        slidePaperLogger.notice("Every talk was read for papers")
     }
 
     /// Puts the papers printed on a talk's slides in its list of cited papers, each

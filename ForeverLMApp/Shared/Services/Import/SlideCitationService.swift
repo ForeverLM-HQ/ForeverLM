@@ -70,6 +70,8 @@ actor SlideCitationService {
         /// its judgement on — and to gauge, against the flagged count, whether the model
         /// misfired on the whole deck.
         let scannedFramePaths: [String]
+        /// The frames no model could read this time.
+        let failedFramePaths: [String]
 
         init(
             candidates: [VideoCitedPaper],
@@ -77,7 +79,8 @@ actor SlideCitationService {
             slidesFailed: Int,
             slidesAvailable: Int? = nil,
             nonSlideFramePaths: [String],
-            scannedFramePaths: [String]
+            scannedFramePaths: [String],
+            failedFramePaths: [String] = []
         ) {
             self.candidates = candidates
             self.slidesScanned = slidesScanned
@@ -85,6 +88,7 @@ actor SlideCitationService {
             self.slidesAvailable = max(slidesScanned, slidesAvailable ?? slidesScanned)
             self.nonSlideFramePaths = nonSlideFramePaths
             self.scannedFramePaths = scannedFramePaths
+            self.failedFramePaths = failedFramePaths
         }
 
         var slidesSkipped: Int { max(0, slidesAvailable - slidesScanned) }
@@ -358,6 +362,36 @@ actor SlideCitationService {
         }
     }
 
+    /// Reads a few slides of a talk nobody asked about, on `models` in their order and no
+    /// other. No web search follows, and a citation no catalog knows is left out: nobody is
+    /// there to judge it. `unread` are the slides to read again, because no model answered
+    /// or a paper on them could not be looked up.
+    func papers(
+        on slides: [YouTubeSlideFrameContext],
+        source: AIUsageSource,
+        videoContext: String?,
+        models: [AITaskConfig],
+        aiService: AIService
+    ) async throws -> (papers: [VideoCitedPaper], unread: Set<String>) {
+        let unanswered = UnansweredRequests()
+        let result = try await UnansweredRequests.$current.withValue(unanswered) {
+            try await AIUsageAttribution.withSource(source) {
+                try await scanSlides(
+                    slides,
+                    sourceID: source.id,
+                    videoContext: videoContext,
+                    aiService: aiService,
+                    webLookupLimit: 0,
+                    retrying: true,
+                    slidesAvailable: slides.count,
+                    models: models
+                )
+            }
+        }
+        let papers = result.candidates.filter { $0.status == .pending && $0.doi?.nilIfBlank != nil }
+        return (papers, Set(unanswered.isEmpty ? result.failedFramePaths : slides.map(\.imagePath)))
+    }
+
     /// Reads a single slide the learner pointed at.
     ///
     /// Scanning the whole deck is the expensive way to answer a question that is usually
@@ -522,6 +556,7 @@ actor SlideCitationService {
         classifyConfig: AITaskConfig?,
         extractSystem: String,
         extractConfig: AITaskConfig,
+        backups: [AITaskConfig]?,
         retrying: Bool,
         aiService: AIService
     ) async throws -> SlideAnalysis {
@@ -534,6 +569,7 @@ actor SlideCitationService {
                 videoContext: videoContext,
                 system: extractSystem,
                 config: extractConfig,
+                backups: backups,
                 retrying: retrying,
                 aiService: aiService
             )
@@ -607,12 +643,15 @@ actor SlideCitationService {
         aiService: AIService,
         webLookupLimit: Int?,
         retrying: Bool,
-        slidesAvailable: Int
+        slidesAvailable: Int,
+        models: [AITaskConfig]? = nil
     ) async throws -> ScanResult {
-        guard let extractConfig = KeychainService.resolveConfig(for: .slideCitationExtraction) else {
+        guard let extractConfig = models.map(\.first) ?? KeychainService.resolveConfig(for: .slideCitationExtraction) else {
             throw SlideCitationError.notConfigured
         }
-        let classifyConfig = KeychainService.resolveConfig(for: .slideFrameClassification)
+        let backups = models.map { Array($0.dropFirst()) }
+        // Its model is another setting's, so a scan with models of its own goes without.
+        let classifyConfig = models == nil ? KeychainService.resolveConfig(for: .slideFrameClassification) : nil
         guard !slides.isEmpty else {
             return ScanResult(
                 candidates: [], slidesScanned: 0, slidesFailed: 0,
@@ -630,6 +669,7 @@ actor SlideCitationService {
         var seen = Set<String>()
         var failed = 0
         var nonSlideFramePaths: [String] = []
+        var failedFramePaths: [String] = []
 
         // Each batch overlaps four independent frames. Results are merged back in deck
         // order, so concurrency changes elapsed time but never candidate precedence or
@@ -650,6 +690,7 @@ actor SlideCitationService {
                             classifyConfig: classifyConfig,
                             extractSystem: extractSystem,
                             extractConfig: extractConfig,
+                            backups: backups,
                             retrying: retrying,
                             aiService: aiService
                         )
@@ -678,6 +719,7 @@ actor SlideCitationService {
                 if let message = analysis.readFailure {
                     // One unreadable slide must not be reported as a slide with no papers.
                     failed += 1
+                    failedFramePaths.append(slide.imagePath)
                     logger.error(
                         "Slide citation read failed for \(sourceID, privacy: .public) slide \(slide.index): \(message, privacy: .public)"
                     )
@@ -748,7 +790,8 @@ actor SlideCitationService {
             slidesFailed: failed,
             slidesAvailable: slidesAvailable,
             nonSlideFramePaths: nonSlideFramePaths,
-            scannedFramePaths: slides.map(\.imagePath)
+            scannedFramePaths: slides.map(\.imagePath),
+            failedFramePaths: failedFramePaths
         )
     }
 
@@ -787,11 +830,12 @@ actor SlideCitationService {
     /// once, because they are waiting on the answer.
     private nonisolated static func slideCall(
         config: AITaskConfig,
+        backups: [AITaskConfig]? = nil,
         retrying: Bool,
         _ operation: (AITaskConfig) async throws -> String
     ) async throws -> String {
         guard retrying else { return try await operation(config) }
-        return try await AIBackgroundRetry.run(config: config, operation)
+        return try await AIBackgroundRetry.run(config: config, backups: backups, operation)
     }
 
     /// One classification look at a frame: deck page or photograph of the room.
@@ -850,6 +894,7 @@ actor SlideCitationService {
         videoContext: String?,
         system: String,
         config: AITaskConfig,
+        backups: [AITaskConfig]? = nil,
         retrying: Bool,
         aiService: AIService
     ) async throws -> SlideRead {
@@ -874,7 +919,7 @@ actor SlideCitationService {
         let reply: String
         let user = parts.joined(separator: "\n\n")
         do {
-            reply = try await slideCall(config: config, retrying: retrying) { config in
+            reply = try await slideCall(config: config, backups: backups, retrying: retrying) { config in
                 try await aiService.call(
                     config: config,
                     system: system,
@@ -2283,12 +2328,12 @@ actor SlideCitationService {
         request.setValue("ForeverLM (mailto:support@foreverlm.com)", forHTTPHeaderField: "User-Agent")
         let answer = try? await (CrossrefQueue.serves(url) ? CrossrefQueue.shared.data(for: request) : URLSession.shared.data(for: request))
         guard let (data, response) = answer, let status = (response as? HTTPURLResponse)?.statusCode else {
-            UnansweredRequests.current?.add()
+            if CrossrefQueue.serves(url) { UnansweredRequests.current?.add() }
             return nil
         }
         guard (200...299).contains(status), let json = try? JSONSerialization.jsonObject(with: data) else {
             // Not found, and a question it can't read, are answers.
-            if status != 404, status != 400 { UnansweredRequests.current?.add() }
+            if CrossrefQueue.serves(url), status != 404, status != 400 { UnansweredRequests.current?.add() }
             return nil
         }
         return json

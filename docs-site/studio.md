@@ -1304,7 +1304,12 @@ and all of them in a strip at the bottom. The arrow keys and Space go from slide
 to slide, **Play from 12:03** closes the slides and plays the talk from there,
 and Escape closes them. Right-click a slide beside the transcript for **Browse
 Slides from Here**. For a video that was passed over, **⋯ › Video › Show Slides**
-takes its frames anyway. A meeting recording has **Show Slides**, then **Browse
+takes its frames anyway. ForeverLM reads a YouTube talk's slides for the papers they
+show by itself: first on your Mac, then with a free AI model from OpenRouter, and
+with Claude when that one can't answer and you set a monthly limit for Claude in
+**AI Usage › Spending**. Only slides that seem to show a paper are sent, each once.
+What it finds is under **⋯ › Video › Papers**. A meeting's slides are never sent by
+themselves. A meeting recording has **Show Slides**, then **Browse
 Slides**, in the bar above its transcript.
 
 The Reader's title drags its source into a chat, so its words do not select;
