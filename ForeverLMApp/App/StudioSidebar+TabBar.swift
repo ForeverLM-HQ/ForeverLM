@@ -39,7 +39,6 @@ extension StudioSidebar {
                     )
                 HStack(spacing: 2) {
                     recentTabButton(showLabel: showLabels, isChip: false, inTitlebarBand: true)
-                    slideDecksTabButton(showLabel: showLabels, isChip: false, inTitlebarBand: true)
                     ForEach(presentation.visible, id: \.self) { tab in
                         sidebarTabButton(
                             tab: tab,
@@ -87,7 +86,6 @@ extension StudioSidebar {
                         )
                     HStack(spacing: 0) {
                         recentTabButton(showLabel: showLabels, isChip: false)
-                        slideDecksTabButton(showLabel: showLabels, isChip: false)
                         ForEach(presentation.visible, id: \.self) { tab in
                             sidebarTabButton(
                                 tab: tab,
@@ -116,7 +114,6 @@ extension StudioSidebar {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 2) {
                 recentTabButton(showLabel: true, isChip: true)
-                slideDecksTabButton(showLabel: true, isChip: true)
                 ForEach(vm.visibleTabs, id: \.self) { tab in
                     sidebarTabButton(
                         tab: tab,
@@ -290,7 +287,7 @@ extension StudioSidebar {
         fitScale: CGFloat = 1
     ) -> some View {
         let cornerRadius: CGFloat = isChip ? 7 : 6
-        let isSelected = sidebar.sidebarTab == tab && !sidebar.showsRecent && !sidebar.showsSlideDecks
+        let isSelected = sidebar.sidebarTab == tab && !sidebar.showsRecent
         Button {
             activateSidebarTab(tab)
         } label: {
@@ -410,7 +407,7 @@ extension StudioSidebar {
     /// podcast, book, etc., but basically by date added"). Drawn as the kinds'
     /// own tabs are, a clock for a glyph.
     private func recentTabButton(showLabel: Bool, isChip: Bool, inTitlebarBand: Bool = false) -> some View {
-        let isSelected = sidebar.showsRecent && !sidebar.showsSlideDecks
+        let isSelected = sidebar.showsRecent
         return leadingListButton(
             title: "Recent", systemImage: "clock", help: "Recent: everything you've added, newest first", identifier: "library.tab.recent",
             isSelected: isSelected, showLabel: showLabel, isChip: isChip, inTitlebarBand: inTitlebarBand
@@ -419,22 +416,6 @@ extension StudioSidebar {
             sidebar.recentDisplayLimit = 60
             windowState.sidebarSelectedSourceIDs = []
             sidebar.showsRecent = true
-            SourceSearchShortcutRouter.shared.noteSourcesInteraction()
-        }
-    }
-
-    /// The library's slide decks (`SlideDeckShelfView`): a list of its own beside
-    /// Recent, since a deck is a talk, a recording or a PDF and is listed under
-    /// its kind too.
-    private func slideDecksTabButton(showLabel: Bool, isChip: Bool, inTitlebarBand: Bool = false) -> some View {
-        leadingListButton(
-            title: "Slides", systemImage: "rectangle.on.rectangle", help: "Slides: the decks of your talks, recordings and PDFs",
-            identifier: "library.tab.slides", isSelected: sidebar.showsSlideDecks,
-            showLabel: showLabel, isChip: isChip, inTitlebarBand: inTitlebarBand
-        ) {
-            guard !sidebar.showsSlideDecks else { return }
-            windowState.sidebarSelectedSourceIDs = []
-            sidebar.showsSlideDecks = true
             SourceSearchShortcutRouter.shared.noteSourcesInteraction()
         }
     }
@@ -485,7 +466,6 @@ extension StudioSidebar {
 
     private func activateSidebarTab(_ tab: StudioSidebarTab) {
         sidebar.showsRecent = false
-        sidebar.showsSlideDecks = false
         windowVM.inWindow { $0.switchTab(to: tab) }
         SourceSearchShortcutRouter.shared.noteSourcesInteraction()
     }

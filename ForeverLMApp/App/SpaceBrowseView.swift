@@ -793,7 +793,7 @@ struct SpaceBrowseView: View {
                     }
                     // A talk's or a PDF's slides are that source's own; one
                     // place lists them all (product owner, 2026-12-30).
-                    SlideDeckShelfView(query: query, isInSpace: true, hidesEmpty: !shown.isEmpty)
+                    SlideDeckShelfView(query: query, hidesEmpty: !shown.isEmpty)
                         .padding(.top, shown.isEmpty ? 18 : 28)
                 } else if shown.isEmpty {
                     emptyState

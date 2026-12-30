@@ -8,7 +8,7 @@ import PDFKit
 // or ingested as such", "add slides from existing slide decks also on the
 // canvas" (product owner, 2026-12-29). A deck here is a
 // source that has slides, a talk or recording whose slides were taken from the
-// picture, or a PDF whose pages are slides. The Library's Slides list and the
+// picture, or a PDF whose pages are slides. The Space's Slides and the
 // canvas's Slides search both read them here. A deck's slide put on a canvas
 // becomes a slide of the library (`Slide`) that leads back to its moment or page.
 // The learner's own decks, such as a book's, are `LibraryDecks`; the Space's

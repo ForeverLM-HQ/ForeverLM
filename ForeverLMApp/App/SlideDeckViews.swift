@@ -1,7 +1,7 @@
 import AppKit
 import SwiftUI
 
-// MARK: - The Library's Slides list, and decks in the canvas's Slides search
+// MARK: - The talks and PDFs under Slides, and decks in the canvas's Slides search
 
 /// A slide's small picture, read off the main actor and kept while there is
 /// room. Slides of any shape stand whole in one 16:9 frame.
@@ -156,19 +156,19 @@ struct CanvasChoiceMenu: View {
     }
 }
 
-// MARK: - The Library's Slides list
+// MARK: - The talks and PDFs under Slides
 
-/// Every deck in the library, newest first: talks and recordings by the slides
-/// taken from them, and PDFs of slides. The Library's search finds a deck by
-/// its title and a slide by what is written on it. A click opens the deck.
+/// The decks the library's sources hold, newest first: talks and recordings by
+/// the slides taken from them, and PDFs of slides. Part of the scroll of the
+/// Space's Slides, under the learner's own decks, and nowhere among the sources
+/// (product owner, 2026-12-30: "i don't think slides should be their own
+/// source; they should be their own item in spaces"). The page's search finds a
+/// deck by its title and a slide by what is written on it. A click opens the deck.
 struct SlideDeckShelfView: View {
     @Environment(StudioViewModel.self) private var vm
     @Environment(StudioWindowState.self) private var optionalWindowState: StudioWindowState?
     @Environment(\.studioPaneTabIsShown) private var paneTabIsShown
     let query: String
-    /// In the Space's Slides, under the learner's own decks: part of that
-    /// page's scroll, with a heading.
-    var isInSpace = false
     /// Something else is listed over it, so nothing found here needs no word.
     var hidesEmpty = false
 
@@ -192,7 +192,7 @@ struct SlideDeckShelfView: View {
                             .multilineTextAlignment(.center)
                             .frame(maxWidth: 360)
                             .padding(24)
-                            .frame(maxWidth: .infinity, maxHeight: isInSpace ? nil : .infinity)
+                            .frame(maxWidth: .infinity)
                     }
                 } else {
                     grid(found, decks: Dictionary(all.map { ($0.sourceID, $0) }, uniquingKeysWith: { first, _ in first }))
@@ -213,22 +213,13 @@ struct SlideDeckShelfView: View {
         }
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Slides")
-        .accessibilityIdentifier("library.slideDecks")
+        .accessibilityIdentifier("space.slides.sources")
     }
 
-    @ViewBuilder
     private func grid(_ found: (decks: [SlideDeck], slides: [DeckSlide]), decks: [String: SlideDeck]) -> some View {
-        if isInSpace {
-            gridContent(found, decks: decks)
-        } else {
-            ScrollView { gridContent(found, decks: decks) }
-        }
-    }
-
-    private func gridContent(_ found: (decks: [SlideDeck], slides: [DeckSlide]), decks: [String: SlideDeck]) -> some View {
         LazyVStack(spacing: 8) {
             if !found.decks.isEmpty {
-                if isInSpace { SlideDeckHeading(title: "Talks and PDFs") }
+                SlideDeckHeading(title: "Talks and PDFs")
                 LazyVGrid(columns: columns, spacing: 8) {
                     ForEach(found.decks) { deck in cell(deck) }
                 }
@@ -248,7 +239,6 @@ struct SlideDeckShelfView: View {
                 }
             }
         }
-        .padding(.horizontal, isInSpace ? 0 : 12)
         .padding(.vertical, 6)
     }
 

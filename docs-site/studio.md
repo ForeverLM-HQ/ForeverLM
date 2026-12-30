@@ -385,12 +385,12 @@ right-click menu. It docks as a pane next to your chat, a Page or a canvas
 and draws the compact list, with the same tabs, search and row menus; drag a
 source from it into a chat, or onto a canvas. Close it with its ×.
 
-**Slides**, beside **Recent** at the start of the Library's tabs, lists every slide deck you have, newest
+The slides of your sources are in the Space, under **Slides** › **Talks and PDFs**, newest
 first: talks and meeting recordings whose slides were taken from the video, and
 PDFs whose pages are slides. The search finds a deck by its title and a slide by
 what is written on it. A click opens the deck; right-click to put one slide, or
 the whole deck, on a canvas. A PowerPoint or Keynote file can't be added itself:
-save it as a PDF and add that. The Space's **Slides** has them too, under **Talks and PDFs**.
+save it as a PDF and add that.
 
 Where a talk was filmed in a room or beside a webcam, its slides are cut out as
 they are taken, and moments that show only people are hidden. The whole pictures
