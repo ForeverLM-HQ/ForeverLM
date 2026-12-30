@@ -15,7 +15,7 @@ extension StorageService {
 
     /// The library's slides, the one changed last first.
     func loadSlides() throws -> [Slide] {
-        try notebookFilesKnowledgeStore().loadArtifacts(listing: .slidesOnly).compactMap(Slide.init)
+        try notebookFilesKnowledgeStore().loadArtifacts(listing: .slidesOnly).compactMap { Slide($0) }
     }
 
     /// A new Markdown Doc. `artifactID` is one the caller reserved, so a
