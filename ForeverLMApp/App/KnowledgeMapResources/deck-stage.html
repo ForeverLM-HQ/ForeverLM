@@ -6,7 +6,8 @@
 <!-- One slide of a deck, live and as large as fits (`LibraryDeckStage`). Each
      slide is its own page in a frame, shown alone by `figureFocusScript` and
      measured by `canvasLiveScript`, laid out as wide as its photograph is and
-     scaled. The slide before stays up until the next one is drawn. -->
+     scaled. The slide before stays up until the next one is drawn, and the
+     app, which shows a slide's picture meanwhile, is told which one is up. -->
 <style>
 html,body{margin:0;height:100%;overflow:hidden;background:transparent}
 .slide{position:absolute;overflow:hidden;transform-origin:0 0;background:#fff;border-radius:10px;visibility:hidden}
@@ -44,12 +45,14 @@ html,body{margin:0;height:100%;overflow:hidden;background:transparent}
     coming = null
     s.wrap.classList.add('shown')
     if (had) s.frame.focus()
+    // Once it is on the screen: the picture over it goes then.
+    requestAnimationFrame(() => requestAnimationFrame(() => { if (s === shown) tell({ shown: s.url }) }))
   }
   window.showSlide = (url, title) => {
     if ((coming || shown)?.url === url) return
     coming?.wrap.remove()
     coming = null
-    if (!url) { shown?.wrap.remove(); shown = null; return }
+    if (!url) { shown?.wrap.remove(); shown = null; tell({ shown: '' }); return }
     // Back to the slide still up before the next one came.
     if (shown?.url === url) return
     const wrap = document.createElement('div'), frame = document.createElement('iframe')
