@@ -1290,6 +1290,7 @@ private extension ReviewSessionManager.Message.ToolActivity {
         case ChatLocalComputer.writeFileTool: return "doc.badge.plus"
         case ChatLocalComputer.editFileTool: return "pencil.line"
         case ChatLocalComputer.shellTool: return "terminal"
+        case ChatLocalComputer.sourcePDFTool: return "doc.richtext"
         case "list_sources", "filter_sources": return "list.bullet"
         case "list_shows": return "mic"
         case "get_app_context": return "info.circle"
