@@ -90,6 +90,10 @@ final class DayModel {
     /// (`PlanTheDayCard`), so it waits there rather than going the way of a
     /// banner.
     private(set) var planTheDayAsk: String?
+    /// The days this run put the question and opened the planning chat, kept
+    /// here because the ledger is written behind it (`keep`).
+    @ObservationIgnored private var askedOn: String?
+    @ObservationIgnored private var chatOpenedOn: String?
 
     private(set) var nowMinute: Int
     /// The moment of the last tick: what the chip's minutes, a bout's clock
@@ -405,7 +409,7 @@ final class DayModel {
         )
         let ask = isOpen ? today : nil
         if planTheDayAsk != ask { planTheDayAsk = ask }
-        let askedToday = PlanTheDay.Ledger.wasAsked(on: today)
+        let askedToday = askedOn == today || PlanTheDay.Ledger.wasAsked(on: today)
         let secondsSinceInput = CGEventSource.secondsSinceLastEventType(
             .combinedSessionState,
             eventType: CGEventType(rawValue: ~0)!
@@ -415,17 +419,19 @@ final class DayModel {
         if PlanTheDay.opensChatNow(
             isOpen: isOpen,
             forced: PlanTheDay.isForced,
-            openedToday: PlanTheDay.Ledger.chatWasOpened(on: today),
+            openedToday: chatOpenedOn == today || PlanTheDay.Ledger.chatWasOpened(on: today),
             appIsInFront: NSApp.isActive,
             secondsSinceInput: secondsSinceInput
         ) {
-            PlanTheDay.Ledger.markChatOpened(on: today)
+            chatOpenedOn = today
+            Self.keep { PlanTheDay.Ledger.markChatOpened(on: today) }
             logger.info("Opening the planning chat for \(today): forced, nothing planned")
             NotificationCenter.default.post(name: .requestPlanTheDayChat, object: nil)
         }
         guard isOpen, !askedToday else { return }
         guard PlanTheDay.isPutNow(isOpen: isOpen, askedToday: askedToday, secondsSinceInput: secondsSinceInput) else { return }
-        PlanTheDay.Ledger.markAsked(on: today)
+        askedOn = today
+        Self.keep { PlanTheDay.Ledger.markAsked(on: today) }
         // In front, the card is already before them. A banner is for a
         // learner who is somewhere else.
         guard !NSApp.isActive else {
@@ -434,6 +440,13 @@ final class DayModel {
         }
         logger.info("Asking to plan \(today) by notification: nothing planned, ForeverLM not in front")
         Task { await PlanTheDayNotifications.shared.ask(date: today) }
+    }
+
+    /// Writes the ledger off the main thread: a write waits for macOS to put
+    /// the whole preferences file together, and on a Mac just woken that held
+    /// up the app.
+    private static func keep(_ write: @escaping @Sendable () -> Void) {
+        Task.detached(priority: .utility) { write() }
     }
 
     /// The learner answered "Plan your day?" on this Mac — went to plan it,
