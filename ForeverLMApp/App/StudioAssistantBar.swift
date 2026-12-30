@@ -39,9 +39,19 @@ enum StudioAssistantSession {
                         arguments: detachedArguments,
                         hostSessionID: hostSessionID
                     )
-                    return ReviewSessionManager.AppToolResult(
+                    guard !outcome.isError else {
+                        return ReviewSessionManager.AppToolResult(text: outcome.text, isError: true)
+                    }
+                    let shown = await ChatSlides.answer(
+                        toolName: name,
+                        onCanvas: detachedArguments["on_canvas"] as? Bool == true,
                         text: outcome.text,
-                        isError: outcome.isError
+                        chatID: hostSessionID
+                    )
+                    return ReviewSessionManager.AppToolResult(
+                        text: shown.text,
+                        isError: false,
+                        images: shown.pictures.map { AIChatImage(data: $0, mediaType: "image/jpeg") }
                     )
                 }.value
             },

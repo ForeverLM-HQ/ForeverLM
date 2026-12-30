@@ -107,6 +107,10 @@ extension InternalReviewPanelContent {
                     citedPapersForSource: { sourceID in await vm.loadCitedPapers(forSourceID: sourceID) }
                 )
             },
+            slidePicture: { slideID in
+                guard let slide = vm.slide(id: slideID) ?? vm.conceptSlidesByID[slideID.lowercased()] else { return nil }
+                return await LibraryDeckPictures.jpeg(of: slide)
+            },
             openSource: { link in
                 Task {
                     await vm.openLinkedSourceInReader(link.sourceID, at: link.seconds, passage: link.passage, page: link.page, figure: link.figure)
@@ -126,12 +130,8 @@ extension InternalReviewPanelContent {
         let vm = vm
         let sources = reviewSources
         return ChatTranscriptLookups(
-            pageTitle: { page in
-                let current = vm.artifacts.first(where: { $0.id == page.id })?.title
-                    .trimmingCharacters(in: .whitespacesAndNewlines)
-                if let current, !current.isEmpty { return current }
-                return page.title.isEmpty ? "Untitled" : page.title
-            },
+            pageTitle: { page in vm.currentTitle(of: page) },
+            slideCard: { page in vm.chatSlideCard(page) },
             walkTitle: { id in walkthroughSubjectTitle(id) },
             reviewPosition: { sourceID in
                 guard sources.count > 1, let index = sources.firstIndex(where: { $0.id == sourceID }) else { return nil }
