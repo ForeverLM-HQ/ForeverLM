@@ -146,7 +146,11 @@ extension StudioViewModel {
         host.address = { byID[$0].flatMap { SlideTalks.address(ofSource: article.id, seconds: $0.timeSeconds) } }
         host.background = { [weak self] in
             var background = SlideReview.Background()
-            for (id, frame) in byID { background.said[id] = said[frame.index] }
+            let stays = Self.stays(on: frames, spoken: said)
+            for (id, frame) in byID {
+                background.said[id] = said[frame.index]
+                background.stays[id] = stays[frame.index]
+            }
             guard let self else { return background }
             var printed: [PrintedOnSlides] = []
             for paper in await self.loadCitedPapers(forSourceID: article.id) where paper.status != .dismissed {
@@ -241,27 +245,33 @@ extension StudioViewModel {
             guard let content = await storage.loadSourceContent(talk) else { continue }
             let isMeeting = articlesById[talk]?.sourceType == .meeting
             let slides = (linked[talk] ?? []).map { (id: $0.id, text: $0.text) }, exact = moments[talk] ?? []
-            let read = await Task.detached(priority: .userInitiated) { () -> (said: [String: String], whole: String) in
+            let read = await Task.detached(priority: .userInitiated) { () -> (said: [String: String], stays: [String: SlideReview.Stay], whole: String) in
                 let parsed = YouTubeSlideContentParser.parse(content)
                 let transcript = isMeeting ? TranscriptReaderView.normalizedMeetingTranscript(parsed.transcriptContent) : parsed.transcriptContent
                 let frames = parsed.displaySlides
                 let spoken = SourceImageCatalog.spokenWords(during: frames, transcript: transcript)
-                var said: [String: String] = [:]
+                let stood = Self.stays(on: frames, spoken: spoken)
+                var said: [String: String] = [:], stays: [String: SlideReview.Stay] = [:]
                 for slide in exact {
                     let frame = frames.first { frame in
                         frame.timeSeconds.map { slide.place == "t=\(Int($0))" } ?? (slide.place == "slide=\(frame.index)")
                     }
-                    if let words = frame.flatMap({ spoken[$0.index] }) { said[slide.id] = words }
+                    if let frame, let words = spoken[frame.index] {
+                        said[slide.id] = words
+                        stays[slide.id] = stood[frame.index]
+                    }
                 }
                 let shown = SlideReviewDeck.matches(slides, frames: frames.map { (index: $0.index, text: $0.recognizedText) })
                 for frame in frames {
                     guard let id = shown[frame.index], let words = spoken[frame.index] else { continue }
                     said[id] = said[id].map { $0 + " " + words } ?? words
+                    if let stay = stood[frame.index] { stays[id] = stays[id]?.adding(stay) ?? stay }
                 }
                 let whole = slides.isEmpty ? "" : YouTubeTranscriptDisplayParser.parse(transcript).segments.map(\.text).joined(separator: " ")
-                return (said, whole)
+                return (said, stays, whole)
             }.value
             background.said.merge(read.said) { first, _ in first }
+            background.stays.merge(read.stays) { first, _ in first }
             if !read.whole.isEmpty { background.transcript += (background.transcript.isEmpty ? "" : "\n\n") + read.whole }
         }
         // What the speaker means to say stands in where no recording says it.
@@ -280,6 +290,188 @@ extension StudioViewModel {
         return background
     }
 
+    /// How long the talk stayed on each frame, by its number; empty where nothing was said over any.
+    private nonisolated static func stays(on frames: [YouTubeSlideFrameContext], spoken: [Int: String]) -> [Int: SlideReview.Stay] {
+        let words = spoken.mapValues { $0.split(whereSeparator: \.isWhitespace).count }
+        let ordered = frames.compactMap { words[$0.index] }.sorted()
+        guard !ordered.isEmpty else { return [:] }
+        let usual = ordered[ordered.count / 2], starts = frames.compactMap(\.timeSeconds).sorted()
+        var stays: [Int: SlideReview.Stay] = [:]
+        for frame in frames {
+            var seconds = 0.0
+            for window in frame.windows {
+                let end = window.end ?? starts.first { $0 > window.start } ?? window.start
+                seconds += max(0, end - window.start)
+            }
+            stays[frame.index] = SlideReview.Stay(seconds: seconds, words: words[frame.index] ?? 0, visits: max(1, frame.windows.count), usualWords: usual)
+        }
+        return stays
+    }
+
+    // MARK: A quiz in a chat, slide by slide
+
+    /// **Slide by Slide in Chat**: a chat of its own that goes through the slides (`SlideQuiz`).
+    func requestSlideQuiz(_ launch: SlideQuiz.Launch) {
+        reviewChatPanelMode = .chat
+        isChatTabActive = true
+        readerSelectionExplanationRequest = ReaderSelectionExplanationRequest(slideQuiz: launch)
+    }
+
+    /// `open_quiz_slide`: keeps the score of the slide before, opens the next one alone in the
+    /// learner's other window, or beside the chat when there is one window, and answers with what an
+    /// explanation of it is judged by.
+    func openQuizSlide(_ ask: SlideQuiz.Ask, chatWindow: StudioWindowState?, beside companion: StudioCenterTab) async -> ReviewSessionManager.AppToolResult {
+        var ask = ask
+        if ask.deckID == nil, ask.sourceID == nil {
+            guard let shown = slidesOnScreen(chatWindow: chatWindow) else {
+                return Self.quizFailure("No deck and no talk with slides is on screen. Find the one they mean with list_slide_decks, or the video with a library search, and pass its deck_id or source_id. If it is not clear which, ask.")
+            }
+            (ask.deckID, ask.sourceID) = (shown.deckID, shown.sourceID)
+        }
+        if let id = ask.deckID {
+            guard let deck = shownLibraryDeck(id), !deck.isTrashed else { return Self.quizFailure("No deck has deck_id \(id); list_slide_decks lists them.") }
+            return await openQuizSlide(ask, of: deck, chatWindow: chatWindow)
+        }
+        let id = ask.sourceID ?? ""
+        guard let article = loadedArticle(forLinkToken: id) else { return Self.quizFailure("No source in the library has source_id \(id).") }
+        return await openQuizSlide(ask, of: article, chatWindow: chatWindow, beside: companion)
+    }
+
+    private static func quizFailure(_ text: String) -> ReviewSessionManager.AppToolResult { .init(text: "Error: " + text, isError: true) }
+
+    private func openQuizSlide(
+        _ ask: SlideQuiz.Ask, of deck: LibraryDeck, chatWindow: StudioWindowState?
+    ) async -> ReviewSessionManager.AppToolResult {
+        let slides = self.slides(ofDeck: deck).map(\.slide)
+        if let graded = ask.graded, let score = ask.score, slides.indices.contains(graded - 1),
+           let figure = await LibraryDeckCard.figure(of: slides[graded - 1]) {
+            recordSiteRecall(artifactID: figure.artifactID, page: figure.page, figureID: figure.figureID, grade: SlideQuiz.grade(score))
+        }
+        guard let number = ask.number, number <= slides.count || ask.graded == nil else { return .init(text: SlideQuiz.finished, isError: false) }
+        guard slides.indices.contains(number - 1) else { return Self.quizFailure("\u{201C}\(deck.name)\u{201D} has \(slides.count) slides.") }
+        let slide = slides[number - 1]
+        guard let figure = await LibraryDeckCard.figure(of: slide) else { return Self.quizFailure("Slide \(number) could not be read. Go on with slide \(number + 1).") }
+        guard let window = quizWindow(besides: chatWindow, shows: { SpaceDestination(key: $0.spaceDestinationKey).deckID == deck.id }) else {
+            return Self.quizFailure("No ForeverLM window is open to show the slide in.")
+        }
+        showSlide(slide.id, inDeck: deck.id, in: window, isQuiz: true)
+        bringIntoView(window, behind: chatWindow)
+
+        let read = await slideDeck(title: deck.name, slides: [(figure: figure, level: 0)])
+        let background = await slideBackground(read, deckID: deck.id)
+        let card = read.map.order.first ?? ""
+        var material = SlideQuiz.Material(
+            place: ("deck_id", deck.id), title: deck.name, number: number, count: slides.count,
+            isInOtherWindow: window !== chatWindow, hasPicture: false
+        )
+        material.words = (read.map[card]?.card.words ?? []).joined(separator: " ")
+        material.said = background.said[card]
+        material.stay = background.stays[card]
+        material.papers = background.papers
+        if material.said == nil { material.unmatchedTalk = slideTalks.url(ofSlide: slide.id, inDeck: deck.id).flatMap { slideTalkSourceID($0) } }
+        let picture = await LibraryDeckPictures.jpeg(of: slide)
+        material.hasPicture = picture != nil
+        return .init(text: SlideQuiz.message(material), isError: false, images: picture.map { [AIChatImage(data: $0, mediaType: "image/jpeg")] } ?? [])
+    }
+
+    private func openQuizSlide(
+        _ ask: SlideQuiz.Ask, of article: StudioArticle, chatWindow: StudioWindowState?, beside companion: StudioCenterTab
+    ) async -> ReviewSessionManager.AppToolResult {
+        guard Self.supportsSlideExtraction(article), let content = await storage.loadSourceContent(article.id) else {
+            return Self.quizFailure("\u{201C}\(displayTitle(for: article))\u{201D} is no talk with slides. For a PDF of slides, make a deck of it first with save_slide_deck.")
+        }
+        let isMeeting = article.sourceType == .meeting
+        let read = await Task.detached(priority: .userInitiated) { () -> (frames: [YouTubeSlideFrameContext], said: [Int: String], stays: [Int: SlideReview.Stay]) in
+            let parsed = YouTubeSlideContentParser.parse(content)
+            let transcript = isMeeting ? TranscriptReaderView.normalizedMeetingTranscript(parsed.transcriptContent) : parsed.transcriptContent
+            let said = SourceImageCatalog.spokenWords(during: parsed.displaySlides, transcript: transcript)
+            return (parsed.displaySlides, said, Self.stays(on: parsed.displaySlides, spoken: said))
+        }.value
+        guard !read.frames.isEmpty else { return Self.quizFailure("No slides were taken from \u{201C}\(displayTitle(for: article))\u{201D} yet. Take them with extract_video_slides, then call this again.") }
+        guard let number = ask.number, number <= read.frames.count || ask.graded == nil else { return .init(text: SlideQuiz.finished, isError: false) }
+        guard read.frames.indices.contains(number - 1) else { return Self.quizFailure("\u{201C}\(displayTitle(for: article))\u{201D} has \(read.frames.count) slides.") }
+        let frame = read.frames[number - 1]
+        guard let window = quizWindow(besides: chatWindow, shows: { $0.readerSourceID(fallingBackTo: self.selectedArticleId) == article.id }) else {
+            return Self.quizFailure("No ForeverLM window is open to show the slide in.")
+        }
+        window.slideDeckToOpen = SlideDeckRequest(sourceID: article.id, seconds: frame.timeSeconds, isQuiz: true)
+        if window === chatWindow {
+            _ = await openSourceBesideChat(article.id, beside: companion, in: window)
+        } else {
+            await selectArticle(article.id, in: window, revealingReader: true)
+        }
+        bringIntoView(window, behind: chatWindow)
+
+        var material = SlideQuiz.Material(
+            place: ("source_id", article.id), title: displayTitle(for: article), number: number, count: read.frames.count,
+            isInOtherWindow: window !== chatWindow, hasPicture: false
+        )
+        material.words = frame.recognizedText
+        material.said = read.said[frame.index]
+        material.stay = read.stays[frame.index]
+        if material.said == nil { material.unmatchedTalk = article.id }
+        material.papers = await papers(printedOn: frame, of: article.id)
+        let picture = await Task.detached(priority: .userInitiated) { SourceImageCatalog.renderSlideFrame(frame, crop: nil) }.value
+        material.hasPicture = picture != nil
+        return .init(text: SlideQuiz.message(material), isError: false, images: picture.map { [AIChatImage(data: $0.data, mediaType: $0.mediaType)] } ?? [])
+    }
+
+    /// The papers on a talk's slide: those recorded for the talk, and those its picture names, which
+    /// a talk whose papers were never looked for has too. The learner waits, so a slow lookup is left.
+    private func papers(printedOn frame: YouTubeSlideFrameContext, of sourceID: String) async -> [SlideReview.Background.Paper] {
+        var printed = await loadCitedPapers(forSourceID: sourceID)
+            .filter { $0.status != .dismissed && $0.slideImagePath == frame.imagePath }
+            .map { PrintedOnSlides(doi: $0.doi, title: $0.title, cards: []) }
+        let reading = Task { await SlidePaperLinker.shared.areas(onPictureAt: frame.imagePath) }
+        let limit = Task {
+            try? await Task.sleep(for: .seconds(6))
+            reading.cancel()
+        }
+        let areas = await reading.value
+        limit.cancel()
+        var known = Set(printed.compactMap { $0.doi?.lowercased() })
+        for area in areas where known.insert(area.link.doi.lowercased()).inserted {
+            printed.append(PrintedOnSlides(doi: area.link.doi, title: area.link.title, cards: []))
+        }
+        return await papers(printed)
+    }
+
+    /// The deck or the talk in front of the learner, the chat's own window first.
+    private func slidesOnScreen(chatWindow: StudioWindowState?) -> SlideQuiz.Ask? {
+        let others = StudioWindowRegistry.shared.states.filter { $0 !== chatWindow }.sorted { $0.id.uuidString < $1.id.uuidString }
+        for window in [chatWindow].compactMap({ $0 }) + others where window === chatWindow || Self.isInView(window) {
+            let tabs = window.centerTabGroups.groups.map(\.activeTab)
+            if tabs.contains(.artifacts), let id = SpaceDestination(key: window.spaceDestinationKey).deckID, shownLibraryDeck(id) != nil {
+                return SlideQuiz.Ask(deckID: id)
+            }
+            if tabs.contains(.reader), window.externalReaderPage == nil, let id = window.readerSourceID(fallingBackTo: selectedArticleId),
+               let article = articlesById[id], Self.supportsSlideExtraction(article) {
+                return SlideQuiz.Ask(sourceID: id)
+            }
+        }
+        return nil
+    }
+
+    /// Where the quiz's slides go: another window the learner can see, the one that shows these slides
+    /// already first, so they stay in one place; else the chat's own.
+    private func quizWindow(besides chatWindow: StudioWindowState?, shows: (StudioWindowState) -> Bool) -> StudioWindowState? {
+        let others = StudioWindowRegistry.shared.states.filter { $0 !== chatWindow && Self.isInView($0) }.sorted { $0.id.uuidString < $1.id.uuidString }
+        return others.first(where: shows) ?? others.first ?? chatWindow
+    }
+
+    private static func isInView(_ state: StudioWindowState) -> Bool {
+        guard let window = StudioWorkspaceWindowCoordinator.shared.window(for: state) else { return false }
+        return window.isVisible && !window.isMiniaturized && window.isOnActiveSpace
+    }
+
+    /// Out from under other apps, never over the chat, whose keyboard it leaves alone.
+    private func bringIntoView(_ state: StudioWindowState, behind chatWindow: StudioWindowState?) {
+        let windows = StudioWorkspaceWindowCoordinator.shared
+        guard let chatWindow, state !== chatWindow, let chat = windows.window(for: chatWindow), let window = windows.window(for: state),
+              chat.isKeyWindow, !window.styleMask.contains(.fullScreen) else { return }
+        window.order(.below, relativeTo: chat.windowNumber)
+    }
+
     /// The papers with their abstracts from PubMed; for one it has none of, how the library's copy
     /// begins. Without a connection the titles and the library have to do.
     private func papers(_ printed: [PrintedOnSlides]) async -> [SlideReview.Background.Paper] {
@@ -295,13 +487,13 @@ extension StudioViewModel {
         var papers: [SlideReview.Background.Paper] = []
         for paper in printed {
             var text = paper.doi.flatMap { abstracts[$0.lowercased()] } ?? ""
-            if text.isEmpty, let doi = paper.doi, let source = librarySourceID(forURL: "https://doi.org/\(doi)"),
-               let content = await storage.loadSourceContent(source) {
+            let source = paper.doi.flatMap { librarySourceID(forURL: "https://doi.org/\($0)") }
+            if text.isEmpty, let source, let content = await storage.loadSourceContent(source) {
                 let opening = String(content.prefix(8_000))
                 let start = opening.range(of: "abstract", options: .caseInsensitive)?.lowerBound ?? opening.startIndex
                 text = String(opening[start...].prefix(SlideReview.mostLettersOfPaper))
             }
-            papers.append(.init(title: paper.title, text: text, cards: paper.cards))
+            papers.append(.init(title: paper.title, text: text, cards: paper.cards, sourceID: source))
         }
         return papers
     }

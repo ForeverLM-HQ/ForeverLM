@@ -359,6 +359,18 @@ extension InternalReviewPanelContent {
             await startDirectionSearch(search, request: request)
             return
         }
+        if let quiz = request.slideQuiz {
+            pendingReaderSelection = nil
+            linkedResearchNotebookID = windowNotebookForNewChat
+            readsNotebookTicksLive = false
+            vm.setContextSources(request.sourceIDs)
+            manager.clearStagedSources()
+            let articles = request.sourceIDs.compactMap { vm.articlesById[$0] }
+            if !articles.isEmpty { await addArticlesToChatContext(articles) }
+            manager.setAssistantMode(.assistant)
+            await sendReviewChatMessage(quiz.message, contextualContent: request.contextualContent())
+            return
+        }
         guard let research = request.researchUpdate else { return }
         pendingReaderSelection = nil
         linkedResearchNotebookID = windowNotebookForNewChat

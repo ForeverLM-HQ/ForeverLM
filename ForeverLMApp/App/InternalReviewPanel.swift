@@ -716,6 +716,10 @@ struct InternalReviewPanelContent: View {
                 vm.applyWalkthroughReaderFocus(focus, in: target)
             }
             manager.teachBackStarter = { notebookID in pendingTeachBackNotebookID = notebookID }
+            manager.slideQuizOpener = { [weak manager] ask in
+                let companion: StudioCenterTab = windowState?.chatSessionID == manager?.currentSessionID ? .chat : .secondaryChat
+                return await vm.openQuizSlide(ask, chatWindow: windowState, beside: companion)
+            }
             // A step or a focused panel is enlarged in the row only when no
             // Reader in this window already shows the source outlined beside
             // the chat. Only the active tab of a group mounts, so a Reader

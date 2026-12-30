@@ -1071,6 +1071,25 @@ extension ReviewSessionManager {
             ))
         }
 
+        // "Let's walk through each slide" is said in any chat, about the deck
+        // or the talk on screen or one named in words.
+        if slideQuizOpener != nil, courseQuiz == nil, !isMemoryReviewSession {
+            specs.append(AIToolSpec(
+                name: SlideQuiz.toolName,
+                description: "Quiz the learner on the slides of a deck or a talk, one slide at a time: opens one slide alone in their other window (beside this chat when there is one window) and gives you its picture, its words, what the speaker said over it and for how long, and the papers printed on it, with the rules for asking and grading. Call it at once when they want to be quizzed on slides, a deck or a talk, or to go through slides and explain them (\"quiz me on this deck\", \"let's walk through each slide\"), and again for every next slide. Without deck_id and source_id it takes the deck or talk on screen. It brings all you need for a slide: write no plan first, and do not read the transcript or open the source yourself.",
+                inputSchema: [
+                    "type": "object",
+                    "properties": [
+                        "deck_id": ["type": "string", "description": "A deck, from list_slide_decks. Leave out both ids for what is on screen."],
+                        "source_id": ["type": "string", "description": "Or a video or recording with slides in the library."],
+                        "slide": ["type": "integer", "description": "Which slide to open, counted from 1 as the slides' page counts them. Defaults to 1. Leave it out with graded_slide to end the quiz."],
+                        "graded_slide": ["type": "integer", "description": "The slide you have just graded."],
+                        "score": ["type": "number", "description": "Its final score out of 10."],
+                    ] as [String: Any],
+                ]
+            ))
+        }
+
         if let courseQuiz {
             specs.append(courseQuiz.toolSpec)
             specs.append(courseQuiz.skipToolSpec)

@@ -353,6 +353,56 @@ struct SlideReviewTests {
         #expect(StorySpeech.fuller(written: "Old cells.", heard: "") == "Old cells.")
     }
 
+    @Test("A slide goes as deep as the speaker did")
+    func speakersDepth() {
+        func stay(_ words: Int, visits: Int = 1) -> SlideReview.Stay { .init(seconds: 20, words: words, visits: visits, usualWords: 80) }
+        #expect(stay(20).depth == .passing && stay(39).depth == .passing)
+        #expect(stay(80).depth == .usual && stay(70, visits: 2).depth == .usual)
+        #expect(stay(128).depth == .key && stay(80, visits: 2).depth == .key)
+        #expect(stay(50).adding(stay(50)).depth == .key, "one slide captured twice")
+
+        let background = SlideReview.Background(said: ["a1": "Look at this one."], stays: ["a1": stay(4)])
+        #expect(SlideReview.backgroundMessage(background, cards: ["a1"])?.contains("- [a1] (shown in passing: 20 seconds, 4 words") == true)
+    }
+
+    @Test("What a chat asks of the slide quiz")
+    func quizAsk() {
+        #expect(SlideQuiz.Ask(arguments: [:]) == SlideQuiz.Ask(number: 1))
+        #expect(SlideQuiz.Ask(arguments: ["deck_id": "deck-1", "slide": 3, "graded_slide": 2, "score": 12]) == SlideQuiz.Ask(deckID: "deck-1", number: 3, graded: 2, score: 10))
+        #expect(SlideQuiz.Ask(arguments: ["source_id": " talk ", "graded_slide": "9", "score": 7.5]) == SlideQuiz.Ask(sourceID: "talk", number: nil, graded: 9, score: 7.5))
+        #expect(SlideQuiz.grade(8) == .got && SlideQuiz.grade(4) == .partly && SlideQuiz.grade(3.5) == .missed)
+    }
+
+    @Test("The quiz hands the chat the talk and the papers, and goes on by itself until the last slide")
+    func quizMaterial() {
+        var material = SlideQuiz.Material(place: ("source_id", "talk"), title: "Energy and Aging", number: 2, count: 3, isInOtherWindow: true, hasPicture: true)
+        material.said = "Old cells use more energy."
+        material.stay = .init(seconds: 95, words: 200, visits: 1, usualWords: 80)
+        material.papers = [.init(title: "Costly Repair", text: "We measured it.", cards: [], sourceID: "src-1")]
+        let text = SlideQuiz.message(material)
+        #expect(text.contains("other window") && text.contains("a slide the speaker dwelt on") && text.contains("Old cells use more energy."))
+        #expect(text.contains("Costly Repair (in the library, source_id src-1). We measured it."))
+        #expect(text.contains("call open_quiz_slide with slide 3, graded_slide 2"))
+        material.number = 3
+        material.said = nil
+        material.unmatchedTalk = "talk"
+        #expect(SlideQuiz.message(material).contains("call open_quiz_slide with graded_slide 3"))
+        #expect(SlideQuiz.message(material).contains("(source_id talk) could not be matched"))
+    }
+
+    @Test("Every chat a pane shows can quiz on slides, and the button sends its request at once")
+    func quizIsOffered() {
+        func offered(_ opens: Bool) -> Bool {
+            ReviewSessionManager.nativeToolSpecsForTesting(
+                hasAttachedSource: false, appTools: [], hasSynthesisContext: false, notebookScopeID: nil, opensTeachBack: opens
+            ).contains { $0.name == SlideQuiz.toolName }
+        }
+        #expect(offered(true) && !offered(false))
+        let request = ReaderSelectionExplanationRequest(slideQuiz: .init(title: "Energy and Aging", ask: .init(deckID: "deck-1", number: 4)))
+        #expect(request.sendsAtOnce && !request.isReaderSelection)
+        #expect(request.selectedText.contains("from slide 4") && request.contextualContent().contains("deck_id deck-1 and slide 4"))
+    }
+
     @Test("Pictures of the story mode, where a folder is named for them", arguments: ["writing", "asked", "compared"])
     func drawsStoryMode(_ moment: String) async throws {
         guard let folder = ProcessInfo.processInfo.environment["FOREVERLM_PICTURES"], !folder.isEmpty else { return }

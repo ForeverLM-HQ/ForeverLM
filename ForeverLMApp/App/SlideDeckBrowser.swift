@@ -33,6 +33,10 @@ struct SlideDeckBrowser: View {
     let slides: [YouTubeSlideFrameContext]
     /// The transcript without the slide block, for the words under a slide.
     let transcript: String
+    /// The moment it was opened at; another one turns to the slide there.
+    let startSeconds: Double?
+    /// Opened by a quiz in a chat (`SlideQuiz`): the words under a slide wait for the learner.
+    let isQuiz: Bool
     /// Plays the talk from a moment; nil where the recording cannot be sought.
     let playFrom: ((Double) -> Void)?
     let close: () -> Void
@@ -43,6 +47,8 @@ struct SlideDeckBrowser: View {
     @Environment(\.studioPaneTabIsShown) private var paneTabIsShown
     @State private var index: Int
     @State private var spoken: [Int: String] = [:]
+    /// The slide whose words the learner asked to see during a quiz.
+    @State private var uncovered: Int?
     /// The papers printed on the slide shown, by its picture.
     @State private var papers: (path: String, areas: [SlidePaperArea]) = ("", [])
     @FocusState private var keysFocused: Bool
@@ -66,12 +72,15 @@ struct SlideDeckBrowser: View {
         slides: [YouTubeSlideFrameContext],
         transcript: String,
         startSeconds: Double?,
+        isQuiz: Bool = false,
         playFrom: ((Double) -> Void)?,
         close: @escaping () -> Void
     ) {
         self.article = article
         self.slides = slides
         self.transcript = transcript
+        self.startSeconds = startSeconds
+        self.isQuiz = isQuiz
         self.playFrom = playFrom
         self.close = close
         _index = State(initialValue: SlideDeckPosition.index(at: startSeconds, in: slides))
@@ -116,9 +125,13 @@ struct SlideDeckBrowser: View {
             close()
             return .handled
         }
-        .onAppear { if paneTabIsShown { keysFocused = true } }
+        // The learner of a quiz is typing in the chat.
+        .onAppear { if paneTabIsShown, !isQuiz { keysFocused = true } }
+        .onChange(of: startSeconds) { _, seconds in
+            if isQuiz { index = SlideDeckPosition.index(at: seconds, in: slides) }
+        }
         // Kept behind another tab (`StudioKeptPaneTabs`) it lets go of the keyboard.
-        .onChange(of: paneTabIsShown) { _, isShown in keysFocused = isShown }
+        .onChange(of: paneTabIsShown) { _, isShown in keysFocused = isShown && !isQuiz }
         .task(id: slide?.imagePath) {
             guard let slide else { return }
             let areas = await SlidePaperLinker.shared.areas(onPictureAt: slide.imagePath)
@@ -157,7 +170,11 @@ struct SlideDeckBrowser: View {
                     vm.inWindow(windowState) {
                         vm.explainTalk(article, slides: slides, said: spoken, asStory: story, at: shownIndex) { index = $0 }
                     }
-                } items: { EmptyView() }
+                } items: { EmptyView() } inChat: {
+                    vm.inWindow(windowState) {
+                        vm.requestSlideQuiz(.init(title: vm.displayTitle(for: article), ask: .init(sourceID: article.id, number: shownIndex + 1)))
+                    }
+                }
                 .accessibilityIdentifier("studio.reader.slideDeck.explain")
                 // The icon alone: a narrow pane has no room for the words.
                 canvasMenu(for: slide)
@@ -189,7 +206,21 @@ struct SlideDeckBrowser: View {
 
     /// What was said while the slide was up. Long words scroll, so the
     /// slide keeps its size from one to the next.
+    @ViewBuilder
     private func words(for slide: YouTubeSlideFrameContext) -> some View {
+        if isQuiz, uncovered != slide.index {
+            Button("Show What Was Said") { uncovered = slide.index }
+                .buttonStyle(.hoverWash)
+                .foregroundStyle(.secondary)
+                .padding(.vertical, StudioDesign.Spacing.medium)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+                .accessibilityIdentifier("studio.reader.slideDeck.showWords")
+        } else {
+            spokenWords(for: slide)
+        }
+    }
+
+    private func spokenWords(for slide: YouTubeSlideFrameContext) -> some View {
         ScrollView {
             Text(spoken[slide.index] ?? "")
                 .font(.body)
@@ -291,19 +322,23 @@ struct SlideExplainMenu<Items: View>: View {
     let explain: (_ story: Bool) -> Void
     /// What stands between the two.
     @ViewBuilder let items: () -> Items
+    /// Goes through the slides one by one in a chat, from the one shown.
+    let inChat: () -> Void
 
     var body: some View {
         Menu {
             Button("This Slide") { explain(false) }
             items()
             Button("The Whole Story") { explain(true) }
+            Divider()
+            Button("Slide by Slide in Chat", action: inChat)
         } label: {
             Label(SlideReview.title, systemImage: "person.bubble").labelStyle(.iconOnly)
         }
         .menuStyle(.button)
         .buttonStyle(.hoverWash)
         .fixedSize()
-        .help("Write down what the slides tell, then compare it with the talk and the papers")
+        .help("Say what the slides tell, then compare it with the talk and the papers")
         .accessibilityLabel(SlideReview.title)
     }
 }

@@ -1175,11 +1175,14 @@ struct ReaderSelectionExplanationRequest: Identifiable, Equatable {
     /// when that is what this request carries. The chip shows the card's
     /// question and offers Quiz Me; nothing is sent until the learner asks.
     var memoryCard: MemoryCardChatContext?
+    /// A quiz on slides started from them, when that is what this request
+    /// carries: a chat sent at once that goes through them one by one.
+    var slideQuiz: SlideQuiz.Launch?
 
     /// Research sent in the learner's name the moment the chat can take it —
-    /// What's New or Find directions — rather than a passage left under the
+    /// What's New, Find directions or a quiz on slides — rather than a passage left under the
     /// composer.
-    var sendsAtOnce: Bool { researchUpdate != nil || directionSearch != nil }
+    var sendsAtOnce: Bool { researchUpdate != nil || directionSearch != nil || slideQuiz != nil }
 
     /// The durable half of this request: what a stored link needs to point back
     /// at the passage after the pane has forgotten it. nil for a reader
@@ -1206,7 +1209,12 @@ struct ReaderSelectionExplanationRequest: Identifiable, Equatable {
     /// chat on screen is not already working on that doc).
     var isReaderSelection: Bool {
         artifactID == nil && reviewHandoff == nil && sideQuestionHandoff == nil && directionSearch == nil
-            && memoryCard == nil
+            && memoryCard == nil && slideQuiz == nil
+    }
+
+    init(slideQuiz: SlideQuiz.Launch) {
+        self.init(sourceIDs: [slideQuiz.ask.sourceID].compactMap { $0 }, selectedText: slideQuiz.message, contextTitle: nil)
+        self.slideQuiz = slideQuiz
     }
 
     /// A chat on a memory card, with the card's source in context.
@@ -1307,6 +1315,7 @@ struct ReaderSelectionExplanationRequest: Identifiable, Equatable {
         if let sideQuestionHandoff { return sideQuestionHandoff.contextualContent }
         // Nor is a memory card: its two faces are the context.
         if let memoryCard { return memoryCard.contextualContent }
+        if let slideQuiz { return slideQuiz.context }
         // Nor is a direction search: the home is named, and the brief is the
         // chat's first tool call.
         if let directionSearch {
