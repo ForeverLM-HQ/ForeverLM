@@ -721,6 +721,9 @@ class StudioViewModel {
     /// rows (`LibraryDecks`), reseeded in `reloadSyncedPreferences`. The
     /// `StudioViewModel+LibraryDecks` actions are its only writers.
     var libraryDecks = LibraryDeckRows.read()
+    /// The talks decks and slides are from (`SlideTalks`), read with the decks;
+    /// `setSlideTalk` is its only writer.
+    var slideTalks = LibraryDeckRows.readTalks()
     /// The next pass that puts new concept cards into decks (`moveConceptsIntoDecksSoon`).
     @ObservationIgnored var conceptDeckMove: Task<Void, Never>?
 

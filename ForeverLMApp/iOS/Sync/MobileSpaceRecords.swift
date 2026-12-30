@@ -116,11 +116,14 @@ enum MobileSpaceReadModel {
         /// The learner's decks of slides, and the slides in them this phone holds, by id.
         var decks = LibraryDecks()
         var slides: [String: MobileSpaceSlide] = [:]
+        /// The talks decks and slides are from.
+        var slideTalks = SlideTalks()
     }
 
     static func snapshot(in replica: MobileReplica) throws -> Snapshot {
         let structure = try MobileProjection.notebookStructure(in: replica)
-        let decks = try decks(in: replica.connection)
+        let deckRows = try deckRows(in: replica.connection)
+        let decks = LibraryDecks(rows: deckRows)
         let pages = try pages(in: replica, spaces: structure.spaces, notebookIDs: Set(structure.notebooks.map(\.notebookID)))
         return Snapshot(pages: pages,
                         organization: try organization(in: replica.connection),
@@ -132,13 +135,18 @@ enum MobileSpaceReadModel {
                         conceptOrder: try conceptOrder(in: replica.connection),
                         conceptSets: try conceptSets(in: replica.connection),
                         decks: decks,
-                        slides: try slides(of: decks, in: replica.connection))
+                        slides: try slides(of: decks, in: replica.connection),
+                        slideTalks: SlideTalks(rows: deckRows))
     }
 
     /// The learner's decks of slides, from the account's `slideDeck.<deck id>` Settings.
     static func decks(in connection: SQLiteConnection) throws -> LibraryDecks {
-        let settings = try MobileProjection.settings(withPrefixes: [Prefs.Families.slideDeck.prefix], in: connection)
-        return LibraryDecks(rows: settings.compactMapValues { MobileSettingValue.plist($0) })
+        LibraryDecks(rows: try deckRows(in: connection))
+    }
+
+    private static func deckRows(in connection: SQLiteConnection) throws -> [String: Any] {
+        try MobileProjection.settings(withPrefixes: [Prefs.Families.slideDeck.prefix], in: connection)
+            .compactMapValues { MobileSettingValue.plist($0) }
     }
 
     /// The slides in `decks` that are in the learner's library, by lowercased id: their titles and

@@ -984,6 +984,10 @@ struct SourceReaderPanel: View {
                 ReaderSpeakersMenu(commands: speakers)
             }
 
+            if isSavedSource {
+                TalkSlidesMenuItems(article: article, windowState: windowState)
+            }
+
             if isSavedSource && StudioViewModel.supportsCitedSourceDiscovery(article) {
                 Button {
                     openCitedPapers(for: article)
