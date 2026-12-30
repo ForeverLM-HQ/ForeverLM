@@ -292,64 +292,6 @@ struct EffortSliderRowTests {
         #expect(openHeight == measured)
     }
 
-    // TEMPORARY: what makes a closed menu's size 22 points taller than the open one's.
-    @Test("Menu size probe")
-    func sizeProbe() throws {
-        guard #available(macOS 14.4, *) else { return }
-        let prepare: @MainActor (NSMenu) -> Void = {
-            EffortSliderRowView.install(in: $0, efforts: Self.efforts, current: .medium, modelDefault: .high) { _ in }
-        }
-        func plain(header: Bool, separator: Bool) -> NSMenu {
-            let menu = NSMenu()
-            if header { menu.addItem(.sectionHeader(title: "Header")) }
-            menu.addItem(NSMenuItem(title: "One", action: nil, keyEquivalent: ""))
-            if separator { menu.addItem(.separator()) }
-            menu.addItem(NSMenuItem(title: "Two", action: nil, keyEquivalent: ""))
-            return menu
-        }
-        let menus: [(String, NSMenu)] = [
-            ("model", Self.menu()),
-            ("plain", plain(header: false, separator: false)),
-            ("header", plain(header: true, separator: false)),
-            ("separator", plain(header: false, separator: true)),
-            ("swiftui", NSHostingMenu(rootView: Group { Button("One") {}; Button("Two") {} })),
-            ("swiftui header", NSHostingMenu(rootView: Section("Header") { Button("One") {}; Button("Two") {} })),
-        ]
-        let window = NSWindow(contentRect: NSRect(x: 300, y: 100, width: 300, height: 40), styleMask: [.borderless], backing: .buffered, defer: false)
-        window.isReleasedWhenClosed = false
-        window.orderFront(nil)
-        defer { window.close() }
-        let anchor = UpwardMenuAnchor()
-        anchor.view = window.contentView
-        func items(_ menu: NSMenu) -> String {
-            menu.items.map { "\($0.title.prefix(6))\($0.isSeparatorItem ? "-" : "")\($0.isSectionHeader ? "#" : "")\($0.isHidden ? "h" : "")\($0.view.map { "=\(Int($0.frame.height))" } ?? "")" }.joined(separator: ",")
-        }
-        var report: [String] = []
-        for (name, menu) in menus {
-            let raw = menu.size.height
-            UpwardMenuAnchor.dress(menu, prepare: prepare)
-            var line = "\(name): raw \(raw) dressed \(menu.size.height) [\(items(menu))]"
-            menu.update()
-            line += " updated \(menu.size.height)"
-            let observer = NotificationCenter.default.addObserver(forName: NSMenu.didBeginTrackingNotification, object: menu, queue: nil) { _ in
-                MainActor.assumeIsolated { line += " begin \(menu.size.height)" }
-            }
-            let timer = Timer(timeInterval: 0.7, repeats: false) { _ in
-                MainActor.assumeIsolated {
-                    let frame = menu.items.compactMap { $0.view?.window?.frame }.first ?? .zero
-                    line += " open \(menu.size.height) window \(frame) chipTop \(window.frame.maxY) [\(items(menu))]"
-                    menu.cancelTrackingWithoutAnimation()
-                }
-            }
-            RunLoop.main.add(timer, forMode: .common)
-            RunLoop.main.add(timer, forMode: .eventTracking)
-            anchor.present(menu, prepare: prepare)
-            NotificationCenter.default.removeObserver(observer)
-            report.append(line + " after \(menu.size.height)")
-        }
-        Issue.record(Comment(rawValue: report.joined(separator: " || ")))
-    }
-
     /// With `FOREVERLM_PICTURES` naming a folder (the Check workflow's), the
     /// open menu is also drawn there as a picture to look at.
     private static func draw(_ view: NSView) {
