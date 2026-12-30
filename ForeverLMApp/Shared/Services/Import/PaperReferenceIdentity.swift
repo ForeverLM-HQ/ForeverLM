@@ -536,7 +536,7 @@ enum PrintedCitationReader {
                     }
                     let others = names.dropFirst(position + 1)
                     let withOthers = candidates.filter { candidate in
-                        let head = PrintedCitationReader.letters(String(candidate.text.prefix(300)))
+                        let head = PrintedCitationReader.letters(String(candidate.text.prefix(300)) + " " + (candidate.authors ?? ""))
                         // A particle may be printed apart from its name ("Moal M, Le").
                         return others.allSatisfy { other in
                             head.contains(PrintedCitationReader.letters(other.components(separatedBy: .whitespacesAndNewlines).last ?? other))
