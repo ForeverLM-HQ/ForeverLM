@@ -318,6 +318,7 @@ extension MobileAudioReviewViewModel {
         var turns: [MobileChatTranscriptTurns.Turn] = []
         for turn in stored {
             guard turn.role == .assistant else { turns.append(turn); continue }
+            if ProfNote.isUnreadable(turn.content) { continue }
             turns.append(.init(role: turn.role, content: await namingRecords(in: turn.content), contextContent: turn.contextContent))
         }
         let messages = await Task.detached(priority: .userInitiated) { [turns] in

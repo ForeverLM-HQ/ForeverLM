@@ -49,6 +49,23 @@ struct SlideCutoutTests {
         #expect(SlideCutout.judge(count: frames.count) { frames[$0] } == Array(repeating: .whole, count: 5))
     }
 
+    @Test("Leaves a slide too small to read, and one that all but fills the frame", arguments: [
+        CGRect(x: 1400, y: 60, width: 440, height: 248),
+        CGRect(x: 30, y: 17, width: 1860, height: 1046),
+    ])
+    func leavesTooSmallAndNearlyFull(slide: CGRect) {
+        let frames = (0..<5).map { number in
+            Self.draw { context in
+                Self.fillBanner(context)
+                Self.fillSlide(context, in: slide, number: number)
+            }
+        }
+
+        let verdicts = SlideCutout.judge(count: frames.count) { frames[$0] }
+
+        #expect(verdicts == Array(repeating: .whole, count: 5))
+    }
+
     @Test("Judges one frame alone")
     func judgesOneFrame() {
         let whole = Self.draw { Self.fillSlide($0, in: Self.frame, number: 1) }

@@ -71,7 +71,7 @@ struct AppUpdateOfferPolicyTests {
     // MARK: Installing by itself
 
     private static let nobodyThere = UnattendedUpdateConditions(
-        isOn: true, canReplaceApp: true, secondsSinceInput: 600,
+        isOn: true, canReplaceApp: true, secondsSinceInput: 600, isScreenOff: true,
         secondsSinceAssistantCall: .infinity, isBusy: false
     )
 
@@ -84,12 +84,19 @@ struct AppUpdateOfferPolicyTests {
         return UnattendedUpdatePolicy.mayInstall(build: "82", lastTriedBuild: lastTried, conditions: conditions)
     }
 
-    @Test("An update installs by itself once nobody has touched the Mac for five minutes")
+    @Test("An update installs by itself once the screen has been locked or asleep for a minute")
     func installsWhenAway() {
         #expect(mayInstall())
-        #expect(mayInstall { $0.secondsSinceInput = 300 })
-        #expect(!mayInstall { $0.secondsSinceInput = 299 })
+        #expect(mayInstall { $0.secondsSinceInput = 60 })
+        #expect(!mayInstall { $0.secondsSinceInput = 59 })
         #expect(!mayInstall { $0.secondsSinceInput = .infinity })
+    }
+
+    @Test("With the screen on, a still Mac may be one someone is reading at, for up to an hour")
+    func waitsForAReader() {
+        #expect(!mayInstall { $0.isScreenOff = false })
+        #expect(!mayInstall { $0.isScreenOff = false; $0.secondsSinceInput = 3599 })
+        #expect(mayInstall { $0.isScreenOff = false; $0.secondsSinceInput = 3600 })
     }
 
     @Test("Switched off, an update waits for a click")

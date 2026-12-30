@@ -392,8 +392,12 @@ extension InternalReviewPanelContent {
 
         // Prof's first opening (docs/prof-design.md): the one thread,
         // starting with today's briefing. Afterwards the row reopens it.
-        if let briefing = vm.pendingProf {
-            vm.pendingProf = nil
+        // One left over from a request that never landed is dropped: this
+        // start is another chat's.
+        let profBriefing = vm.pendingProfStartID == vm.reviewChatAutoStartRequestID ? vm.pendingProf : nil
+        vm.pendingProf = nil
+        vm.pendingProfStartID = nil
+        if let briefing = profBriefing {
             guard !manager.isSearching, !manager.isGenerating else {
                 vm.showToast("Open \(Prof.title) once this answer finishes")
                 return

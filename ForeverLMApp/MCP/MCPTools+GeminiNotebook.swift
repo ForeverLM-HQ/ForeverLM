@@ -64,7 +64,7 @@ extension MCPDataStore {
     /// Video overview tile does (`StudioViewModel.importVideoOverview`): copied
     /// in as a video source, then filed in the Notebook when one is named.
     func importVideoOverviewMCP(filePath: String, notebookID rawNotebookID: String?) async throws -> String {
-        let fileURL = try validateClientProvidedPath(filePath)
+        let fileURL = try validateClientProvidedPath(filePath, readWhole: false)
         guard FileManager.default.fileExists(atPath: fileURL.path) else {
             throw MCPError.invalidInput("File not found: \(filePath)")
         }

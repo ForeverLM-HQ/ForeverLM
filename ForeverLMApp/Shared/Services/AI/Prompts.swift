@@ -233,7 +233,7 @@ enum Prompts {
     /// assistant has it before it finishes (product owner, 2026-12-29: no
     /// "multiple slides in one", though interaction that is nice stays).
     static let oneSlideRule = """
-    One slide shows one thing. Never put several slides in one: no tabs, no named parts or numbered steps, no Next and Back, no switch that replaces the picture or the text with another. What would be a second part is a slide of its own, put under this one. Interaction and animation are welcome when they bring that one picture to life: a slider that moves it, a build-up, a moving part, a control that changes one thing in it.
+    One slide shows one thing. Never put several slides in one: no tabs, no named parts or numbered steps, no Next and Back, no switch that replaces the picture or the text with another. What would be a second part is a slide of its own, put under this one. A slide under another must say something that one and its neighbors do not: a mechanism, an experiment, a number, an example or a limit. If it would only repeat one of them in other words, do not make it. Interaction and animation are welcome when they bring that one picture to life: a slider that moves it, a build-up, a moving part, a control that changes one thing in it.
     """
 
     /// What a slide looks like, for every assistant that makes one: in

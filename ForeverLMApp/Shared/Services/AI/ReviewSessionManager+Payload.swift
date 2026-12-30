@@ -277,6 +277,7 @@ extension ReviewSessionManager {
             // A voice recorder writes this placeholder when the learner spoke
             // first; it is the absence of a question, not a tutor bubble.
             if question != RealtimeExchangeLedger.openConversationQuestion,
+               !ProfNote.isUnreadable(question),
                let displayQuestion = Self.displayableMessageContent(role: .assistant, content: question)?
                 .trimmingCharacters(in: .whitespacesAndNewlines),
                !displayQuestion.isEmpty,

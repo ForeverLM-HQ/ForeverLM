@@ -310,7 +310,7 @@ actor YouTubeSlideExtractionService {
         }
         // The slides themselves, out of the room they were filmed in.
         let taken = frames
-        let slides = SlideDeckCutting.isAutomatic ? await Task.detached(priority: .utility) { SlideDeckCutting.slides(among: taken) }.value : taken
+        let slides = SlideDeckCutting.cutsNewTalks ? await Task.detached(priority: .utility) { SlideDeckCutting.slides(among: taken) }.value : taken
         if slides.isEmpty, onlyIfTalkHasSlides {
             // People talking: nothing of it is kept.
             for frame in taken {
@@ -325,7 +325,7 @@ actor YouTubeSlideExtractionService {
             // Say so rather than letting the degradation pass silently.
             logger.warning("\(storyboardFallbackCount) slide(s) fell back to low-resolution storyboard tiles for \(videoTitle ?? videoID); recognized text from those frames will be weaker.")
         }
-        logger.info("\(slides.count) of \(taken.count) frame(s) of \(videoID, privacy: .public) are slides, \(slides.filter { $0.cut != nil }.count) of them cut out")
+        logger.info("\(slides.filter(\.isShown).count) of \(taken.count) frame(s) of \(videoID, privacy: .public) are slides, \(slides.filter { $0.cut != nil }.count) of them cut out")
         // Asked for by hand, a video that shows none gives its frames as they are.
         return slides.isEmpty ? taken : slides
     }

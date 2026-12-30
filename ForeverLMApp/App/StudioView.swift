@@ -825,7 +825,9 @@ struct StudioView: View {
         if let raw = content.sidebarTab, let tab = StudioSidebarTab.fromPersistedRawValue(raw) {
             windowState.sidebarStore.sidebarTab = tab
         }
-        if let sessionID = content.chatSessionID {
+        // Prof opens on the learner's click alone, so not after a restart
+        // either: its window comes back with a blank chat there.
+        if let sessionID = content.chatSessionID, !Prof.isSessionID(sessionID) {
             studioAssistantSessions.requestOpen(sessionID: sessionID)
         }
         // Both: the pending request switches a canvas that is already showing
@@ -1331,16 +1333,6 @@ struct StudioView: View {
             .task {
                 DayModel.shared.start()
                 FocusWatcher.shared.start()
-            }
-            // Prof is Home's page (product owner, 2026-12-19: "can it be the
-            // prof page as the main page?"): a window that opens on Home's
-            // blank chat lands on Prof's page for today. A restored chat,
-            // notebook or place of its own is left as it was.
-            .task {
-                guard windowState.isOnHome,
-                      studioAssistantSessions.activeSessionID == nil,
-                      StudioNavigationRail.isChatVisible(in: windowState) else { return }
-                vm.inWindow(windowState) { vm.requestProf(in: windowState) }
             }
     }
 
