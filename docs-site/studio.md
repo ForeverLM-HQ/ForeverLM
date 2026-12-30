@@ -422,6 +422,15 @@ be clicked. Right-click a slide in the deck to export only that one with the
 slides under it. The slides of a talk or a PDF, under **Talks and PDFs**, have
 **Export ▸** in their right-click menu too.
 
+For what you want to say with a slide, click the note button at the top of the
+deck (**Speaker Notes**) and type under the slide. The notes are saved as
+you write and stay with the slide, in every deck and on every canvas; there,
+select the slide and open the details. They are never drawn on the slide.
+**PowerPoint…** puts them in the file's own speaker notes, which Keynote and
+Google Slides read too; an HTML file leaves them out. An assistant can write them
+for you: ask for speaker notes for the deck. On the iPhone, the same button in an
+open deck shows them under the slide.
+
 Your concept cards are in decks too: a set is a deck, a set that opens from a
 card is under that card with its name over it, and cards in no set are together
 in **Single Slides**. A card in a deck keeps its words, links and sources, and

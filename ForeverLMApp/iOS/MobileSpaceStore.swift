@@ -56,6 +56,8 @@ final class MobileSpaceStore {
     private(set) var decks = LibraryDecks()
     /// The talks decks and slides are from.
     private(set) var slideTalks = SlideTalks()
+    /// The slides' speaker notes. The Mac and assistants write them; the phone shows them.
+    private(set) var slideNotes = SlideNotes()
     private(set) var slides: [String: MobileSpaceSlide] = [:]
     /// False until the phone's session runs.
     private(set) var isAvailable = false
@@ -126,6 +128,7 @@ final class MobileSpaceStore {
             if !conceptSets.isEmpty { conceptSets = [] }
             if decks != LibraryDecks() { decks = LibraryDecks() }
             if slideTalks != SlideTalks() { slideTalks = SlideTalks() }
+            if slideNotes != SlideNotes() { slideNotes = SlideNotes() }
             if !slides.isEmpty { slides = [:] }
             return
         }
@@ -152,6 +155,7 @@ final class MobileSpaceStore {
             if snapshot.conceptSets != conceptSets { conceptSets = snapshot.conceptSets }
             if snapshot.decks != decks { decks = snapshot.decks }
             if snapshot.slideTalks != slideTalks { slideTalks = snapshot.slideTalks }
+            if snapshot.slideNotes != slideNotes { slideNotes = snapshot.slideNotes }
             if snapshot.slides != slides { slides = snapshot.slides }
         } catch {
             Self.logger.error("The Space could not be read: \(String(describing: error), privacy: .public)")

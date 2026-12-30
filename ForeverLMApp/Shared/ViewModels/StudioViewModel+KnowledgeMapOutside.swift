@@ -451,7 +451,7 @@ extension StudioViewModel {
     }
 
     /// Makes a slide of its own out of each slide `refs` names, with the same
-    /// page, files, title and sources, and answers with the copies' refs. A
+    /// page, files, title, sources and speaker notes, and answers with the copies' refs. A
     /// slide that is still a page of a site is taken out of it; the site stays
     /// as it is. All of them are made, or none.
     private func copySlides(_ refs: [String], on map: KnowledgeMapModel) async throws -> [String: String] {
@@ -486,6 +486,9 @@ extension StudioViewModel {
         } catch {
             for id in made.values { try? await storage.deleteArtifact(id) }
             throw error
+        }
+        for (ref, id) in made {
+            if let notes = slideNotes.text(ofCard: ref) { setSlideNotes(notes, of: id) }
         }
         // Known to every window on the canvas before its row names them. A read
         // that a save overtook publishes nothing, so it is asked for again.

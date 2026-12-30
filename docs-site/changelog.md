@@ -6,6 +6,7 @@ ForeverLM follows [semantic versioning](https://semver.org) against its public s
 
 ## Unreleased
 
+- **Speaker notes on slides.** The note button at the top of a deck shows a field under the slide for what you want to say with it. A slide keeps its notes in every deck and on every canvas, where they are in the details of a selected slide, and nothing is drawn on the slide itself. **Export ▸ PowerPoint…** puts them in PowerPoint's own speaker notes. Assistants can read and write them, and the iPhone shows them.
 - **Export a deck of slides to PowerPoint or HTML.** On the Mac, a deck's menu under **Slides** has **Export ▸ PowerPoint…** and **HTML Slides…**, as a canvas has. Right-click a slide in a deck to export only that one with the slides under it. The slides of talks and PDFs can be exported the same way.
 - **On the iPhone, buttons stay visible under a red screen filter.** With the red Color Filter some people read with at night, blue and green buttons went black on a dark screen. The player's controls are now white on dark and black on light, the app's blue is a pale blue in Dark Mode, and main buttons carry dark text on it. Marks for done, warnings and recording changed shade the same way.
 - **Your decks of slides are on the iPhone and iPad.** **Slides** in the Space lists them. Open a deck for its slides in order, each under the one it goes deeper into, tap one, and swipe through the rest, one slide at a time and nothing over it. Turn the phone on its side for a larger one, or enlarge it with two fingers.

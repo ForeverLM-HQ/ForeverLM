@@ -1597,6 +1597,10 @@ struct KnowledgeMapPane: View {
                             KnowledgeMapAnnotationField(ref: ref)
                                 .id(ref)
                         }
+                        if let slideID = LibraryDecks.slideID(of: ref) {
+                            KnowledgeMapSlideNotesField(slideID: slideID)
+                                .id(slideID)
+                        }
                     }
                     Divider().opacity(0.4)
                 }
