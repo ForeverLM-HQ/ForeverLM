@@ -447,6 +447,10 @@ struct KnowledgeMapCanvasView: NSViewRepresentable {
         /// The figures photographed again because their whole photograph was
         /// gone, by cache key: once each, so a full disk starts no endless round.
         private var photographedAgain: Set<String> = []
+        /// How often each figure's photograph was tried and not taken, by
+        /// cache key: its page can fail to load in time while the Mac is busy.
+        private var photographTries: [String: Int] = [:]
+        private static let mostPhotographTries = 3
         /// How many wanted pictures are read at once.
         private static let wantedAtOnce = 4
         /// How many rounds of `sendFigurePictures` are reading kept pictures.
@@ -599,20 +603,28 @@ struct KnowledgeMapCanvasView: NSViewRepresentable {
             let current = wanted.filter { isCurrentFigure($0) }
             let shown = small.filter { ref, _ in current.contains { $0.ref == ref } }
             var aspects = shown.mapValues(\.aspect)
+            var again: [KnowledgeMapFigureCard] = []
             for figure in current where pictures[figure.ref] == nil {
+                let key = KnowledgeMapFigurePictures.cacheKey(figure)
                 if KnowledgeMapFigurePictures.shared.isMissing(figure) {
                     aspects[figure.ref] = 0
+                } else if photographTries[key, default: 0] + 1 < Self.mostPhotographTries {
+                    photographTries[key, default: 0] += 1
+                    again.append(figure)
                 } else {
-                    // Its page was saved while it was photographed: asked for
-                    // again when the new page's cards arrive.
+                    // Its page was saved while it was photographed, or never
+                    // loads: asked for again when the next cards arrive.
+                    photographTries[key] = nil
                     sentFigures[figure.ref] = ""
                 }
             }
+            // Behind every other page: the line is taken from its end.
+            if !again.isEmpty { pagesToPhotograph.insert(again, at: 0) }
             model.noteFigureAspects(aspects)
             await push(shown, width: KnowledgeMapFigureFiles.smallWidth)
             await giveFigures(current)
             // The page waits for these larger, and does not ask twice.
-            for figure in current {
+            for figure in current where !again.contains(where: { $0.ref == figure.ref }) {
                 guard let width = awaitingPhotograph.removeValue(forKey: figure.ref), width > KnowledgeMapFigureFiles.smallWidth else { continue }
                 wantedPictures.append(KnowledgeMapPictureWant(ref: figure.ref, width: width))
             }
