@@ -173,6 +173,39 @@ struct StorageServicePersistenceTests {
         #expect(await svc.sourcesMissingIndex().map(\.id) == [article.id])
     }
 
+    @Test("the indexer rests after a pass, and one pass answers the requests made meanwhile")
+    func indexerRestsBetweenPasses() async throws {
+        let svc = try makeInMemoryService()
+        var first = makeArticle(url: "https://x.com/someone/status/3", title: "Saved first")
+        try await svc.insertSourceIfNew(&first)
+        let indexer = SourceEmbeddingIndexer(storage: svc, shortestRest: .seconds(2)) { _ in [1, 0, 0] }
+
+        func waitForPasses(_ count: Int) async throws {
+            for _ in 0..<1000 {
+                if await indexer.passes >= count { return }
+                try await Task.sleep(for: .milliseconds(10))
+            }
+        }
+
+        await indexer.requestIndexing()
+        try await waitForPasses(1)
+        #expect(await svc.sourcesMissingIndex().isEmpty)
+
+        // Saves a little apart, as an assistant makes them.
+        var second = makeArticle(url: "https://x.com/someone/status/4", title: "Saved while it rests")
+        try await svc.insertSourceIfNew(&second)
+        for _ in 0..<5 {
+            await indexer.requestIndexing()
+            try await Task.sleep(for: .milliseconds(50))
+        }
+        #expect(await indexer.passes == 1)
+
+        try await waitForPasses(2)
+        #expect(await svc.sourcesMissingIndex().isEmpty)
+        try await Task.sleep(for: .milliseconds(200))
+        #expect(await indexer.passes == 2)
+    }
+
     @Test("archiving drops the indexed stamp, so a restored source is embedded again")
     func archiveDropsIndexedStamp() async throws {
         let svc = try makeInMemoryService()

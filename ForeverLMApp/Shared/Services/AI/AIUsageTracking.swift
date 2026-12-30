@@ -122,7 +122,9 @@ actor AIUsageTracker {
         )
         let event = AIUsageEvent(
             id: eventID,
-            provider: cleanProvider,
+            // Callers name the router they build for; the answer says whether
+            // OpenAI billed the call itself.
+            provider: OpenAIDirect.billed(rawUsageJSON: usage.rawUsageJSON) ? "OpenAI" : cleanProvider,
             model: cleanModel,
             operation: cleanOperation,
             task: cleanTask,

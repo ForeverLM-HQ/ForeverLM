@@ -1600,7 +1600,7 @@ struct MobileRealtimeVoiceOwnKeySection: View {
         } header: {
             Text("OpenAI API key")
         } footer: {
-            Text("Voice mode and the OpenAI voices in Listen run on your own OpenAI API key, and OpenAI bills you for it. Without a key, they are off. The key is kept in your iCloud Keychain, shared with your Mac, and sent only to OpenAI.")
+            Text("Every OpenAI model runs on this key, and OpenAI bills you for it: GPT chats, transcription, the OpenAI voices in Listen, and voice mode. Without a key, voice mode and those voices are off, and the other models run on your OpenRouter key. The key is kept in your iCloud Keychain, shared with your Mac, and sent only to OpenAI.")
         }
         .task { await load() }
     }

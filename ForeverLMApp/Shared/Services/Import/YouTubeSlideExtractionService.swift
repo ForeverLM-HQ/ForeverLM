@@ -308,6 +308,16 @@ actor YouTubeSlideExtractionService {
         guard !frames.isEmpty else {
             throw SlideExtractionError.noSlideFramesExtracted
         }
+        // The slides themselves, out of the room they were filmed in.
+        let taken = frames
+        let slides = SlideDeckCutting.isAutomatic ? await Task.detached(priority: .utility) { SlideDeckCutting.slides(among: taken) }.value : taken
+        if slides.isEmpty, onlyIfTalkHasSlides {
+            // People talking: nothing of it is kept.
+            for frame in taken {
+                try? FileManager.default.removeItem(atPath: StorageService.absoluteSourcePath(frame.localImagePath))
+            }
+            throw SlideExtractionError.videoShowsNoSlides
+        }
         let storyboardFallbackCount = frames.count - segmentedCount - progressiveCount
         logger.info("Extracted \(frames.count) slide(s) from \(scans.count) tile(s) for \(videoTitle ?? videoID); captured from \(captured.segmentedLabel): \(segmentedCount), from \(captured.progressiveLabel): \(progressiveCount), low-resolution storyboard fallbacks: \(storyboardFallbackCount), repeated frames collapsed: \(repeatCount), shots of the speaker left out: \(speakerCount)")
         if storyboardFallbackCount > 0 {
@@ -315,7 +325,9 @@ actor YouTubeSlideExtractionService {
             // Say so rather than letting the degradation pass silently.
             logger.warning("\(storyboardFallbackCount) slide(s) fell back to low-resolution storyboard tiles for \(videoTitle ?? videoID); recognized text from those frames will be weaker.")
         }
-        return frames
+        logger.info("\(slides.count) of \(taken.count) frame(s) of \(videoID, privacy: .public) are slides, \(slides.filter { $0.cut != nil }.count) of them cut out")
+        // Asked for by hand, a video that shows none gives its frames as they are.
+        return slides.isEmpty ? taken : slides
     }
 
     /// Captures `frames` of a video's deck again, each at the second it was
@@ -365,7 +377,7 @@ actor YouTubeSlideExtractionService {
         var written = 0
         for frame in frames {
             guard let image = images[SlideFrameExtraction.frameTimeKey(frame.seconds)] else { continue }
-            try SlideFrameExtraction.storeRestoredFrame(image, at: frame.relativePath)
+            try SlideFrameExtraction.storeRestoredFrame(image, for: frame)
             written += 1
         }
         logger.info("Restored \(written) of \(frames.count) missing slide frame(s) of \(videoID); from \(captured.segmentedLabel): \(captured.segmentedKeys.count), from \(captured.progressiveLabel): \(captured.images.count - captured.segmentedKeys.count), not reached in either stream: \(unreached.count)")

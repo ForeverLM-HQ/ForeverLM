@@ -50,6 +50,21 @@ ForeverLM follows [semantic versioning](https://semver.org) against its public s
 - **iPhone Home follows the text size you set in iOS.** Its menu, suggestions and composer stayed one size under Larger Text.
 - **iPhone Home in dark mode shows its edges:** the menu slides out from under a visible sheet, and the composer and round buttons are raised from the black. The composer grows up to five lines for a long question; Return starts a new line.
 
+## 1.7.31 (build 431) — 2026-12-30
+
+**Highlights:**
+- **ForeverLM works less in the background while assistants save.**
+- **Every OpenAI model runs on your own OpenAI key.**
+- **A talk's slides can be cut out of the picture.**
+- **A talk's slides stand beside the playing video.**
+- **A beta reaches your Mac within minutes.**
+
+- **ForeverLM works less in the background while assistants save.** Every save had it look through the whole library for text to index, even when there was none. It now rests between looks. Something you save meanwhile can be found by search up to a minute later.
+- **A beta reaches your Mac within minutes.** With beta releases on, ForeverLM on the Mac now looks for a new one every ten minutes instead of every hour, and installs it by itself once you are away from the Mac.
+- **A talk's slides can be cut out of the picture.** Where a talk was filmed in a room or beside a webcam, an assistant can look at its frames, cut the slide out and square it up, so the deck looks like the speaker's own, and leave out moments that show only people. The whole pictures are kept, so a cut can be corrected or taken back.
+- **A talk's slides stand beside the playing video.** Click one to go to that moment; the one on screen is outlined. **⋯ › Video › Hide Slides Beside Video** puts them away.
+- **Every OpenAI model runs on your own OpenAI key.** With an OpenAI key in ForeverLM (the one voice mode uses), GPT chats and background work, GPT Image pictures and OpenAI transcription now go straight to OpenAI and are paid from your OpenAI credits, not through OpenRouter. If OpenAI refuses a call, for example because the credit is used up, ForeverLM says so and does not charge OpenRouter instead. AI Usage marks these calls **BYOK**. Claude keeps running through OpenRouter on the Anthropic key you added there.
+
 ## 1.7.30 (build 430) — 2026-12-30
 
 **Highlights:**

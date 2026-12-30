@@ -125,4 +125,12 @@ struct AppUpdateOfferPolicyTests {
         #expect(!UnattendedUpdatePolicy.isDisplayHeld(byProcesses: ["Amphetamine"]))
         #expect(!UnattendedUpdatePolicy.isDisplayHeld(byProcesses: []))
     }
+
+    @Test("A Mac signed up for betas asks the feed every ten minutes, and no other Mac does")
+    func looksForBetas() {
+        #expect(UnattendedUpdatePolicy.looksForBeta(isSignedUp: true, secondsSinceLastLook: .infinity))
+        #expect(UnattendedUpdatePolicy.looksForBeta(isSignedUp: true, secondsSinceLastLook: 600))
+        #expect(!UnattendedUpdatePolicy.looksForBeta(isSignedUp: true, secondsSinceLastLook: 599))
+        #expect(!UnattendedUpdatePolicy.looksForBeta(isSignedUp: false, secondsSinceLastLook: .infinity))
+    }
 }

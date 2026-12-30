@@ -906,6 +906,117 @@ extension ChatRobustnessTests {
         #expect((direct["usage"] as? [String: Bool])?["include"] == true)
     }
 
+    @Test("With an OpenAI key stored, OpenAI's models go to OpenAI on it and every other model to OpenRouter")
+    func openAIModelsRunOnTheLearnersOpenAIKey() throws {
+        defer {
+            ManagedAI.ownKeyOverrideForTesting = nil
+            ManagedAI.ownOpenAIVoiceKeyOverrideForTesting = nil
+        }
+        ManagedAI.ownKeyOverrideForTesting = .some(ManagedAI.OwnKey(router: .openRouter, key: "sk-or-test-key"))
+        ManagedAI.ownOpenAIVoiceKeyOverrideForTesting = .some("sk-openai-test")
+
+        func sent(_ body: [String: Any], to url: URL = OpenRouterAPI.chatCompletions) throws -> (request: URLRequest, body: [String: Any]) {
+            var request = URLRequest(url: url)
+            request.httpBody = try JSONSerialization.data(withJSONObject: body)
+            ManagedAI.rewrite(&request)
+            let data = try #require(request.httpBody)
+            return (request, try #require(JSONSerialization.jsonObject(with: data) as? [String: Any]))
+        }
+
+        let chat = try sent([
+            "model": "openai/gpt-6.1-terra", "max_tokens": 900, "stream": true,
+            "reasoning": ["effort": "low"], "usage": ["include": true],
+            "provider": ["order": ["openai"], "allow_fallbacks": false],
+            "tools": [["type": "function", "function": ["name": "find", "parameters": ["type": "object"]]]],
+            "messages": [
+                ["role": "system", "content": [["type": "text", "text": "Be brief.", "cache_control": ["type": "ephemeral"]]]],
+                ["role": "user", "content": "Hello"],
+                ["role": "assistant", "content": "", "tool_calls": [["id": "c1", "type": "function", "function": ["name": "find", "arguments": "{}"]]]],
+                ["role": "tool", "tool_call_id": "c1", "content": "found"],
+            ],
+        ] as [String: Any])
+        #expect(chat.request.url == OpenAIDirect.responsesURL)
+        #expect(chat.request.value(forHTTPHeaderField: "Authorization") == "Bearer sk-openai-test")
+        #expect(chat.body["model"] as? String == "gpt-6.1-terra")
+        #expect(chat.body["max_output_tokens"] as? Int == 900)
+        #expect(chat.body["provider"] == nil)
+        #expect(chat.body["usage"] == nil)
+        let input = try #require(chat.body["input"] as? [[String: Any]])
+        #expect(input.map { $0["type"] as? String ?? $0["role"] as? String } == ["system", "user", "function_call", "function_call_output"])
+        #expect((chat.body["tools"] as? [[String: Any]])?.first?["name"] as? String == "find")
+
+        let picture = try sent([
+            "model": "openai/gpt-image-2.6-flare", "prompt": "a cell", "n": 1, "aspect_ratio": "3:2", "quality": "medium",
+        ], to: OpenRouterAPI.images)
+        #expect(picture.request.url == OpenAIDirect.imagesURL)
+        #expect(picture.body["size"] as? String == "1536x1024")
+        #expect(picture.body["aspect_ratio"] == nil)
+
+        // Other makers, OpenAI's open weights and a task pinned to another
+        // company's host stay at OpenRouter.
+        for body: [String: Any] in [
+            ["model": "anthropic/claude-opus-5.6", "messages": [Any]()],
+            ["model": "openai/gpt-oss-120b", "messages": [Any]()],
+            ["model": "openai/gpt-6.1-terra", "messages": [Any](), "provider": ["order": ["azure"]]],
+        ] {
+            let other = try sent(body)
+            #expect(other.request.url == OpenRouterAPI.chatCompletions)
+            #expect(other.request.value(forHTTPHeaderField: "Authorization") == "Bearer sk-or-test-key")
+        }
+
+        // No OpenAI key: OpenRouter, as before.
+        ManagedAI.ownOpenAIVoiceKeyOverrideForTesting = .some(nil)
+        #expect(try sent(["model": "openai/gpt-6.1-terra", "messages": [Any]()]).request.url == OpenRouterAPI.chatCompletions)
+    }
+
+    @Test("OpenAI's answers read as the chat completions the app expects, marked as billed on the learner's key")
+    func openAIAnswersReadAsChatCompletions() throws {
+        let whole = OpenAIDirect.chatCompletion(from: [
+            "object": "response", "status": "completed", "model": "gpt-6.1-terra",
+            "output": [
+                ["type": "reasoning"],
+                ["type": "message", "content": [["type": "output_text", "text": "Hi"]]],
+                ["type": "function_call", "call_id": "c1", "name": "find", "arguments": "{}"],
+            ] as [[String: Any]],
+            "usage": ["input_tokens": 1_000_000, "input_tokens_details": ["cached_tokens": 0], "output_tokens": 0],
+        ])
+        #expect(try AIService.completionText(in: whole, model: "gpt-6.1-terra", jsonMode: false) == "Hi")
+        let report = try #require(AIUsageParser.report(from: whole))
+        #expect(report.inputTokens == 1_000_000)
+        #expect(OpenAIDirect.billed(rawUsageJSON: report.rawUsageJSON))
+        #expect(report.providerReportedCost == nil)
+
+        var calls = AIToolCallStreamAccumulator()
+        var text = ""
+        for event: [String: Any] in [
+            ["type": "response.created", "response": ["model": "gpt-6.1-terra", "status": "in_progress"]],
+            ["type": "response.output_text.delta", "output_index": 0, "delta": "Hel"],
+            ["type": "response.output_text.delta", "output_index": 0, "delta": "lo"],
+            ["type": "response.output_item.added", "output_index": 1, "item": ["type": "function_call", "call_id": "c1", "name": "find"]],
+            ["type": "response.function_call_arguments.delta", "output_index": 1, "delta": "{}"],
+            ["type": "response.completed", "response": ["status": "completed", "output": [["type": "function_call"]]] as [String: Any]],
+        ] {
+            let chunk = OpenAIDirect.chatChunk(from: event)
+            calls.consume(chunk)
+            text += AIStreamDeltaExtractor.text(from: chunk) ?? ""
+            try AICompletionStopValidator.throwIfStoppedAbnormally(chunk)
+        }
+        #expect(text == "Hello")
+        #expect(calls.toolCalls.map(\.id) == ["c1"])
+        #expect(calls.toolCalls.map(\.argumentsJSON) == ["{}"])
+        #expect(calls.sawToolUseStop)
+
+        let cut = OpenAIDirect.chatChunk(from: [
+            "type": "response.incomplete",
+            "response": ["status": "incomplete", "incomplete_details": ["reason": "max_output_tokens"]] as [String: Any],
+        ])
+        #expect(AICompletionStopValidator.abnormalStopReason(in: cut) == "length")
+        let failed = OpenAIDirect.chatChunk(from: ["type": "response.failed", "response": ["error": ["message": "No credit left."]]])
+        #expect((failed["error"] as? [String: Any])?["message"] as? String == "No credit left.")
+        // OpenRouter's own chunks are left alone.
+        #expect(OpenAIDirect.chatChunk(from: ["choices": [["index": 0]]])["choices"] != nil)
+    }
+
     @Test("Claude and GPT on the learner's own OpenRouter key are pinned to their lab's endpoint, so BYOK applies")
     func ownKeyLabModelsRunOnTheirLabEndpoint() throws {
         defer { ManagedAI.ownKeyOverrideForTesting = nil }

@@ -24,6 +24,10 @@ import PDFKit
 ///   is no cursor to corrupt.
 /// - **Coalesced.** Overlapping triggers collapse into one drain; a trigger that
 ///   arrives mid-drain sets a "rescan when done" flag instead of racing.
+/// - **Resting.** Finding the gap reads the whole library, whether or not anything is
+///   missing, and an assistant that saves for an hour asks every few seconds. So a pass is
+///   followed by a rest in proportion to what the look cost, and one pass after it answers
+///   every request made meanwhile.
 /// - **Yielding.** It embeds in small batches and sleeps between them so a large
 ///   backfill cannot monopolize the CPU or starve interactive embedding.
 actor SourceEmbeddingIndexer {
@@ -49,11 +53,25 @@ actor SourceEmbeddingIndexer {
     private static let searchSweepBatch = 64
     private static let searchSweepMaximumBatches = 200
 
+    /// How many times as long as the look for the gap took the indexer rests after a pass, so
+    /// that looking takes at most about a twentieth of the time.
+    private static let restPerLook = 20
+    private static let longestRest = Duration.seconds(60)
+
+    /// The least a pass rests. A source saved during the rest is searchable after it.
+    private let shortestRest: Duration
     private var isDraining = false
     private var rescanRequested = false
+    /// Passes finished since launch.
+    private(set) var passes = 0
 
-    init(storage: StorageService, embed: @escaping @Sendable (String) async throws -> [Float]) {
+    init(
+        storage: StorageService,
+        shortestRest: Duration = .seconds(5),
+        embed: @escaping @Sendable (String) async throws -> [Float]
+    ) {
         self.storage = storage
+        self.shortestRest = shortestRest
         self.embed = embed
     }
 
@@ -82,7 +100,9 @@ actor SourceEmbeddingIndexer {
 
         repeat {
             rescanRequested = false
+            let lookStarted = ContinuousClock.now
             let candidates = await storage.sourcesMissingIndex()
+            let look = lookStarted.duration(to: .now)
             if !candidates.isEmpty {
                 logger.info("Search index backlog: \(candidates.count) source(s) unindexed")
 
@@ -119,8 +139,20 @@ actor SourceEmbeddingIndexer {
 
             // Last, so a source archived while this pass indexed it leaves search too.
             await dropSearchRowsOfSourcesOutOfSearch()
-        } while rescanRequested
 
+            // The report counts every vector in the library, so it is made when it can have
+            // changed: at the first pass, and after one that had something to index.
+            if passes == 0 || !candidates.isEmpty {
+                await reportCoverage()
+            }
+            passes += 1
+
+            // Still draining while it rests, so a request made now asks for the next pass.
+            try? await Task.sleep(for: min(Self.longestRest, max(shortestRest, look * Self.restPerLook)))
+        } while rescanRequested
+    }
+
+    private func reportCoverage() async {
         // Report coverage rather than assuming it. A non-zero remainder means some sources
         // failed to index repeatedly (unreadable file, embedding error) and would otherwise
         // be invisible to search forever without anyone noticing.
