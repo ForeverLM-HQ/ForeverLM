@@ -241,6 +241,15 @@ struct KnowledgeMapCoverTests {
         #expect(cover.blocks.count == 5)
     }
 
+    @Test("Figures cut from a paper and pages of a PDF are pictures; a passage is words")
+    func clipsAndPages() {
+        var layout = KnowledgeMapLayout()
+        layout.place("clip:passage", x: 0, y: 0, at: 1)
+        layout.place("clip:figure", x: 400, y: 0, at: 1)
+        layout.place("page:paper:3", x: 800, y: 0, at: 1)
+        #expect(KnowledgeMapCover(layout, clips: ["figure"]).cards.map(\.ref) == ["clip:figure", "page:paper:3"])
+    }
+
     @Test("A canvas of ideas has no pictures, and is drawn from its cards and arrows")
     func ideasAreDrawn() {
         var layout = KnowledgeMapLayout()

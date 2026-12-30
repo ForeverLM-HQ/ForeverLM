@@ -532,7 +532,10 @@ extension StudioViewModel {
     /// canvas may hold dozens of them.
     func knowledgeMapPagePicture(sourceID: String, page: Int) async -> String? {
         #if canImport(PDFKit)
-        guard let article = articlesById[sourceID] ?? articlesById[canonicalSourceID(sourceID)] else { return nil }
+        // A Space draws its canvases' pictures before the library is read.
+        var found = articlesById[sourceID] ?? articlesById[canonicalSourceID(sourceID)]
+        if found == nil { found = await persistedArticle(forLinkToken: sourceID) }
+        guard let article = found else { return nil }
         let rendered = await Task.detached(priority: .utility) { () -> SourceImageCatalog.RenderedImage? in
             guard let document = article.pdfPages?.document(),
                   page >= 1, page <= document.pageCount, let pdfPage = document.page(at: page - 1) else { return nil }

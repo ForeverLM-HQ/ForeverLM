@@ -1151,10 +1151,14 @@ struct KnowledgeMapCover: Equatable, Sendable {
     let blocks: [Block]
     let lines: [Line]
 
-    init(_ layout: KnowledgeMapLayout) {
+    /// `clips` are the ids of those cut out as pictures: the layout does not
+    /// tell a figure cut from a paper from a passage marked in it.
+    init(_ layout: KnowledgeMapLayout, clips: Set<String> = []) {
         let pictured = layout.placements.keys.filter { ref in
-            switch KnowledgeMap.ItemRef(ref)?.kind {
-            case .slide, .picture, .figure: return true
+            guard let item = KnowledgeMap.ItemRef(ref) else { return false }
+            switch item.kind {
+            case .slide, .picture, .figure, .page: return true
+            case .clip: return clips.contains(item.id)
             default: return false
             }
         }
