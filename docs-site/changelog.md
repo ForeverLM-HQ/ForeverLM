@@ -6,10 +6,8 @@ ForeverLM follows [semantic versioning](https://semver.org) against its public s
 
 ## Unreleased
 
-- **Follow-ups in Chat go straight through.** A message sent while Chat is still working shows in the conversation at once, as any sent message, where it used to wait in a line above the box with buttons to send, edit or delete it. Chat reads it as soon as the step it is on is done and carries on with it in mind, keeping what it had already found; if it is already writing its answer, yours comes right after. A command waiting for **Allow** no longer holds your message up: it doesn't run, and Chat reads what you wrote. **Stop** ends the reply and your message is answered next. On the iPhone, a message sent during a reply looks sent too, and is answered when the reply ends.
-- **Prof's morning is slides.** Today's page in Prof shows what came into your library as slides, one a source with deeper slides under it, a few slides to explain back in your own words, and one new slide that could go beside one on a canvas of yours. **Start My Morning** takes you through the slides and then the explaining, or start either by itself. **Put on** your canvas sets the slide down beside the one it goes with, and **Undo** takes it back; **Not Now** leaves it, and nothing goes on a canvas by itself. The card counts are gone. The briefing, the overnight note and your conversation are under **Note and Chat**. The iPhone has the same page without the canvas part.
-- **Prof no longer drafts cards at night** unless you turn on **Settings → Learning → Chat skills → Prof drafts cards at night**.
-- **The model menu opens at the right height.** It could open a little too high above the chat box.
+- **Chat finds a paper's PDF by itself.** When a chat on the Mac needs the file of a paper in your library, to crop a page for a slide for example, it gets it from the library. It used to search your disk with a command you had to allow.
+- **New talks keep all their slides, and interviews keep none.** Where the presenter stands on the slide itself, a slide that stayed on for several minutes could be taken for a room and left out. And a few moments of an interview could still be kept as slides.
 - **On the iPhone, buttons stay visible under a red screen filter.** With the red Color Filter some people read with at night, blue and green buttons went black on a dark screen. The player's controls are now white on dark and black on light, the app's blue is a pale blue in Dark Mode, and main buttons carry dark text on it. Marks for done, warnings and recording changed shade the same way.
 - **Your decks of slides are on the iPhone and iPad.** **Slides** in the Space lists them. Open a deck for its slides in order, each under the one it goes deeper into, tap one, and swipe through the rest, one slide at a time and nothing over it. Turn the phone on its side for a larger one, or enlarge it with two fingers.
 - **On the iPhone and in the car, the voice assistant talks on OpenAI's newest voice model, GPT-Live.** It listens while it speaks, looks things up in your library, canvases and slides while you go on talking, and on the iPhone what is said shows on screen as text. It has voices of its own to pick from. If your OpenAI key can't use GPT-Live, voice works as before. Conversations about one source, card reviews and the Mac keep the model they had.
@@ -51,6 +49,18 @@ ForeverLM follows [semantic versioning](https://semver.org) against its public s
 - **Links in a page on the iPhone are the app's blue**, not the web's old default.
 - **iPhone Home follows the text size you set in iOS.** Its menu, suggestions and composer stayed one size under Larger Text.
 - **iPhone Home in dark mode shows its edges:** the menu slides out from under a visible sheet, and the composer and round buttons are raised from the black. The composer grows up to five lines for a long question; Return starts a new line.
+
+## 1.7.35 (build 435) — 2026-12-30
+
+**Highlights:**
+- **Follow-ups in Chat go straight through,** and Chat reads them after the step it is on.
+- **Prof's morning is slides:** what came in, a few to explain back, and one for a canvas.
+- **Prof no longer drafts cards at night** unless you turn it on.
+
+- **Follow-ups in Chat go straight through.** A message sent while Chat is still working shows in the conversation at once, as any sent message, where it used to wait in a line above the box with buttons to send, edit or delete it. Chat reads it as soon as the step it is on is done and carries on with it in mind, keeping what it had already found; if it is already writing its answer, yours comes right after. A command waiting for **Allow** no longer holds your message up: it doesn't run, and Chat reads what you wrote. **Stop** ends the reply and your message is answered next. On the iPhone, a message sent during a reply looks sent too, and is answered when the reply ends.
+- **Prof's morning is slides.** Today's page in Prof shows what came into your library as slides, one a source with deeper slides under it, a few slides to explain back in your own words, and one new slide that could go beside one on a canvas of yours. **Start My Morning** takes you through the slides and then the explaining, or start either by itself. **Put on** your canvas sets the slide down beside the one it goes with, and **Undo** takes it back; **Not Now** leaves it, and nothing goes on a canvas by itself. The card counts are gone. The briefing, the overnight note and your conversation are under **Note and Chat**. The iPhone has the same page without the canvas part.
+- **Prof no longer drafts cards at night** unless you turn on **Settings → Learning → Chat skills → Prof drafts cards at night**.
+- **The model menu opens at the right height.** It could open a little too high above the chat box.
 
 ## 1.7.34 (build 434) — 2026-12-30
 

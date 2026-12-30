@@ -143,6 +143,39 @@ struct SlideCutoutTests {
         #expect(abs(SlideCutout.area(quad) - 0.25) < 0.0001)
     }
 
+    @Test("Tells words on a wall from words on a slide with its presenter")
+    func tellsSceneText() {
+        let frames = Array(0..<32)
+        // One slide, taken four times in a row.
+        #expect(!SlideCutout.isOnScene(found: [4, 5, 6, 7], among: frames))
+        // A banner the camera comes back to, and one that is always there.
+        #expect(SlideCutout.isOnScene(found: [2, 9, 20], among: frames))
+        #expect(SlideCutout.isOnScene(found: Array(0..<10), among: frames))
+        #expect(!SlideCutout.isOnScene(found: [2, 9], among: [2, 9]))
+    }
+
+    @Test("Knows an interview's other frames by the room, and leaves a slide with writing")
+    func knowsSameScene() throws {
+        func look(_ writing: String?, slide: Bool = false) throws -> SlideCutout.Look {
+            let image = Self.draw { context in
+                Self.fillBanner(context)
+                if slide { Self.fillSlide(context, in: CGRect(x: 40, y: 40, width: 1100, height: 620), number: 1) }
+            }
+            let pixels = try #require(SlideCutout.Pixels(image, width: SlideCutout.measuringWidth))
+            var look = SlideCutout.Look(width: 1920, edges: .init(pixels), tiles: .init(pixels))
+            let person = CGRect(x: 0.6, y: 0.2, width: 0.3, height: 0.8)
+            look.people = [person]
+            for tile in SlideCutout.Tiles.indices(in: person) { look.peopleTiles[tile] = true }
+            if let writing { look.text = [.init(text: writing, box: CGRect(x: 0.1, y: 0.1, width: 0.4, height: 0.05))] }
+            return look
+        }
+
+        let people = try look(nil)
+        #expect(SlideCutout.isSameScene(try look(nil), people))
+        #expect(!SlideCutout.isSameScene(try look("Mitochondria make most of the ATP"), people))
+        #expect(!SlideCutout.isSameScene(try look(nil, slide: true), people))
+    }
+
     @Test("Knows the same words read twice")
     func matchesReadings() {
         #expect(SlideCutout.isSameText("DRUG DISCOVERY MEETING", "DRUG DISC0VERY MEETlNG"))

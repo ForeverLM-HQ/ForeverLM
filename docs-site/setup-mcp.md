@@ -24,11 +24,9 @@ Always-on MCP keeps a revocable iCloud session and an account-scoped cache of sy
 ## Official extensions
 
 - **Claude:** ForeverLM works today as a [custom Claude connector](#claude-custom-connector) on web, desktop, and mobile, and as a [Claude Code plugin](#claude-code-plugin) from its public marketplace. It is **not** in the [Claude Directory](https://claude.ai/directory) or the Claude plugin directory yet; both submissions are in progress. Use the setups below until the listings exist.
-- **ChatGPT and Codex** share one [Plugins Directory](https://chatgpt.com/plugins). ForeverLM is awaiting approval and publication. Use the custom setup below for now.
+- **ChatGPT and Codex** share the [official ForeverLM plugin](https://chatgpt.com/plugins/plugin_asdk_app_6af0e5a1a6f48191b17c000e9b4af354) by Aurify Technologies.
 - **Grok:** ForeverLM works today as a [custom Grok connector](#grok-custom-connector) on web, iOS, and Android. It is **not** listed in the [Grok connector catalog](https://grok.com/connectors) yet. Use the custom setup below until a catalog tile exists.
 - **Antigravity:** ForeverLM is packaged as an official Antigravity plugin bundling the remote Streamable HTTP MCP server, eight study skills, and agent rules. It is submitted to the [Antigravity Marketplace](https://antigravity.google/docs/plugins/marketplace) (`antigravity-plugins-partners/plugin/foreverlm`). Use the setup below to install the plugin or connect directly.
-
-Until the ChatGPT plugin is public, use the custom setup below. ForeverLM will replace that primary action with OpenAI's canonical listing link after publication; no draft or guessed link is used.
 
 Until ForeverLM appears in the Grok catalog, use the custom Grok connector below. ForeverLM will replace that primary action with the live grok.com/connectors listing after xAI publishes it; no draft or guessed catalog URL is used.
 
@@ -61,13 +59,15 @@ claude plugin install foreverlm@foreverlm
 
 Then run `/mcp` in Claude Code, choose **foreverlm**, and complete Sign in with Apple. The plugin bundles the remote MCP server and eight skills: a paper-library migration that moves a [Zotero, Paperpile or Mendeley library](/papers#coming-from-a-reference-manager) into ForeverLM once; a chat export that brings a conversation held with another assistant into ForeverLM as a chat, with the Markdown it produced saved as Pages and its citations linked to your Sources (not from Claude, where ForeverLM does not offer the import); an AI cost review that reads your AI usage ledger, names the tasks and models behind the spend, and proposes cheaper model settings from the [MCP tools](/mcp-tools#settings) that it applies only once you approve them; a walkthrough writer that explains a paper, book chapter or article the way a good textbook does, one point at a time with short questions after the points they test, and saves it as the source's walkthrough; an explainer builder that designs a page of prose and working figures with you and saves it as a site; a figure coverage check that goes through your papers, finds the ones whose text refers to Extended Data or supplementary figures their PDF does not carry, and offers to replace a copy with the journal's full article PDF once you approve; the day's concept cards, one idea as one picture for each new source, whose links open the sources in your library; and Prof's morning, which runs ForeverLM's learning assistant in Claude on your own plan. Once ForeverLM is published in the Claude plugin directory, `/plugin` will offer it without adding the marketplace.
 
-## ChatGPT custom setup
+## ChatGPT and Codex {#chatgpt-custom-setup}
 
-1. In Web Studio, choose **MCP** in Chat and authorize always-on iCloud access. **MCP ✓** confirms it is ready.
-2. Open [ChatGPT Plugins](https://chatgpt.com/plugins) and search for **ForeverLM**. Use the existing plugin for your library, concept cards and reviews.
-3. Only if ForeverLM is missing, choose **+ → Add custom MCP server**. Name it **ForeverLM**, enter `https://plugin.foreverlm.com/mcp`, choose **OAuth** and review the permissions before creating it.
-4. Choose **Connect** and sign in with the same Apple Account you use for ForeverLM.
-5. In a new chat, select **ForeverLM** and ask it to list your notebooks. Keep ForeverLM open and connected on your Mac for tools that need the desktop app.
+1. Open [ForeverLM by Aurify Technologies](https://chatgpt.com/plugins/plugin_asdk_app_6af0e5a1a6f48191b17c000e9b4af354). If you see **Open plugin**, you’re already connected.
+2. Choose **Connect**, then **Continue with Apple**. Use the same Apple Account you use for ForeverLM.
+3. In a new chat, select **ForeverLM** and ask it to list your notebooks.
+
+For access when your Mac is asleep, [connect iCloud](https://app.foreverlm.com/mcp-connect.html). Keep ForeverLM open on your Mac for [desktop-only tools](/mcp-tools#hosted-and-active-mac-execution).
+
+If ForeverLM appears twice, open **Details** for each entry. The official plugin says **By Aurify Technologies**. A **Workspace plugin** is a separate connection. Check that the official plugin lists your notebooks before disconnecting a custom one.
 
 If tools are missing, reconnect the existing plugin and ask your workspace admin to refresh its tools. Availability depends on your [ChatGPT plan and workspace permissions](https://help.openai.com/en/articles/12584461-connecting-custom-mcp-servers-in-chatgpt).
 
