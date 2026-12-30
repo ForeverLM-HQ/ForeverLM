@@ -6935,11 +6935,8 @@
 				02DBE2DA416B967ED64EB82B /* MeetingIconService.swift */,
 				88F7227D755187A3819169BA /* PaperPDFIdentity.swift */,
 				46F5DFD6CA23D52FD752572D /* PaperReferenceIdentity.swift */,
-<<<<<<< ours
 				C055EF0E0E11C0DE00000001 /* CrossrefQueue.swift */,
-=======
 				D3E05173DA11C0DE00000001 /* DepositedReferenceList.swift */,
->>>>>>> theirs
 				B45746089BF5BC3002DDA665 /* PaperReferenceLinkService.swift */,
 				0AD9A6326CFF346A9125D9BD /* PaperReferenceParser.swift */,
 				3A0C67DA40C8273CB5F94519 /* PaperService.swift */,
@@ -10111,11 +10108,8 @@
 				8D37FD47A8C524C2869DCD45 /* PaperPDFIdentity.swift in Sources */,
 				D67D50D8F78B2CC5AD1092AF /* PaperReference.swift in Sources */,
 				DBE886A24FD1C1E5CC0CF359 /* PaperReferenceIdentity.swift in Sources */,
-<<<<<<< ours
 				C055EF0E0E11C0DE00000002 /* CrossrefQueue.swift in Sources */,
-=======
 				D3E05173DA11C0DE00000002 /* DepositedReferenceList.swift in Sources */,
->>>>>>> theirs
 				FE092AB8F76DA9C6E4377E0A /* PaperReferenceLinkService.swift in Sources */,
 				F49E50276B6E0DF82848CF12 /* PaperReferenceParser.swift in Sources */,
 				6C69B7ABD1B96BC25DBF796E /* PaperService.swift in Sources */,
