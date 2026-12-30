@@ -1939,7 +1939,8 @@ final class StudioWorkspaceWindowCoordinator {
                     updatePlacement(for: entry.state, window: window)
                 }
                 var placement = entry.state.workspacePlacement
-                if includingContent, entry.window?.styleMask.contains(.fullScreen) == true {
+                if includingContent, let window = entry.window,
+                   window.styleMask.contains(.fullScreen) || FullScreenReturn.shared.isWaiting(window) {
                     placement?.isFullScreen = true
                 }
                 return StudioSavedWorkspaceWindow(
@@ -2161,11 +2162,28 @@ final class FullScreenReturn {
 
     private let logger = Logger(subsystem: "com.foreverlm", category: "StudioLastSession")
     private var last: Task<Void, Never>?
+    private var waiting: Set<ObjectIdentifier> = []
+
+    /// Whether a window is still to go into full screen: it counts as one that
+    /// is, so a second restart before the screen is unlocked keeps it.
+    func isWaiting(_ window: NSWindow) -> Bool { waiting.contains(ObjectIdentifier(window)) }
 
     func enter(_ window: NSWindow) {
         let before = last
-        last = Task { [weak window, logger] in
+        let id = ObjectIdentifier(window)
+        waiting.insert(id)
+        last = Task { [weak self, weak window, logger] in
+            defer { self?.waiting.remove(id) }
             await before?.value
+            // An update that installed itself opens the app behind a locked
+            // screen, where macOS refuses every change to full screen.
+            if UnattendedUpdateConditions.isScreenOffNow {
+                logger.notice("Window placement: full screen waits for the screen to be unlocked")
+                while UnattendedUpdateConditions.isScreenOffNow, window != nil {
+                    try? await Task.sleep(for: .seconds(2))
+                }
+                try? await Task.sleep(for: .seconds(1))
+            }
             // A window opened a moment ago may not be on screen yet.
             for _ in 0..<50 where window?.isVisible == false {
                 try? await Task.sleep(for: .milliseconds(100))

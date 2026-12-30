@@ -156,15 +156,11 @@ export FOREVERLM_BUILD_GATE_HELD=1
 # utility clamp still held load at 25-62 and stopped ForeverLM for up to 10 s at
 # a time. The background band with 4 jobs stopped nothing, but took 26 to 47
 # minutes. The utility clamp with 6 jobs took 11, at a load of 6-19 and without
-# one stop. So a build is steady (6 jobs) while someone is at the Mac (input in
-# the last 10 minutes) and quick otherwise. FOREVERLM_BUILD_PACE decides instead:
-# steady, quick (as many jobs as asked for) or gentle (the background band).
-pace="${FOREVERLM_BUILD_PACE:-}"
-if [ -z "${pace}" ]; then
-    idle_ns=$(/usr/sbin/ioreg -c IOHIDSystem -r -d 1 2>/dev/null | awk '/"HIDIdleTime"/ {print $NF; exit}' || true)
-    pace=quick
-    if [[ "${idle_ns}" =~ ^[0-9]+$ ]] && (( idle_ns < 600000000000 )); then pace=steady; fi
-fi
+# one stop. A build is therefore always steady: with nobody at the Mac, a compiler
+# per core saved 3 minutes and still stopped the app for 8 s, and with it the
+# assistants working in it. FOREVERLM_BUILD_PACE decides instead: quick (as many
+# jobs as asked for) or gentle (the background band).
+pace="${FOREVERLM_BUILD_PACE:-steady}"
 most=0
 if [ "${pace}" = steady ]; then most=6; elif [ "${pace}" = gentle ]; then most=4; fi
 if (( most > 0 )); then

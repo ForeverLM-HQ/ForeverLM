@@ -153,8 +153,6 @@ run_tests() {
     wait "$run" || status=$?
     xcrun xcresulttool get test-results summary --path "$WORK/tests.xcresult" > "$WORK/summary.json" \
         || { tail -40 "$WORK/test.log"; return 1; }
-    # What a test measured (`MainThreadFreezeTests`), also when it passed.
-    grep -oE 'MAIN_THREAD_(HELD|STACK) .*' "$WORK/test.log" || true
     if [ "$REPEAT" -gt 1 ]; then
         grep -E "^Test [Cc]ase .*(passed|failed)" "$WORK/test.log" | sed -E 's/ (on|\().*//' | sort | uniq -c || true
     fi
