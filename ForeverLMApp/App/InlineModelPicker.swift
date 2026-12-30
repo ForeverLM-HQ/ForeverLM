@@ -131,7 +131,7 @@ struct InlineModelPicker: View {
     @State private var openRouterDirectory: [OpenRouterDirectoryModel] = []
     /// Endpoint tiers this picker last fetched for the selected model. The
     /// menu reads the process-wide `OpenRouterEndpointTierCatalog` cache for
-    /// both the Speed submenu's presence and its prices — one source, so the
+    /// both the speed rows' presence and their prices — one source, so the
     /// two can never disagree — and this copy exists so the body re-renders
     /// when the fetch lands, and as the fallback when the cache was cleared.
     @State private var speedTiers: [OpenRouterEndpointTier] = []
@@ -332,7 +332,7 @@ struct InlineModelPicker: View {
         return "\(pricePart) · \(promotion.label)"
     }
 
-    /// Header over the model rows and the Speed submenu's rows, naming the
+    /// Header over the model rows and the speed rows, naming the
     /// unit of the bare "$2/$10" pairs under it. No measured output speed
     /// anywhere in the picker (product owner, 2026-11-30).
     static let priceUnitHeader = "Price per million tokens, input/output"
@@ -357,14 +357,14 @@ struct InlineModelPicker: View {
         return directory.first { $0.id.lowercased() == slug }?.promotion
     }
 
-    /// What the Speed submenu prints under one speed: the price and, when the
+    /// What a speed row shows beside its speed: the price and, when the
     /// row carries one, OpenRouter's promotion on it.
     struct SpeedQuote: Equatable {
         let input: Double
         let output: Double
         let promotion: RouterModelPromotion?
 
-        /// The price and promotion, as both the Speed submenu and the model
+        /// The price and promotion, as both the speed rows and the model
         /// row quote it.
         var priceLine: String {
             InlineModelPicker.menuSubtitle(rates: (input, output), promotion: promotion)
@@ -399,9 +399,9 @@ struct InlineModelPicker: View {
 
     /// The gray line under a model row. The selected model, on a route with
     /// speed tiers, is priced from the endpoint row of the speed it is set to
-    /// — the same figure the Speed submenu puts a checkmark beside — so the
+    /// — the same figure the ticked speed row shows — so the
     /// two lines can never disagree. Every other row quotes the directory's
-    /// model-level price. No speed: that is the Speed submenu's. Nil when
+    /// model-level price. No speed: the speed rows name it. Nil when
     /// neither source has a price.
     static func modelRowSubtitle(
         rates: (input: Double, output: Double)?,
@@ -427,7 +427,7 @@ struct InlineModelPicker: View {
     /// The price of the speed the selected model is set to, from the shared
     /// tier cache; nil off the OpenRouter route or before the endpoint list
     /// has arrived (the row then falls back to the directory price, as the
-    /// Speed submenu's Standard row does).
+    /// speed rows do).
     private var currentSpeedQuote: SpeedQuote? {
         guard tunesEffortAndSpeed, let slug = speedSlug else { return nil }
         let tiers = OpenRouterEndpointTierCatalog.cachedTiers(slug: slug) ?? speedTiers
@@ -442,7 +442,7 @@ struct InlineModelPicker: View {
         )
     }
 
-    /// Slug whose endpoint list drives the Speed submenu for the current pick.
+    /// Slug whose endpoint list drives the speed rows for the current pick.
     private var speedSlug: String? {
         AIRequestOptionSupport.openRouterSpeedSlug(
             provider: selectedProvider, model: selectedModel, routingMode: routingMode)
@@ -455,7 +455,7 @@ struct InlineModelPicker: View {
 
     private var currentSpeed: AISpeed { selectedSpeed ?? .standard }
 
-    /// The speed the chip names: the one the Speed submenu checks, for a model
+    /// The speed the chip names: the one the menu checks, for a model
     /// that submenu is offered on; none otherwise.
     private var chipSpeed: AISpeed? {
         guard tunesEffortAndSpeed, showsSelectedModel, isEntryAvailableForCurrentSelection,
@@ -709,52 +709,7 @@ struct InlineModelPicker: View {
                 }
             }
 
-            // Speed submenu for the current model, offered only on a route
-            // where OpenRouter lists a tier endpoint (Flex or Fast) for it.
-            // Each speed is priced from its own endpoint row, so the
-            // learner sees what a tier costs before picking it. Presence
-            // and prices both come from the shared tier cache: the view's
-            // own copy is only the fallback. Task-scoped like the model
-            // pick.
-            if tunesEffortAndSpeed, isEntryAvailableForCurrentSelection, let slug = speedSlug {
-                let speeds = supportedSpeeds
-                if !speeds.isEmpty {
-                    let tiers = OpenRouterEndpointTierCatalog.cachedTiers(slug: slug) ?? speedTiers
-                    let currentEntry = AIModelCatalog.entry(provider: selectedProvider, modelID: selectedModel)
-                    let standardRates = currentEntry.flatMap { displayedRates(for: $0) }
-                    let standardPromotion = currentEntry.flatMap {
-                        Self.promotion(for: $0, routingMode: routingMode, directory: openRouterDirectory)
-                    }
-                    // Under Effort when the model takes one: the two tune
-                    // the same model, so they share a group.
-                    if efforts.isEmpty { Divider() }
-                    Menu {
-                        Section(Self.priceUnitHeader) {
-                            ForEach(speeds) { speed in
-                                Button {
-                                    selectSpeed(speed)
-                                } label: {
-                                    // Flat siblings again: title, price
-                                    // subtitle, state column.
-                                    Text(speed.displayName)
-                                    if let quote = Self.speedRates(
-                                        for: speed, slug: slug, tiers: tiers,
-                                        standardFallback: standardRates,
-                                        standardFallbackPromotion: standardPromotion
-                                    ) {
-                                        Text(quote.priceLine)
-                                    }
-                                    if speed == currentSpeed {
-                                        Image(systemName: "checkmark")
-                                    }
-                                }
-                            }
-                        }
-                    } label: {
-                        Text("Speed: \(currentSpeed.displayName)")
-                    }
-                }
-            }
+            speedMenuItems(followsEffort: !efforts.isEmpty)
 
             Divider()
         } else {
@@ -768,6 +723,66 @@ struct InlineModelPicker: View {
         } label: {
             Label("Choose Models…", systemImage: "square.grid.2x2")
         }
+    }
+
+    /// Fast mode for the current model, on or off, at its own price, and under
+    /// it any other tier OpenRouter lists (Flex, Ultrafast). A model with no
+    /// fast tier says so: the choice used to vanish with the model that had it
+    /// (product owner, 2026-12-30: "where did the fast mode go?"). Presence and
+    /// prices come from the shared tier cache, the view's own copy being the
+    /// fallback; before either is read, nothing is claimed.
+    @ViewBuilder
+    private func speedMenuItems(followsEffort: Bool) -> some View {
+        if tunesEffortAndSpeed, isEntryAvailableForCurrentSelection, let slug = speedSlug {
+            let tiers = OpenRouterEndpointTierCatalog.cachedTiers(slug: slug) ?? speedTiers
+            if !tiers.isEmpty {
+                // Under Effort when the model takes one: the two tune the same
+                // model, so they share a group.
+                if !followsEffort { Divider() }
+                if let fast = Self.speedRates(for: .fast, slug: slug, tiers: tiers, standardFallback: nil) {
+                    Toggle(isOn: Binding(
+                        get: { currentSpeed == .fast },
+                        set: { selectSpeed($0 ? .fast : .standard) }
+                    )) {
+                        Text("Fast mode")
+                        Text(fast.priceLine)
+                    }
+                } else {
+                    Button {} label: {
+                        Text("Fast mode")
+                        Text("Not offered for this model")
+                    }
+                    .disabled(true)
+                }
+                let others = Self.otherSpeeds(slug: slug, tiers: tiers)
+                if !others.isEmpty {
+                    Menu {
+                        Section(Self.priceUnitHeader) {
+                            ForEach(others) { speed in
+                                Toggle(isOn: Binding(
+                                    get: { speed == currentSpeed },
+                                    set: { selectSpeed($0 ? speed : .standard) }
+                                )) {
+                                    Text(speed.displayName)
+                                    if let quote = Self.speedRates(
+                                        for: speed, slug: slug, tiers: tiers, standardFallback: nil
+                                    ) {
+                                        Text(quote.priceLine)
+                                    }
+                                }
+                            }
+                        }
+                    } label: {
+                        Text(others.contains(currentSpeed) ? "Speed: \(currentSpeed.displayName)" : "Other speeds")
+                    }
+                }
+            }
+        }
+    }
+
+    /// The tiers a model has beside Standard and Fast, cheapest first.
+    static func otherSpeeds(slug: String, tiers: [OpenRouterEndpointTier]) -> [AISpeed] {
+        [.flex, .ultrafast].filter { OpenRouterSpeedTier.tier(for: $0, slug: slug, in: tiers) != nil }
     }
 
     /// Puts the effort slider into the menu's Effort item. It holds the model's
@@ -796,7 +811,7 @@ struct InlineModelPicker: View {
                 .foregroundStyle(.primary.opacity(0.85))
                 .lineLimit(1)
             // The effort, ChatGPT's "GPT-5.6 Sol High": the picker's second
-            // word. A model whose Speed submenu exists names its speed as the
+            // word. A model with speed rows in its menu names its speed as the
             // third ("Opus 5.5 · Low · Fast"; product owner, 2026-10-29: "for
             // models where speed is supported, that should also be shown
             // here"), as the menu's Speed row checks it.

@@ -246,6 +246,7 @@ struct EffortSliderRowTests {
             }
             Divider()
             Button(EffortSliderRowView.itemTitle) {}
+            Toggle(isOn: .constant(true)) { Text("Fast mode"); Text("$8/$40") }
             Divider()
             Button {} label: { Label("Choose Models\u{2026}", systemImage: "square.grid.2x2") }
         })
@@ -268,6 +269,9 @@ struct EffortSliderRowTests {
         UpwardMenuAnchor.dress(menu, prepare: prepare)
         let measured = menu.size.height
         #expect(menu.items.contains { $0.view is EffortSliderRowView })
+        // Each model's price stands in its row, under the heading that names the unit.
+        let details = menu.items.compactMap { ($0.view as? StudioMenuRowView)?.detail }
+        #expect(details == ["$5/$25", "$1/$4", "$8/$40"])
 
         var opened = false, hadSlider = false, openHeight: CGFloat = 0
         let timer = Timer(timeInterval: 1, repeats: false) { _ in
