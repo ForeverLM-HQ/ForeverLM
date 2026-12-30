@@ -23,11 +23,11 @@ struct SpaceTests {
 
     @Test("The sidebar lists ChatGPT's places in its order, Animations after Sites, then Canvases, and no Chats (Home's), and no Ideas")
     func placesAreChatGPTsOrder() {
-        #expect(SpaceDestination.places == [.all, .notebooks, .board, .plan, .pages, .sites, .animations, .canvases, .images, .drive])
-        #expect(SpaceDestination.places(listsCanvases: false) == [.all, .notebooks, .board, .plan, .pages, .sites, .animations, .images, .drive])
-        #expect(SpaceDestination.sidebarPlaces(listsCanvases: true) == [.notebooks, .board, .plan, .pages, .sites, .animations, .canvases, .images, .drive],
+        #expect(SpaceDestination.places == [.all, .notebooks, .board, .plan, .pages, .slides, .sites, .animations, .canvases, .images, .drive])
+        #expect(SpaceDestination.places(listsCanvases: false) == [.all, .notebooks, .board, .plan, .pages, .slides, .sites, .animations, .images, .drive])
+        #expect(SpaceDestination.sidebarPlaces(listsCanvases: true) == [.notebooks, .board, .plan, .pages, .slides, .sites, .animations, .canvases, .images, .drive],
                 "All is the landing list, not a sidebar row")
-        #expect(SpaceDestination.sidebarPlaces(listsCanvases: false) == [.notebooks, .board, .plan, .pages, .sites, .animations, .images, .drive])
+        #expect(SpaceDestination.sidebarPlaces(listsCanvases: false) == [.notebooks, .board, .plan, .pages, .slides, .sites, .animations, .images, .drive])
         // A window that remembered Animations opens on it again.
         #expect(SpaceDestination(key: SpaceDestination.animations.key) == .animations)
         #expect(SpaceDestination.chats.openableKind == nil, "Home's list is no pane of the Space")
