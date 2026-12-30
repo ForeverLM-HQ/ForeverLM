@@ -410,15 +410,21 @@ final class KnowledgeMapModel {
     /// again at their real height (`StudioViewModel.knowledgeMapContentSignature`).
     private(set) var figureShapesRevision = 0
 
+    /// Whether shapes were noted that `figureShapesRevision` has not moved for.
+    @ObservationIgnored private var hasNewFigureShapes = false
+
     /// Records the shapes of photographed figures; moves
-    /// `figureShapesRevision` when any changed.
-    func noteFigureAspects(_ aspects: [String: Double]) {
-        var changed = false
+    /// `figureShapesRevision` when any changed. With `rebuilds` false it moves
+    /// at a later call: every card is built again each time, too much for each
+    /// few of thousands of pictures.
+    func noteFigureAspects(_ aspects: [String: Double], rebuilds: Bool = true) {
         for (ref, aspect) in aspects where figureAspects[ref] != aspect {
             figureAspects[ref] = aspect
-            changed = true
+            hasNewFigureShapes = true
         }
-        if changed { figureShapesRevision &+= 1 }
+        guard rebuilds, hasNewFigureShapes else { return }
+        hasNewFigureShapes = false
+        figureShapesRevision &+= 1
     }
 
     // MARK: Faces
