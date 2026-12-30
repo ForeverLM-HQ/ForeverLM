@@ -486,6 +486,17 @@ extension StudioViewModel {
         invalidateFilteredSidebarCache()
     }
 
+    /// The refresh after an assistant, or an MCP client, changed the library.
+    /// It reads all of it, for each open window that heard of the change: one
+    /// read serves them all, and in a run of changes the app rests between
+    /// reads, so a talk saved every few seconds no longer keeps a processor
+    /// core busy throughout.
+    func refreshAfterLibraryChange() async {
+        await libraryChangeReads.runWhenRested(times: 3, atMost: 8) { [weak self] in
+            await self?.refreshAfterCloudKitRemoteChange()
+        }
+    }
+
     func refreshAfterCloudKitRemoteChange(
         affectedEntities: Set<CloudKitSyncEntity> = Set(CloudKitSyncEntity.allCases),
         requiresFullRefresh: Bool = true
@@ -691,8 +702,11 @@ extension StudioViewModel {
         // again.
         if needsArtifacts || !entities.isDisjoint(with: [.memoryItem, .memoryAttempt, .preference]) {
             memoryCardRevision &+= 1
+            // The counts go through every source and card, so a run of
+            // changes is counted now and then, not once for each.
+            let reads = cardCountReads
             Task(priority: .utility) { [weak self] in
-                await self?.refreshMemoryCardCounts()
+                await reads.runWhenRested(times: 5, atMost: 30) { await self?.refreshMemoryCardCounts() }
             }
         }
         if needsLearningGoals || needsReview {

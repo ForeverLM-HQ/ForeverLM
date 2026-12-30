@@ -1705,44 +1705,19 @@ final class KnowledgeMapModel {
     /// a slow read that ends after a later one never takes its cards away.
     @ObservationIgnored private(set) var contentReadsBegun = 0
     @ObservationIgnored private var newestContentRead = 0
-    /// The read of the library under way, and the one that follows it.
-    @ObservationIgnored private var contentRead: Task<Void, Never>?
-    @ObservationIgnored private var nextContentRead: Task<Void, Never>?
-    /// When the last read ended and how long it took, in seconds of uptime.
-    @ObservationIgnored private var lastContentRead: (ended: TimeInterval, took: TimeInterval)?
+    @ObservationIgnored private let contentReads = ReadsInTurn()
 
-    /// Runs `read`, one at a time: asked for while one runs, a single read
-    /// follows it for everyone who asked meanwhile. A read that has not begun
-    /// sees every change made so far, so the asker's own is in the cards when
-    /// this returns. Reads that overlapped held up the app and each other: a
-    /// deck saved slide by slide began one for each slide.
+    /// Runs `read`, one at a time (`ReadsInTurn`). Reads that overlapped held
+    /// up the app and each other: a deck saved slide by slide began one for
+    /// each slide.
     func readContent(_ read: @escaping @MainActor () async -> Void) async {
-        if let nextContentRead { return await nextContentRead.value }
-        let running = contentRead
-        let mine = Task { @MainActor in
-            if let running {
-                await running.value
-                contentRead = nextContentRead
-                nextContentRead = nil
-            }
-            let began = ProcessInfo.processInfo.systemUptime
-            await read()
-            let ended = ProcessInfo.processInfo.systemUptime
-            lastContentRead = (ended, ended - began)
-            if nextContentRead == nil { contentRead = nil }
-        }
-        if running == nil { contentRead = mine } else { nextContentRead = mine }
-        await mine.value
+        await contentReads.run(read)
     }
 
     /// How long a read that nobody waits for leaves the app alone first:
     /// twice what the last one took, at most three seconds, counted from its
     /// end. A run of saves is then read a few times and not once for each.
-    var contentReadRest: TimeInterval {
-        guard let lastContentRead else { return 0 }
-        let rest = min(3, max(0.25, lastContentRead.took * 2))
-        return max(0, lastContentRead.ended + rest - ProcessInfo.processInfo.systemUptime)
-    }
+    var contentReadRest: TimeInterval { contentReads.rest(times: 2, atMost: 3) }
 
     func beginContentRead() -> Int {
         contentReadsBegun += 1
@@ -2412,5 +2387,61 @@ struct KnowledgeMapBuiltCards: @unchecked Sendable {
             library.notebooks.map { ($0.id, KnowledgeMapModel.notebookContext($0, firstHighlights: library.firstHighlights)) },
             uniquingKeysWith: { first, _ in first }
         )
+    }
+}
+
+/// Reads of the same thing, one at a time: asked for while one runs, a single
+/// read follows it for everyone who asked meanwhile. A read that has not begun
+/// sees every change made so far, so the asker's own is in it when `run`
+/// returns.
+@MainActor
+final class ReadsInTurn {
+    private var running: Task<Void, Never>?
+    private var next: Task<Void, Never>?
+    /// The read that waits for the rest after the last one.
+    private var rested: Task<Void, Never>?
+    /// When the last read ended and how long it took, in seconds of uptime.
+    private var last: (ended: TimeInterval, took: TimeInterval)?
+
+    nonisolated init() {}
+
+    func run(_ read: @escaping @MainActor () async -> Void) async {
+        if let next { return await next.value }
+        let before = running
+        let mine = Task { @MainActor in
+            if let before {
+                await before.value
+                running = next
+                next = nil
+            }
+            let began = ProcessInfo.processInfo.systemUptime
+            await read()
+            let ended = ProcessInfo.processInfo.systemUptime
+            last = (ended, ended - began)
+            if next == nil { running = nil }
+        }
+        if before == nil { running = mine } else { next = mine }
+        await mine.value
+    }
+
+    /// The same for a read whose asker can wait: it lets the app rest first,
+    /// and everyone who asks meanwhile gets that one read.
+    func runWhenRested(times: Double, atMost longest: TimeInterval, _ read: @escaping @MainActor () async -> Void) async {
+        if let rested { return await rested.value }
+        let rest = self.rest(times: times, atMost: longest)
+        let mine = Task { @MainActor in
+            if rest > 0 { try? await Task.sleep(for: .seconds(rest)) }
+            rested = nil
+            await run(read)
+        }
+        rested = mine
+        await mine.value
+    }
+
+    /// What is left of a rest of `times` what the last read took, a quarter of
+    /// a second at least and `longest` at most, counted from its end.
+    func rest(times: Double, atMost longest: TimeInterval) -> TimeInterval {
+        guard let last else { return 0 }
+        return max(0, last.ended + min(longest, max(0.25, last.took * times)) - ProcessInfo.processInfo.systemUptime)
     }
 }
