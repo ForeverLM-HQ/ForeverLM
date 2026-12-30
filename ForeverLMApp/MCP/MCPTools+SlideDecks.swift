@@ -17,19 +17,20 @@ extension MCPToolRegistry {
         return [
             MCPToolDef(
                 name: "list_slide_decks",
-                description: "List the learner's decks of slides, shown under Slides in their Space: a book's or a topic's slides as one item. Returns each deck's deck_id, name, how many slides it has, created_at and updated_at, the space it is in (space_id and name) if any, and whether it is pinned or in Trash. The slides of a talk or a PDF in the library are listed under Slides by the app itself and are not decks here until one is made of them (save_slide_deck with source_id).",
+                description: "List the learner's decks of slides, shown under Slides in their Space: a book's or a topic's slides as one item. Returns each deck's deck_id, name, how many slides it has, created_at and updated_at, the space it is in (space_id and name) if any, whether it is pinned or in Trash, and the talk it is linked to, if any. The slides of a talk or a PDF in the library are listed under Slides by the app itself and are not decks here until one is made of them (save_slide_deck with source_id).",
                 inputSchema: [
                     "type": "object",
                     "properties": [
                         "query": ["type": "string", "description": "Only decks whose name holds every one of these words."],
                         "include_trash": ["type": "boolean", "description": "Also list the decks in Trash. Defaults to false."],
+                        "talk": ["type": "string", "description": "Only decks linked to this talk: its source_id or web address."],
                     ],
                     "required": [] as [String],
                 ]
             ),
             MCPToolDef(
                 name: "get_slide_deck",
-                description: "Read a deck: its name and its slides in order, each with slide_id, title and level (0 for a slide under no other, 1 for one under the level 0 slide before it, and so on). get_slide reads one slide's page.",
+                description: "Read a deck: its name and its slides in order, each with slide_id, title and level (0 for a slide under no other, 1 for one under the level 0 slide before it, and so on), and the talk the deck is linked to. A slide with a talk of its own names it. get_slide reads one slide's page.",
                 inputSchema: [
                     "type": "object",
                     "properties": [
@@ -41,7 +42,7 @@ extension MCPToolRegistry {
             ),
             MCPToolDef(
                 name: "save_slide_deck",
-                description: "Make a deck of slides in the learner's Space, or change one. The slides of one book or topic belong in a deck; a canvas is for the bigger picture, where slides of different decks are joined, and a slide can be in a deck and on a canvas at once. Pass name for a new deck, deck_id to change one. Put saved slides in it with add, each at the end or under another slide of the deck. Pass canvas_id to take in the slides of a canvas in the order and nesting it shows them, with top_slide only that slide and everything under it; source_id to take in the slides a talk or a PDF of slides in the library has, as they are; or pdf_path, a PDF of slides on the Mac that answers, to take in every page as a slide, with nothing else added to the library. One call makes up to limit new slides from a source or a PDF and answers how many remain: call it again with the returned deck_id and the same source_id or pdf_path until none do. All of these go at the end. slides sets the whole deck, in order. The canvas, the source and the slides themselves are not changed. New slides are written with save_slides, whose deck puts them here in the same call. Returns the deck, how many slides came in, and how many could not.",
+                description: "Make a deck of slides in the learner's Space, or change one. The slides of one book or topic belong in a deck; a canvas is for the bigger picture, where slides of different decks are joined, and a slide can be in a deck and on a canvas at once. Pass name for a new deck, deck_id to change one. Put saved slides in it with add, each at the end or under another slide of the deck. Pass canvas_id to take in the slides of a canvas in the order and nesting it shows them, with top_slide only that slide and everything under it; source_id to take in the slides a talk or a PDF of slides in the library has, as they are; or pdf_path, a PDF of slides on the Mac that answers, to take in every page as a slide, with nothing else added to the library. One call makes up to limit new slides from a source or a PDF and answers how many remain: call it again with the returned deck_id and the same source_id or pdf_path until none do. All of these go at the end. slides sets the whole deck, in order. talk links the deck to the recording of the talk its slides are from. The canvas, the source and the slides themselves are not changed. New slides are written with save_slides, whose deck puts them here in the same call. Returns the deck, how many slides came in, and how many could not.",
                 inputSchema: [
                     "type": "object",
                     "properties": [
@@ -79,6 +80,7 @@ extension MCPToolRegistry {
                                 "required": ["slide"],
                             ] as [String: Any],
                         ] as [String: Any],
+                        "talk": ["type": "string", "description": "The talk these slides are from: the source_id of a video, podcast or recording in the library, or a web address (with t= to open it at a moment). The deck gets a button that opens it, and a talk in the library lists the deck. \"\" takes the link away. For one slide's own talk, use save_slides."],
                         "space_id": ["type": "string", "description": "A space ID from list_spaces to file it in, or \"\" to take it out of every space."],
                         "pinned": ["type": "boolean", "description": "Pin it in the Space sidebar (true) or unpin it (false)."],
                         "in_trash": ["type": "boolean", "description": "Move it to Trash (true) or restore it (false). Its slides stay in the library and on their canvases."],
@@ -105,7 +107,8 @@ extension MCPDataStore {
         case "list_slide_decks":
             return try jsonString(try await Self.listSlideDecks(
                 query: arguments["query"] as? String,
-                includeTrash: try Self.strictBoolArgument(arguments["include_trash"], "include_trash") ?? false
+                includeTrash: try Self.strictBoolArgument(arguments["include_trash"], "include_trash") ?? false,
+                talk: arguments["talk"] as? String
             ))
         case "get_slide_deck":
             return try jsonString(try await Self.getSlideDeck(arguments))
@@ -165,16 +168,63 @@ extension MCPDataStore {
             "in_trash": deck.isTrashed,
         ]
         if let space = studio.pageSpace(ofPage: deck.id) { entry["space"] = ["space_id": space.id, "name": space.name] }
+        if let talk = talkEntry(of: deck.id, in: studio) { entry["talk"] = talk }
+        return entry
+    }
+
+    // MARK: The talk slides are from
+
+    /// A deck's or a slide's own talk as an answer names it.
+    @MainActor
+    private static func talkEntry(of id: String, in studio: StudioViewModel) -> [String: Any]? {
+        guard let url = studio.slideTalks.url(of: id) else { return nil }
+        var entry: [String: Any] = ["address": url.absoluteString]
+        if let source = studio.slideTalkSourceID(url) { entry["source_id"] = source }
+        if let title = studio.slideTalkTitle(url) { entry["title"] = title }
         return entry
     }
 
     @MainActor
-    private static func listSlideDecks(query: String?, includeTrash: Bool) async throws -> [String: Any] {
+    static func talk(ofSlide slideID: String) -> [String: Any]? {
+        AppModelBridge.studio.flatMap { talkEntry(of: slideID, in: $0) }
+    }
+
+    /// The talk a call names, as it is kept, settled before anything is saved:
+    /// nil when it names none, "" to take the link away.
+    @MainActor
+    static func talkAddress(_ raw: String?) throws -> String? {
+        guard let text = raw?.trimmingCharacters(in: .whitespacesAndNewlines) else { return nil }
+        guard !text.isEmpty else { return "" }
+        guard let address = try AppModelBridge.requireStudio().slideTalkAddress(text) else {
+            throw MCPError.notFound("Nothing was changed. talk is the source_id of a source in the library or an http or https address; \(text) is neither.")
+        }
+        return address
+    }
+
+    /// Links a deck or a slide to what `talkAddress` gave.
+    @MainActor
+    static func setTalk(_ address: String?, of id: String) async throws {
+        guard let address else { return }
+        let studio = try AppModelBridge.requireStudio()
+        studio.refreshLibraryDecksFromRows()
+        studio.setSlideTalk(address.isEmpty ? nil : address, of: id)
+        await PreferenceStore.flushPendingWrites()
+    }
+
+    @MainActor
+    private static func listSlideDecks(query: String?, includeTrash: Bool, talk: String?) async throws -> [String: Any] {
         let studio = try await deckStudio()
         let words = KnowledgeMapSlideSearch.folded(query ?? "").split(whereSeparator: \.isWhitespace)
+        let talk = try trimmedOrNil(talk).flatMap { try talkAddress($0) }.flatMap { URL(string: $0) }
+        let talkSource = talk.flatMap { studio.slideTalkSourceID($0) }
+        let isOfTalk = { (deck: LibraryDeck) -> Bool in
+            guard let talk else { return true }
+            guard let own = studio.slideTalks.url(of: deck.id) else { return false }
+            return own == talk || talkSource != nil && studio.slideTalkSourceID(own) == talkSource
+        }
         let decks = studio.libraryDecks.all.filter { deck in
             let name = KnowledgeMapSlideSearch.folded(deck.name)
-            return (includeTrash || !deck.isTrashed) && words.allSatisfy { name.contains($0) }
+            return (includeTrash || !deck.isTrashed) && words.allSatisfy { name.contains($0) } && isOfTalk(deck)
         }
         return ["decks": decks.map { deckEntry($0, in: studio) }, "count": decks.count]
     }
@@ -197,6 +247,7 @@ extension MCPDataStore {
             // A concept card: read_doc and list_animations read it, get_slide does not.
             if slide.isCard { row["concept_card"] = true }
             if let name = deck.names[slide.id.lowercased()] { row["name"] = name }
+            if let talk = talkEntry(of: slide.id, in: studio) { row["talk"] = talk }
             return row
         }
         let missing = deck.entries.count - studio.slides(ofDeck: deck).count
@@ -218,6 +269,7 @@ extension MCPDataStore {
         }
         let pinned = try strictBoolArgument(arguments["pinned"], "pinned")
         let inTrash = try strictBoolArgument(arguments["in_trash"], "in_trash")
+        let talk = try talkAddress(arguments["talk"] as? String)
 
         // All of it is settled on a copy before anything is written.
         var held = Set(studio.deckableSlides.map { $0.id.lowercased() })
@@ -318,6 +370,7 @@ extension MCPDataStore {
         }
         if let spaceID { studio.filePages([id], inPageSpace: spaceID.isEmpty ? nil : spaceID) }
         if let pinned { studio.setPagePinned(id, pinned: pinned) }
+        try await setTalk(talk, of: id)
         if let inTrash {
             if inTrash { studio.moveLibraryDecksToTrash([id]) } else { studio.restoreLibraryDecks([id]) }
         }
@@ -395,7 +448,11 @@ extension MCPDataStore {
     static func decks(holding slideID: String) -> [[String: Any]] {
         guard let studio = AppModelBridge.studio else { return [] }
         studio.refreshLibraryDecksFromRows()
-        return studio.libraryDecks.holding(slideID).map { ["deck_id": $0.id, "name": $0.name] }
+        return studio.libraryDecks.holding(slideID).map { deck in
+            var row: [String: Any] = ["deck_id": deck.id, "name": deck.name]
+            if let talk = talkEntry(of: deck.id, in: studio) { row["talk"] = talk }
+            return row
+        }
     }
 }
 
