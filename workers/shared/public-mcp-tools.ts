@@ -63,6 +63,8 @@ const LIVE_CONNECTOR_READS = [
 /// Tools that reach beyond the library, including reads from external services.
 const openWorld = new Set([
   ...LIVE_CONNECTOR_READS,
+  // Opening a source on the Mac can load an external player, such as YouTube.
+  "open_in_app",
   // Draws through the learner's image model on OpenRouter, billed to their own key.
   "generate_image",
   "generate_source_audio",
@@ -266,6 +268,10 @@ const destructive = new Set([
   "set_meeting_folder_image",
   // Can remove notebook and space links or move the canvas to Trash.
   "update_canvas",
+  // The same tools also delete arrows or whole regions with their nested
+  // layout. Undo only retains a bounded history of edits on the editing host.
+  "canvas_arrow",
+  "canvas_region",
   // A new list takes ideas out of their previous lists.
   "create_space_list",
   // A scheduled source moves, replacing its previous placement.
