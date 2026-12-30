@@ -1779,12 +1779,23 @@ actor SlideCitationService {
     /// Every work by an author of this name in one journal, or among the preprints, in the
     /// three years around `year`. Nil when there are too many to see all, or none could be asked.
     private static func completeOutput(of surname: String, in journal: String?, around year: Int) async -> [ResolvedPaper]? {
+        if let journal, journal.contains("&") {
+            // Crossref keeps many of these names with "&amp;" in them and takes a name only
+            // as it is kept, so both forms are asked for.
+            let name = journal.replacingOccurrences(of: "&amp;", with: "&")
+            guard let plain = await completeOutput(of: surname, inExactly: name, around: year),
+                  let escaped = await completeOutput(of: surname, inExactly: name.replacingOccurrences(of: "&", with: "&amp;"), around: year) else { return nil }
+            return plain + escaped
+        }
+        return await completeOutput(of: surname, inExactly: journal, around: year)
+    }
+
+    private static func completeOutput(of surname: String, inExactly journal: String?, around year: Int) async -> [ResolvedPaper]? {
         var filter = "from-pub-date:\(year - 1)-01-01,until-pub-date:\(year + 1)-12-31,"
         if let journal {
-            let name = journal.replacingOccurrences(of: "&amp;", with: "&")
             // A comma would end the filter.
-            guard !name.contains(",") else { return nil }
-            filter += "container-title:\(name)"
+            guard !journal.contains(",") else { return nil }
+            filter += "container-title:\(journal)"
         } else {
             filter += "type:posted-content"
         }

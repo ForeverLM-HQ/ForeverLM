@@ -318,6 +318,16 @@ enum SlidePaperText {
         "biol psychiatry": "Biological Psychiatry", "mol psychiatry": "Molecular Psychiatry",
         "psychosom med": "Psychosomatic Medicine", "trends cell biol": "Trends in Cell Biology",
         "trends endocrinol metab": "Trends in Endocrinology & Metabolism",
+        "mol genet metab": "Molecular Genetics and Metabolism",
+        "nat hum behav": "Nature Human Behaviour", "nat hum behaviour": "Nature Human Behaviour",
+        "sci data": "Scientific Data", "life sci alliance": "Life Science Alliance",
+        "biol psychiatr": "Biological Psychiatry", "endocr rev": "Endocrine Reviews",
+        "neurosci biobehav rev": "Neuroscience & Biobehavioral Reviews",
+        "science transl med": "Science Translational Medicine",
+        "ajp cell physiol": "American Journal of Physiology-Cell Physiology",
+        "am j physiol cell physiol": "American Journal of Physiology-Cell Physiology",
+        "j am geriatr": "Journal of the American Geriatrics Society",
+        "j am geriatr soc": "Journal of the American Geriatrics Society",
         "mol metab": "Molecular Metabolism", "plos biol": "PLOS Biology", "plos genet": "PLOS Genetics",
     ]
 }

@@ -191,6 +191,17 @@ struct SlidePapersTests {
         let deck = SlideDeck(sourceID: "deck", title: "Deck", kind: .document, added: Date(), slides: [])
         let html = DeckSlidePage.html(for: slide, title: "T", deck: deck, picture: "slide.png")
         let linker = SlidePaperLinker(ledger: ledger, lookUp: known)
+
+        // A talk's slide: its text says nothing about it, so only its picture tells.
+        let picture = ledger.deletingLastPathComponent().appendingPathComponent("talk.png")
+        try FileManager.default.createDirectory(at: picture.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try data.write(to: picture)
+        let frame = YouTubeSlideFrameContext(index: 1, timeSeconds: 0, windows: [], imagePath: picture.path, recognizedText: "")
+        #expect(await linker.unscanned(among: [frame], hintingAtPapers: true).isEmpty)
+        #expect(await linker.areas(onPictureAt: picture.path).map(\.link.doi) == ["10.1000/abc"])
+        #expect(await linker.hasRead(pictureAt: picture.path))
+        #expect(await linker.unscanned(among: [frame], hintingAtPapers: true) == [frame])
+
         let page = try #require(await linker.page(html, picture: data))
         let boxes = SlidePaperBlock.boxes(in: page.html)
         #expect(page.isOpen && boxes.count == 1 && page.html.contains("https://doi.org/10.1000/abc"))
