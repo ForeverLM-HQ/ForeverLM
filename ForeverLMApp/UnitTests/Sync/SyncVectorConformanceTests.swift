@@ -33,7 +33,7 @@ struct SyncVectorConformanceTests {
     }
 
     @Test("Every case of every vector file holds", arguments: [
-        "chat-kind", "chat-ticks", "envelope", "fractional-index", "locator", "merge", "naming", "placement",
+        "canvas-parts", "chat-kind", "chat-ticks", "envelope", "fractional-index", "locator", "merge", "naming", "placement",
         "resolve", "stamp-clock", "text-merge", "url-normalize", "work-key", "card-schedule", "replica-audit",
     ])
     func vectorFile(_ name: String) {

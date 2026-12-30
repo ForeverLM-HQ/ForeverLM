@@ -45,6 +45,7 @@ import { isLocator, isSpan, isValidLocator, isValidSpan, locatorKind } from "../
 import { isSpaceZone, isZoneName, LIBRARY_ZONE, resolveNotebook, resolveSource } from "../js/resolve.js";
 import { chatSourceIDs, contextNotebookIDs, studioSourceIDs } from "../js/chat-ticks.js";
 import { zoneFor } from "../js/placement.js";
+import { canvasPart, canvasPartKey } from "../js/canvas-parts.js";
 import { chatKind } from "../js/chat-kind.js";
 import { threeWayMerge } from "../js/text-merge.js";
 import { HostNeedsMac, normalize, normalizeAsLegacyIPhone } from "../js/url-normalize-v1.js";
@@ -59,7 +60,7 @@ export const PENDING_FILES = {
 };
 
 export const HANDLED_FILES = [
-  "chat-kind", "chat-ticks", "envelope", "fractional-index", "locator", "merge", "naming", "placement",
+  "canvas-parts", "chat-kind", "chat-ticks", "envelope", "fractional-index", "locator", "merge", "naming", "placement",
   "resolve", "stamp-clock", "text-merge", "url-normalize", "work-key",
 ];
 
@@ -157,6 +158,10 @@ async function check(name, entry, file) {
     case "chat-ticks": return chatTicks(entry);
     case "placement": return placement(entry);
     case "stamp-clock": return stampClock(entry);
+    case "canvas-parts": {
+      const part = canvasPart(string(entry, "entry"));
+      return compare({ part, key: canvasPartKey(string(entry, "canvasID"), part) }, { part: entry.part, key: entry.key });
+    }
     case "chat-kind": return chatKindCase(entry);
     case "text-merge": return compare(threeWayMerge(string(entry, "base"), string(entry, "mine"), string(entry, "theirs")), entry.expect ?? null);
     case "card-schedule": {

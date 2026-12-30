@@ -28,7 +28,7 @@ enum SyncVectorRunner {
     ]
 
     static let handledFiles: Set<String> = [
-        "card-schedule", "chat-kind", "chat-ticks", "envelope", "fractional-index", "locator", "merge", "naming", "placement",
+        "canvas-parts", "card-schedule", "chat-kind", "chat-ticks", "envelope", "fractional-index", "locator", "merge", "naming", "placement",
         "resolve", "stamp-clock", "text-merge", "url-normalize", "work-key",
     ]
 
@@ -101,6 +101,7 @@ enum SyncVectorRunner {
         case "chat-ticks": return try chatTicks(entry)
         case "placement": return try placement(entry)
         case "stamp-clock": return try stampClock(entry)
+        case "canvas-parts": return try canvasPart(entry)
         case "chat-kind": return try chatKind(entry)
         case "text-merge":
             guard let textMerge else { return nil }
@@ -503,6 +504,14 @@ enum SyncVectorRunner {
         default:
             return "unknown op"
         }
+    }
+
+    // MARK: - canvas-parts.json
+
+    private static func canvasPart(_ entry: SyncJSON) throws -> String? {
+        let part = CanvasParts.part(of: try string(entry, "entry"))
+        let key = CanvasParts.key(try string(entry, "canvasID"), part)
+        return part == entry["part"]?.int64Value.map(Int.init) && key == (try string(entry, "key")) ? nil : "part \(part), key \(key)"
     }
 
     // MARK: - chat-kind.json

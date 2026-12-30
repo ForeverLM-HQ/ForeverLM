@@ -1,4 +1,5 @@
 import Foundation
+import OSLog
 
 /// The Mac's local half of the private engine (docs/cloudkit-schema-design.md §6.6, D32):
 /// `KnowledgeStore`'s connection, its outbox feeder and its projections. Every body runs where the
@@ -55,6 +56,8 @@ final class MacPrivateSyncStore: PrivateSyncLocalStore, @unchecked Sendable {
 
     /// One body's view of the store.
     final class State: PrivateSyncLocalState {
+        private static let logger = Logger(subsystem: Bundle.main.bundleIdentifier ?? "ForeverLM", category: "MacPrivateSyncStore")
+
         let store: KnowledgeStore
         let registry: ProjectionRegistry
         private lazy var feeder = OutboxFeeder(connection: store, registry: registry)
@@ -101,6 +104,12 @@ final class MacPrivateSyncStore: PrivateSyncLocalStore, @unchecked Sendable {
             try ProjectionApply(store: store, registry: registry).project(record, announces: serverVersionIsNew)
         }
 
+        /// A canvas's layout and its parts: the projection merges a value into the rows entry by entry.
+        func mergesValue(of record: SyncEnvelope) -> Bool {
+            guard record.type == SyncRecordType.setting.rawValue else { return false }
+            return record.id == SharedCanvases.layoutWireKey || KnowledgeMap.mapID(fromLayoutKey: record.id) != nil || CanvasParts.parse(record.id) != nil
+        }
+
         func projectDeletion(zoneKey: String, recordName: String, type: SyncRecordType, wireID: String) throws {
             try ProjectionApply(store: store, registry: registry).projectDeletion(zoneKey: zoneKey, recordName: recordName, type: type, wireID: wireID)
         }
@@ -111,6 +120,12 @@ final class MacPrivateSyncStore: PrivateSyncLocalStore, @unchecked Sendable {
             try DocSpaces.queueHeldTeamDocs(connection: store)
             try store.drainReadyProjections(registry)
             try store.inDerivationTransaction { try SpaceRows.recordMissingIdentities(connection: $0) }
+            do {
+                try CanvasParts.finishSpreading(store: store)
+            } catch {
+                // One canvas's trouble never holds back the rest of the library; the next pass tries again.
+                Self.logger.error("Keeping a large canvas's parts in step failed: \(String(describing: error), privacy: .public)")
+            }
             let notices = try store.keepNotebookStubs()
             if !notices.isEmpty {
                 let message = notices.joined(separator: " ")

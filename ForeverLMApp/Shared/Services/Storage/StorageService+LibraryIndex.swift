@@ -265,6 +265,11 @@ extension StorageService {
         try knowledgeStore().loadAllPreferences()
     }
 
+    /// Reads the parts of a large canvas that an earlier version of the app kept unread (`CanvasParts`).
+    func adoptCanvasParts() throws {
+        try CanvasParts.adopt(store: knowledgeStore())
+    }
+
     /// Rewrite preference rows stored in a form hydration cannot read, and report
     /// what was repaired and what could not be.
     func repairUnreadablePreferences() throws -> KnowledgeStore.PreferenceRepairReport {

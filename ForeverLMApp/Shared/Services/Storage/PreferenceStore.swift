@@ -417,6 +417,11 @@ enum PreferenceStore {
                 )
             }
         }
+        do {
+            try await syncStore.adoptCanvasParts()
+        } catch {
+            persistenceLogger.error("Reading the parts of a large canvas failed: \(error.localizedDescription, privacy: .public)")
+        }
         let stored: [String: String]
         do {
             stored = try await syncStore.allPreferences()
@@ -427,6 +432,8 @@ enum PreferenceStore {
         var decoded: [String: Any] = [:]
         for (key, xml) in stored {
             guard SyncedPreferenceKeys.isSynced(key) else { continue }
+            // The canvas's own row holds what its parts do.
+            guard !key.hasPrefix(Prefs.Families.mapLayoutPart.prefix) else { continue }
             // Still unwritten (the store is failing): the row is older than
             // UserDefaults, so it stays out until a later pass lands the value.
             guard !unconfirmed.contains(key) else { continue }

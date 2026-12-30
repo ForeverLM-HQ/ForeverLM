@@ -200,7 +200,8 @@ enum SharedCanvases {
     /// on to the space. False when the canvas is not shared, and the caller applies it as any Setting.
     static func applyLibraryLayout(_ value: SyncJSON, key: String, editedAt: SyncJSON?, connection: SQLiteConnection) throws -> Bool {
         guard KnowledgeMap.mapID(fromLayoutKey: key) != nil, try zoneKey(ofLayoutKey: key, connection: connection) != nil else { return false }
-        guard let plist = SettingValueCodec.plist(value), let incoming = KnowledgeMapLayout(preferenceValue: plist) else { return true }
+        // The head of a canvas that was spread out before it was shared is read as well (`CanvasParts`).
+        guard let plist = SettingValueCodec.plist(value), let incoming = CanvasParts.read(plist)?.layout else { return true }
         let before = try storedLayout(key, connection: connection)
         if try merge(incoming, into: key, editedAt: editedAt, connection: connection) != before {
             try send(layoutKey: key, connection: connection)
@@ -246,6 +247,8 @@ enum SharedCanvases {
             [.text(zoneKey), .text(setting), .text(layoutWireKey)]
         )
         if try ReplicaStore(connection: connection).zone(key: zoneKey)?.database == .private {
+            // Its parts, if it was spread out before it was shared, were not kept meanwhile.
+            if let canvasID = KnowledgeMap.mapID(fromLayoutKey: key) { try CanvasParts.settle(canvasID, replacing: true, connection: connection) }
             try send(layoutKey: key, connection: connection)
         } else {
             try connection.execute("DELETE FROM user_preferences WHERE key = ?", [.text(key)])

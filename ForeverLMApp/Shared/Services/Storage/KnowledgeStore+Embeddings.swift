@@ -624,7 +624,7 @@ extension KnowledgeStore {
     /// Run `body` as one write: in a `BEGIN IMMEDIATE` transaction of its own when none is open,
     /// so it waits its turn for the write lock rather than starting as a read that another
     /// connection's write can strand, or in a savepoint of the caller's.
-    private func inWriteTransaction<T>(savepoint name: String, _ body: () throws -> T) throws -> T {
+    func inWriteTransaction<T>(savepoint name: String, _ body: () throws -> T) throws -> T {
         guard sqlite3_get_autocommit(db) != 0 else {
             try exec("SAVEPOINT \(name)")
             do {

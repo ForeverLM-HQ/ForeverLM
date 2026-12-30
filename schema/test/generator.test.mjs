@@ -203,7 +203,7 @@ test("the settings catalog gives every key a value type, a scope and the route a
   // Setting that only its own writers set, so the catalog leaves it out by name (§3.5.3).
   assert.deepEqual(catalog.records["notebook.collections."], { match: "prefix", record: "NotebookState", field: "collections" });
   assert.deepEqual(catalog.records["notebook.chatContextNotebooks."], { match: "prefix", record: "NotebookState", field: "contextNotebooks", origin: "spec" });
-  assert.deepEqual(Object.keys(catalog.leftOut).sort(), ["aiSeeded.task.", "chat.pinned.", "concept.order.", "concept.request.", "concept.set.", "images.notebookCoverBackfill.", "map.layout.", "notebook.naming.", "notebook.questions.", "notebookCollection.", "page.parent.", "page.pinned.", "page.space.", "pageSpace.", "pageSpaceTrash.", "reader.pdfRotations.", "site.recall.", "spaceList.", "spaceListItem.", "studio.workspaceView."]);
+  assert.deepEqual(Object.keys(catalog.leftOut).sort(), ["aiSeeded.task.", "chat.pinned.", "concept.order.", "concept.request.", "concept.set.", "images.notebookCoverBackfill.", "map.layout.", "map.layoutPart.", "notebook.naming.", "notebook.questions.", "notebookCollection.", "page.parent.", "page.pinned.", "page.space.", "pageSpace.", "pageSpaceTrash.", "reader.pdfRotations.", "site.recall.", "spaceList.", "spaceListItem.", "studio.workspaceView."]);
   assert.equal(catalog.leftOut["notebook.questions."].type, "string");
   assert.equal(catalog.leftOut["notebookCollection."].type, "string");
   // A space of pages' name and a page's one space (PageSpaces) are their writers' Settings too.
@@ -243,7 +243,7 @@ test("the settings catalog gives every key a value type, a scope and the route a
 test("every vector file names its spec and carries a list of cases", () => {
   const directory = join(REPO_ROOT, "schema/vectors");
   const files = readdirSync(directory).filter((file) => file.endsWith(".json")).sort();
-  assert.deepEqual(files, ["card-schedule.json", "chat-kind.json", "chat-ticks.json", "envelope.json", "fractional-index.json", "locator.json", "merge.json", "naming.json", "placement.json", "replica-audit.json", "resolve.json", "stamp-clock.json", "text-merge.json", "url-normalize.json", "work-key.json"]);
+  assert.deepEqual(files, ["canvas-parts.json", "card-schedule.json", "chat-kind.json", "chat-ticks.json", "envelope.json", "fractional-index.json", "locator.json", "merge.json", "naming.json", "placement.json", "replica-audit.json", "resolve.json", "stamp-clock.json", "text-merge.json", "url-normalize.json", "work-key.json"]);
   for (const file of files) {
     const vectors = JSON.parse(readFileSync(join(directory, file), "utf8"));
     assert.equal(vectors.vectors, file.replace(/\.json$/, ""), file);
