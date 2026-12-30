@@ -6,6 +6,7 @@ ForeverLM follows [semantic versioning](https://semver.org) against its public s
 
 ## Unreleased
 
+- **New talks keep their black slides too.** When a presenter stood on a black slide whose labels came back on later slides, that slide was still left out of the deck. It now stays.
 - **Slides are in Spaces only.** The Library, which lists your sources, no longer has a **Slides** tab. The slides of your talks, recordings and PDFs are where your decks are, in the Space under **Slides**, in **Talks and PDFs**, and the search there finds them by what is written on them.
 - **Updates install by themselves also when assistants never stop.** An assistant that kept calling ForeverLM held a waiting update back for as long as it went on. After ten minutes the Mac app now makes its own pause: it lets the calls that are running finish, asks new ones to come back in a few seconds, and restarts. As before, this happens only while nobody is at the Mac, and work that takes long, such as making a course, is waited for.
 - **ForeverLM no longer stops for a moment when something syncs in.** Each change from iCloud had it read every canvas again before it could do anything else, which took more than a second with large canvases. It now reads only the canvas that changed, in the background.
