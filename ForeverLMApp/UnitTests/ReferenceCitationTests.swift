@@ -441,6 +441,7 @@ struct PrintedReferenceCitationTests {
         #expect(Set(found.map(\.ordinals)) == [[1, 2], [3, 4, 5], [6], [7]])
         #expect(found.allSatisfy { $0.style == .superscript && !$0.isLinkedByFile })
         #expect(PrintedCitationReader.problem(of: reading, entryCount: 10) == nil)
+        #expect(PrintedCitationReader.problem(of: PrintedCitationReader.read(document, references: numberedList(10), onlyUntilHalfIsCited: true), entryCount: 10) == nil)
         #expect(PrintedCitationReader.problem(of: reading, entryCount: 0) == .noReferenceList)
         #expect(PrintedCitationReader.problem(of: nil, entryCount: 10) == .noPDF)
     }
@@ -453,6 +454,16 @@ struct PrintedReferenceCitationTests {
         #expect(PrintedCitationReader.stylesInUse(science, entryCount: 10).contains(.parentheses))
         let equations = list.marks(in: "Cells divide [1, 2], rest [3\u{2013}5] and grow [6]; see equation (1) and (2).")
         #expect(!PrintedCitationReader.stylesInUse(equations, entryCount: 10).contains(.parentheses))
+    }
+
+    @Test("How a page is set is asked only of a paper whose brackets don't already reach half of its list")
+    func raisedNumbersAreReadOnlyWhereNeeded() {
+        let list = PrintedCitationReader.ReferenceList(numberedList(10))
+        let bracketed = list.marks(in: "Cells divide [1, 2], rest [3\u{2013}5] and grow.")
+        #expect(PrintedCitationReader.citesWithoutRaisedNumbers(bracketed, entryCount: 10))
+        #expect(!PrintedCitationReader.citesWithoutRaisedNumbers(bracketed, entryCount: 11))
+        let equations = list.marks(in: "Cells divide; see equation (1) and (2).")
+        #expect(!PrintedCitationReader.citesWithoutRaisedNumbers(equations, entryCount: 4))
     }
 
     /// One page of lines, each made of pieces set in the text's size or small and raised.

@@ -293,7 +293,13 @@ enum PrintedCitationReader {
     }
 
     /// Reads the whole paper. Slow (every page's text, and how it is set), so never on the main actor.
-    static func read(_ document: PDFDocument, references: [PaperReference]) -> Reading {
+    ///
+    /// How a page is set (`PDFPage.attributedString`) is asked for only in a paper that cites no
+    /// other way: it takes nearly all of the time, and PDFKit never lets go of what it makes for
+    /// it, some megabytes a paper (measured 2026-12-30; a check of 1,132 papers left 8 GB).
+    /// `onlyUntilHalfIsCited` stops asking once the raised numbers reach half of the list, all
+    /// that `problem(of:entryCount:)` wants to know.
+    static func read(_ document: PDFDocument, references: [PaperReference], onlyUntilHalfIsCited: Bool = false) -> Reading {
         var reading = Reading()
         let list = ReferenceList(references)
         var marks: [Int: [Mark]] = [:]
@@ -302,7 +308,20 @@ enum PrintedCitationReader {
             autoreleasepool {
                 guard let page = document.page(at: pageIndex), let text = page.string, !text.isEmpty else { return }
                 reading.hasText = true
-                marks[pageIndex] = list.marks(in: text) + raised(on: page, text: text, isFirstPage: pageIndex == 0, list: list)
+                marks[pageIndex] = list.marks(in: text)
+            }
+        }
+        if list.isNumbered, !citesWithoutRaisedNumbers(marks.values.flatMap { $0 }, entryCount: references.count) {
+            var reached: Set<Int> = []
+            for pageIndex in marks.keys.sorted() {
+                if Task.isCancelled { return Reading() }
+                if onlyUntilHalfIsCited, reached.count >= max(3, (references.count + 1) / 2) { break }
+                autoreleasepool {
+                    guard let page = document.page(at: pageIndex), let text = page.string else { return }
+                    let found = raised(on: page, text: text, isFirstPage: pageIndex == 0, list: list)
+                    reached.formUnion(found.flatMap(\.ordinals))
+                    marks[pageIndex, default: []] += found
+                }
             }
         }
         let styles = stylesInUse(marks.values.flatMap { $0 }, entryCount: references.count)
@@ -326,6 +345,15 @@ enum PrintedCitationReader {
             }
         }
         return reading
+    }
+
+    /// Whether numbers in brackets or parentheses already reach half of the list, so that this
+    /// is how the paper cites.
+    static func citesWithoutRaisedNumbers(_ marks: [Mark], entryCount: Int) -> Bool {
+        [Style.brackets, .parentheses].contains { style in
+            let cited = Set(marks.lazy.filter { $0.style == style }.flatMap(\.ordinals)).count
+            return cited >= 3 && cited * 2 >= entryCount
+        }
     }
 
     /// The styles whose marks are citations in this paper. Parentheses and raised numbers have

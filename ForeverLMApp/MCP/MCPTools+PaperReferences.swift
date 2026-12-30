@@ -278,7 +278,7 @@ extension MCPDataStore {
         let references = try await storage.loadPaperReferences(sourceID: sourceID)
         let pdf = article.pdfPages
         let work = Task.detached(priority: .utility) {
-            pdf?.document().map { PrintedCitationReader.read($0, references: references) }
+            pdf?.document().map { PrintedCitationReader.read($0, references: references, onlyUntilHalfIsCited: true) }
         }
         let limit = Task {
             try await Task.sleep(for: patience)
