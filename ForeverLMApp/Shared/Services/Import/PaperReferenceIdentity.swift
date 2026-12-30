@@ -566,11 +566,15 @@ enum PrintedCitationReader {
             isNumbered = PrintedCitationReader.listsInCitationOrder(references)
             known = Set(references.map(\.ordinal))
             var byYear: [String: [PaperReference]] = [:]
+            var links: Set<String> = []
             for var reference in references {
                 // A list printed with numbers in a paper that cites by name and year ("Holt et
                 // al. 2017" names entry 12): the entry's own author and year say what it is called.
-                if reference.label == String(reference.ordinal),
-                   let named = PaperReferenceParser.authorYearLabel(of: reference.text) {
+                if reference.label == String(reference.ordinal) {
+                    guard let named = PaperReferenceParser.authorYearLabel(of: reference.text)
+                        ?? Self.catalogLabel(of: reference) else { continue }
+                    // A deposited list can hold a paper twice: its first entry answers.
+                    if let url = reference.url, !links.insert(url).inserted { continue }
                     reference.label = named
                 }
                 guard let space = reference.label.lastIndex(of: " ") else { continue }
@@ -578,6 +582,16 @@ enum PrintedCitationReader {
                 byYear[year, default: []].append(reference)
             }
             self.byYear = byYear
+        }
+
+        /// The first author and year a catalog gave an entry that prints neither: a publisher may
+        /// deposit no more of it than its DOI.
+        private static func catalogLabel(of reference: PaperReference) -> String? {
+            guard let first = reference.authors?.split(separator: ";").first,
+                  let surname = first.split(whereSeparator: \.isWhitespace).last,
+                  let year = reference.year, year.range(of: #"^(?:1[5-9]|20)\d{2}$"#, options: .regularExpression) != nil
+            else { return nil }
+            return "\(surname) \(year)"
         }
 
         /// The entries a run of numbers names; nil unless the list has every one.
@@ -588,7 +602,12 @@ enum PrintedCitationReader {
         }
 
         /// The citations a page's words alone show: by bracket, parenthesis, or name and year.
-        func marks(in text: String) -> [Mark] {
+        func marks(in pageText: String) -> [Mark] {
+            // A PDF made by Google Docs has marks for the writing direction around every word
+            // ("Holt\u{202C}\u{202D}et"). A space in place of each keeps every range where it is.
+            let text = pageText.replacingOccurrences(
+                of: #"[\x{200E}\x{200F}\x{202A}-\x{202E}\x{2066}-\x{2069}]"#, with: " ", options: .regularExpression
+            )
             var marks: [Mark] = []
             if isNumbered {
                 for (style, found) in [(Style.brackets, ReferenceCitation.printed(in: text)),
