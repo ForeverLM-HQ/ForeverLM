@@ -91,6 +91,13 @@ enum SlidePaperText {
         text.range(of: #"\bet\.?(?:\s|&nbsp;)*al\b|\b10\.\d{4,9}/|(?:and|&(?:amp;)?)\s[^\n]{2,80}(?:19|20)\d{2}"#, options: [.regularExpression, .caseInsensitive]) != nil
     }
 
+    /// Whether a slide with this text is worth a model's look: a slide that shows a paper, in
+    /// a line or as a picture of its first page, nearly always prints a year, "et al" or a DOI.
+    static func mayShowPapers(_ text: String) -> Bool {
+        text.allSatisfy(\.isWhitespace)
+            || text.range(of: #"\b(?:19|20)\d{2}\b|\bet\.?\s*al\b|\b10\.\d{4,9}/|\bdoi\b"#, options: [.regularExpression, .caseInsensitive]) != nil
+    }
+
     /// The papers named in `text`, in order. A newline is a wrapped line. A line
     /// that lacks its journal or year names no paper for certain and is left out.
     static func papers(in text: String) -> [PrintedPaper] {

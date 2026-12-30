@@ -1135,10 +1135,10 @@ extension StorageService {
     /// walkthrough Doc whose 25 slides and a white paper's Doc whose 3 figures
     /// all drew as a broken-picture box: the assistant had pasted
     /// show_source_image's lines into them, as that tool tells it to.
-    func renderDocPictures(in markdown: String) async -> DocPictureRendering {
+    func renderDocPictures(in markdown: String, forSlide: Bool = false) async -> DocPictureRendering {
         var rendering = DocPictureRendering()
         for address in DocPictureLines.addresses(in: markdown) where rendering.pictures[address] == nil {
-            switch await renderDocPicture(address) {
+            switch await renderDocPicture(address, forSlide: forSlide) {
             case .success(let picture): rendering.pictures[address] = picture
             case .failure(let failure): rendering.failures.append(failure)
             }
@@ -1164,7 +1164,7 @@ extension StorageService {
         }
     }
 
-    private func renderDocPicture(_ address: String) async -> Result<SourceImageCatalog.RenderedImage, DocPictureFailure> {
+    private func renderDocPicture(_ address: String, forSlide: Bool) async -> Result<SourceImageCatalog.RenderedImage, DocPictureFailure> {
         func failure(_ reason: String) -> Result<SourceImageCatalog.RenderedImage, DocPictureFailure> {
             .failure(DocPictureFailure(address: address, reason: reason))
         }
@@ -1235,7 +1235,7 @@ extension StorageService {
                 return failure("‘\(article.title)’ has no file on this Mac")
             }
             let rendered = await Task.detached(priority: .userInitiated) {
-                SourceImageCatalog.render(reference, filePath: path)
+                SourceImageCatalog.render(reference, filePath: path, forSlide: forSlide)
             }.value
             guard let rendered else { return failure("‘\(article.title)’ has no such picture") }
             return .success(rendered)

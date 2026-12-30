@@ -66,6 +66,33 @@ struct SlidePapersTests {
         #expect(await server.asked.count == 6)
     }
 
+    @Test("A model is given a talk's slide once, and one it could not read three times")
+    func scans() async throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let frames = try (1...3).map { number in
+            let picture = folder.appendingPathComponent("\(number).jpg")
+            if number < 3 { try Data([1]).write(to: picture) }
+            return YouTubeSlideFrameContext(index: number, timeSeconds: 0, windows: [], imagePath: picture.path, recognizedText: "")
+        }
+        let paths = frames.map(\.imagePath), file = folder.appendingPathComponent("papers.json")
+        let linker = SlidePaperLinker(ledger: file, lookUp: { _ in .unanswered })
+        // The third has no picture here.
+        #expect(await linker.unscanned(among: frames).map(\.index) == [1, 2])
+        await linker.markScanned([paths[0], paths[1]], unread: [paths[1]])
+        #expect(await linker.unscanned(among: frames).map(\.index) == [2])
+        await linker.markScanned([paths[1]], unread: [paths[1]])
+        await linker.save()
+        let later = SlidePaperLinker(ledger: file, lookUp: { _ in .unanswered })
+        #expect(await later.unscanned(among: frames).map(\.index) == [2])
+        await later.markScanned([paths[1]], unread: [paths[1]])
+        #expect(await later.unscanned(among: frames).isEmpty)
+
+        #expect(["Holt, 2019", "Holt et al", "doi: 10.1000/abc", ""].allSatisfy(SlidePaperText.mayShowPapers))
+        #expect(!SlidePaperText.mayShowPapers("Cells grow 20 times in 12019 steps"))
+    }
+
     @Test("A picture slide says in its description whether it names a paper")
     func description() {
         func page(_ words: String) -> String { "<style>#from{color:#06c}</style><img src=\"slide.jpg\" alt=\"Stress and Energy\n\(words)\nNot human\">" }

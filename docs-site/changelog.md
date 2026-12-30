@@ -51,6 +51,15 @@ ForeverLM follows [semantic versioning](https://semver.org) against its public s
 - **iPhone Home follows the text size you set in iOS.** Its menu, suggestions and composer stayed one size under Larger Text.
 - **iPhone Home in dark mode shows its edges:** the menu slides out from under a visible sheet, and the composer and round buttons are raised from the black. The composer grows up to five lines for a long question; Return starts a new line.
 
+## 1.7.42 (build 442) — 2026-12-30
+
+**Highlights:**
+- **A paper's figures go on slides in one step.** Ask a chat for them in a deck.
+- **AI reads every talk's slides for papers by itself**, on free models first.
+
+- **AI reads every talk's slides for papers by itself.** Papers shown only by their title, or as a picture of their first page, now join a YouTube talk's **Papers** list too, for new talks and those you have. A free model from OpenRouter reads them, and Claude when that one can't answer and you set a monthly limit for Claude. Only slides that seem to show a paper are sent, each once, and a meeting's slides never are.
+- **A paper's figures go on slides in one step.** Ask a chat for a paper's figures in a deck and all of them go in at once, in the paper's order, each cut sharply from the PDF, titled by its caption and with a link back to the figure. The chat used to open every figure one by one and had no way to put them on slides, so it could say it was adding them and save none. A slide a chat writes itself can now hold any picture from your library too.
+
 ## 1.7.41 (build 441) — 2026-12-30
 
 **Highlights:**
