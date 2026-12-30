@@ -61,7 +61,7 @@ struct LibraryDeckPage: View {
             } else {
                 GeometryReader { space in
                     HStack(spacing: 0) {
-                        if space.size.width >= Self.widthForList {
+                        if space.size.width >= Self.widthForList, !deck.isOneSlide {
                             list(rows, shown: rows[index].id)
                                 .frame(width: Self.listWidth)
                             Divider()
@@ -86,7 +86,7 @@ struct LibraryDeckPage: View {
             // A book's first slide holds its chapters: those are listed.
             if rows.filter({ $0.level == 0 }).count == 1, let first = rows.first { opened.insert(first.id) }
             openAncestors(of: shownID, in: rows)
-            SpaceRecents.shared.note(.deck, id: deck.id)
+            if !deck.isOneSlide { SpaceRecents.shared.note(.deck, id: deck.id) }
             if paneTabIsShown { keysFocused = true }
         }
         .onChange(of: windowState?.deckSlideAsk) { _, _ in
@@ -112,21 +112,28 @@ struct LibraryDeckPage: View {
         HStack(spacing: StudioDesign.Spacing.small) {
             StudioChromeIconButton(systemImage: "chevron.left", label: "All Slides", action: showDecks)
                 .accessibilityIdentifier("space.deck.back")
-            Menu {
-                LibraryDeckMenuItems(deck: deck, onRename: { renaming = deck })
-            } label: {
+            if deck.isOneSlide {
                 Text(deck.name)
                     .font(.headline)
                     .lineLimit(1)
                     .truncationMode(.tail)
+            } else {
+                Menu {
+                    LibraryDeckMenuItems(deck: deck, onRename: { renaming = deck })
+                } label: {
+                    Text(deck.name)
+                        .font(.headline)
+                        .lineLimit(1)
+                        .truncationMode(.tail)
+                }
+                .menuStyle(.button)
+                .buttonStyle(.hoverWash)
+                .fixedSize(horizontal: false, vertical: true)
+                .accessibilityIdentifier("space.deck.menu")
             }
-            .menuStyle(.button)
-            .buttonStyle(.hoverWash)
-            .fixedSize(horizontal: false, vertical: true)
-            .accessibilityIdentifier("space.deck.menu")
             Spacer(minLength: StudioDesign.Spacing.medium)
             if rows.contains(where: \.slide.isCard) { reviewMenu(rows) }
-            if !rows.isEmpty {
+            if !rows.isEmpty, !deck.isOneSlide {
                 StudioChromeIconButton(systemImage: "chevron.up", label: "Previous Slide") { step(-1, in: rows) }
                     .disabled(index == 0)
                 Text("\(index + 1) of \(rows.count)")
@@ -427,7 +434,7 @@ private struct LibraryDeckSlideMenu: View {
 
     var body: some View {
         KnowledgeMapAddToCanvasMenu(refs: [isCard ? KnowledgeMap.ItemRef(kind: .doc, id: slideID).description : KnowledgeMap.slideRef(slideID)])
-        if !deck.isTrashed {
+        if !deck.isTrashed, !deck.isOneSlide {
             Divider()
             Button("Move Up", systemImage: "arrow.up") { move(.up) }
                 .disabled(!deck.canMove(slideID, .up))
@@ -561,6 +568,19 @@ enum LibraryDeckPictures {
         let image = makes ? await pictures.smallPicture(for: figure, width: width) : await pictures.keptPicture(for: figure, width: width)
         if let image { large.setObject(image, forKey: key(slide)) }
         return image
+    }
+
+    /// The same photograph as a JPEG file's bytes, for a page or a model.
+    static func jpeg(of slide: Slide) async -> Data? {
+        guard let figure = await LibraryDeckCard.figure(of: slide) else { return nil }
+        let pictures = KnowledgeMapFigurePictures.shared, width = KnowledgeMapFigureFiles.wholeWidth
+        if let kept = await pictures.readyPictures(for: [figure], width: width)[figure.ref] { return kept.jpeg }
+        guard let image = await pictures.smallPicture(for: figure, width: width) else { return nil }
+        if let kept = await pictures.readyPictures(for: [figure], width: width)[figure.ref] { return kept.jpeg }
+        // Not kept: the disk is full.
+        return image.cgImage(forProposedRect: nil, context: nil, hints: nil).flatMap {
+            KnowledgeMapFigureFiles.jpeg(of: $0, quality: 0.9, size: image.size)
+        }
     }
 }
 

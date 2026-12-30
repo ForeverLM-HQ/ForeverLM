@@ -420,6 +420,10 @@ in **Single Slides**. A card in a deck keeps its words, links and sources, and
 **Review** asks you about the deck's cards. A story you have is listed under
 **Stories**.
 
+Ask for slides in a chat and they go into a deck. The reply shows it as its
+first slide; click that, or a link to a slide in any chat or page, and the
+slide opens here, beside the chat.
+
 A deck is made by an assistant: ask it to save the slides of a book as a deck,
 to make one from a slide on a canvas with everything under it, or from a PDF of
 slides, each page a slide. Rename it, pin it, put it in a space or move it to

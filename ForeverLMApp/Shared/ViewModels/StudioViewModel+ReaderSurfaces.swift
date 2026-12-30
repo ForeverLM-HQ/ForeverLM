@@ -190,7 +190,10 @@ extension StudioViewModel {
         let destination = destinationWindowState ?? activeWindowState
         let place = placeAsking(forConceptCard: cardID, in: destination)
         if destination.spaceDestinationKey != place.key { destination.spaceDestinationKey = place.key }
-        if let companion {
+        // In its deck it stands beside a chat that is on screen, as a slide does
+        // (`showSlideOrDeck`).
+        let chat: StudioCenterTab? = place.deckID != nil && destination.centerTabGroups.groups.contains { $0.activeTab == .chat } ? .chat : nil
+        if let companion = companion ?? chat {
             revealCenterTab(.artifacts, beside: companion, in: destination)
         } else {
             activateCenterTab(.artifacts, in: destination)
@@ -249,6 +252,8 @@ extension StudioViewModel {
     /// are clicking").
     func revealArtifact(_ artifactID: String, in destinationWindowState: StudioWindowState? = nil, beside companion: StudioCenterTab? = nil, pane: UUID? = nil) {
         let destination = destinationWindowState ?? activeWindowState
+        // A slide or a deck is shown where slides are, not as a page.
+        if showSlideOrDeck(artifactID, in: destination, beside: companion) { return }
         if let record = pageRecord(id: artifactID), openSiteInBrowser(record, in: destination) {
             return
         }
