@@ -1662,8 +1662,46 @@ final class KnowledgeMapModel {
 
     /// Reads of the library for this canvas begun, and the newest one built:
     /// a slow read that ends after a later one never takes its cards away.
-    @ObservationIgnored private var contentReadsBegun = 0
+    @ObservationIgnored private(set) var contentReadsBegun = 0
     @ObservationIgnored private var newestContentRead = 0
+    /// The read of the library under way, and the one that follows it.
+    @ObservationIgnored private var contentRead: Task<Void, Never>?
+    @ObservationIgnored private var nextContentRead: Task<Void, Never>?
+    /// When the last read ended and how long it took, in seconds of uptime.
+    @ObservationIgnored private var lastContentRead: (ended: TimeInterval, took: TimeInterval)?
+
+    /// Runs `read`, one at a time: asked for while one runs, a single read
+    /// follows it for everyone who asked meanwhile. A read that has not begun
+    /// sees every change made so far, so the asker's own is in the cards when
+    /// this returns. Reads that overlapped held up the app and each other: a
+    /// deck saved slide by slide began one for each slide.
+    func readContent(_ read: @escaping @MainActor () async -> Void) async {
+        if let nextContentRead { return await nextContentRead.value }
+        let running = contentRead
+        let mine = Task { @MainActor in
+            if let running {
+                await running.value
+                contentRead = nextContentRead
+                nextContentRead = nil
+            }
+            let began = ProcessInfo.processInfo.systemUptime
+            await read()
+            let ended = ProcessInfo.processInfo.systemUptime
+            lastContentRead = (ended, ended - began)
+            if nextContentRead == nil { contentRead = nil }
+        }
+        if running == nil { contentRead = mine } else { nextContentRead = mine }
+        await mine.value
+    }
+
+    /// How long a read that nobody waits for leaves the app alone first:
+    /// twice what the last one took, at most three seconds, counted from its
+    /// end. A run of saves is then read a few times and not once for each.
+    var contentReadRest: TimeInterval {
+        guard let lastContentRead else { return 0 }
+        let rest = min(3, max(0.25, lastContentRead.took * 2))
+        return max(0, lastContentRead.ended + rest - ProcessInfo.processInfo.systemUptime)
+    }
 
     func beginContentRead() -> Int {
         contentReadsBegun += 1
@@ -1679,8 +1717,10 @@ final class KnowledgeMapModel {
 
     /// The cards shown until the library is read; nil once it is.
     @ObservationIgnored private(set) var keptCards: KnowledgeMapKeptCards?
-    /// What was last written for the next launch, and the write under way.
+    /// What was last written for the next launch, whether the cards may have
+    /// changed since, and the task that writes them.
     @ObservationIgnored var cardsLastKept: KnowledgeMapKeptCards?
+    @ObservationIgnored var cardsMayDiffer = false
     @ObservationIgnored var keepingCards: Task<Void, Never>?
 
     /// Shows the cards this canvas had when the app was last open, until the
@@ -1738,47 +1778,48 @@ final class KnowledgeMapModel {
         figures: [KnowledgeMapFigureCard] = [],
         libraryIsRead: Bool = true
     ) {
-        clipCaptions = captions
-        if libraryIsRead { keptCards = nil }
-        figureCards = Dictionary(figures.map { ($0.ref, $0) }, uniquingKeysWith: { first, _ in first })
+        let library = KnowledgeMapLibrary(
+            articles: articles, ideas: ideas, notebooks: notebooks, chats: chats, artifacts: artifacts,
+            firstHighlights: firstHighlights, groupTitles: groupTitles, unticked: unticked, clips: clips,
+            passagePages: passagePages, pages: pages, captions: captions, canvases: canvases,
+            pictures: pictures, figures: figures, libraryIsRead: libraryIsRead
+        )
+        let papers = Set(articles.lazy.filter { $0.sourceType == .paper && self.pageFaceDefault?($0.id) == true }.map(\.id))
+        show(KnowledgeMapBuiltCards(
+            library, mapID: mapID, figureAspects: figureAspects, pageFaces: pageFaces, facesWhenPlaced: unplaced(papers)
+        ), of: library)
+    }
+
+    /// The same with the cards built off the main actor, which a library of
+    /// thousands of slides held up. `papersWithPages` are the papers whose PDF
+    /// this Mac holds.
+    func rebuildContent(from library: KnowledgeMapLibrary, papersWithPages: Set<String>) async {
+        let mapID = mapID, figureAspects = figureAspects, pageFaces = pageFaces
+        let facesWhenPlaced = unplaced(papersWithPages)
+        let cards = await Task.detached(priority: .userInitiated) {
+            KnowledgeMapBuiltCards(library, mapID: mapID, figureAspects: figureAspects, pageFaces: pageFaces, facesWhenPlaced: facesWhenPlaced)
+        }.value
+        show(cards, of: library)
+    }
+
+    private func show(_ cards: KnowledgeMapBuiltCards, of library: KnowledgeMapLibrary) {
+        clipCaptions = library.captions
+        if library.libraryIsRead { keptCards = nil }
+        figureCards = cards.figureCards
         for figure in keptCards?.figures ?? [] where figureCards[figure.ref] == nil { figureCards[figure.ref] = figure }
-        // A canvas holds no shortcut to itself.
-        let otherCanvases = canvases.filter { $0.id != mapID }
         pictureAspects = Dictionary(
-            pictures.map { ($0.ref, $0.aspect ?? 0) },
+            library.pictures.map { ($0.ref, $0.aspect ?? 0) },
             uniquingKeysWith: { first, _ in first }
         )
-        var built = Self.content(
-            articles: articles,
-            ideas: ideas,
-            notebooks: notebooks,
-            chats: chats,
-            artifacts: artifacts,
-            firstHighlights: firstHighlights,
-            groupTitles: groupTitles,
-            unticked: unticked,
-            clips: clips,
-            passagePages: passagePages,
-            pages: pages,
-            captions: captions,
-            canvases: otherCanvases,
-            pictures: pictures,
-            figures: figures,
-            figureAspects: figureAspects,
-            pageFaces: pageFaces,
-            facesWhenPlaced: facesWhenPlaced(articles)
-        )
+        var built = cards.content
         fillSharedCards(into: &built)
-        if !libraryIsRead {
+        if !library.libraryIsRead {
             // What the library has not given yet stays as it was kept.
             built.partial = true
             if let keptCards { built.nodes = keptCards.filling(built.nodes, placed: Set(layout.placements.keys)) }
         }
-        self.clips = Dictionary(clips.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
-        notebookContexts = Dictionary(
-            notebooks.map { ($0.id, Self.notebookContext($0, firstHighlights: firstHighlights)) },
-            uniquingKeysWith: { first, _ in first }
-        )
+        clips = cards.clips
+        notebookContexts = cards.notebookContexts
         tidySlideBoxes()
         guard built != content else { return }
         content = built
@@ -1831,13 +1872,9 @@ final class KnowledgeMapModel {
     /// The papers not on this canvas yet that show their page once set down
     /// (`pageFaceDefault`), so the page lays a drop out for the page each
     /// becomes (`KnowledgeMapNode.faces`).
-    private func facesWhenPlaced(_ articles: [StudioArticle]) -> Set<String> {
-        guard let showsPage = pageFaceDefault else { return [] }
-        return Set(articles.lazy.filter { article in
-            article.sourceType == .paper
-                && self.layout.placements[KnowledgeMap.ItemRef(kind: .source, id: article.id).description] == nil
-                && showsPage(article.id)
-        }.map(\.id))
+    private func unplaced(_ papers: Set<String>) -> Set<String> {
+        guard pageFaceDefault != nil else { return [] }
+        return papers.filter { layout.placements[KnowledgeMap.ItemRef(kind: .source, id: $0).description] == nil }
     }
 
     /// Kept apart from the model so a test builds it from plain records.
@@ -2267,5 +2304,72 @@ final class KnowledgeMapModel {
     /// The region a placed card sits in: the smallest one holding its centre.
     func regionID(containing ref: String) -> String? {
         standing.home(of: ref)
+    }
+}
+
+// MARK: - The library a canvas's cards are built from
+
+/// What was read of the library for a canvas, whole, so its cards can be
+/// built off the main actor (`KnowledgeMapModel.rebuildContent(from:)`).
+struct KnowledgeMapLibrary: @unchecked Sendable {
+    let articles: [StudioArticle]
+    let ideas: [IdeaRecord]
+    let notebooks: [LearningGoalRecord]
+    let chats: [ReviewSessionRecord]
+    let artifacts: [ArtifactRecord]
+    let firstHighlights: [String: String]
+    let groupTitles: [String: String]
+    let unticked: [String: Set<String>]
+    let clips: [SourceHighlight]
+    let passagePages: [String: Int]
+    let pages: [KnowledgeMapPageCard]
+    let captions: [String: String]
+    let canvases: [KnowledgeMapCanvas]
+    let pictures: [KnowledgeMapPictureCard]
+    let figures: [KnowledgeMapFigureCard]
+    let libraryIsRead: Bool
+}
+
+/// The cards built from a library, with what the model keeps beside them.
+struct KnowledgeMapBuiltCards: @unchecked Sendable {
+    let content: KnowledgeMapContent
+    let figureCards: [String: KnowledgeMapFigureCard]
+    let clips: [String: SourceHighlight]
+    let notebookContexts: [String: String]
+
+    init(
+        _ library: KnowledgeMapLibrary,
+        mapID: String,
+        figureAspects: [String: Double],
+        pageFaces: [String: KnowledgeMapPageFace],
+        facesWhenPlaced: Set<String>
+    ) {
+        content = KnowledgeMapModel.content(
+            articles: library.articles,
+            ideas: library.ideas,
+            notebooks: library.notebooks,
+            chats: library.chats,
+            artifacts: library.artifacts,
+            firstHighlights: library.firstHighlights,
+            groupTitles: library.groupTitles,
+            unticked: library.unticked,
+            clips: library.clips,
+            passagePages: library.passagePages,
+            pages: library.pages,
+            captions: library.captions,
+            // A canvas holds no shortcut to itself.
+            canvases: library.canvases.filter { $0.id != mapID },
+            pictures: library.pictures,
+            figures: library.figures,
+            figureAspects: figureAspects,
+            pageFaces: pageFaces,
+            facesWhenPlaced: facesWhenPlaced
+        )
+        figureCards = Dictionary(library.figures.map { ($0.ref, $0) }, uniquingKeysWith: { first, _ in first })
+        clips = Dictionary(library.clips.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        notebookContexts = Dictionary(
+            library.notebooks.map { ($0.id, KnowledgeMapModel.notebookContext($0, firstHighlights: library.firstHighlights)) },
+            uniquingKeysWith: { first, _ in first }
+        )
     }
 }

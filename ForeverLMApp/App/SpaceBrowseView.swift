@@ -198,6 +198,20 @@ struct SpaceSelection: Equatable {
 /// Every Space item the open library holds, built once a pass.
 @MainActor
 enum SpaceCatalog {
+    /// The learner's decks of slides, each its own name and dates.
+    static func deckItems(vm: StudioViewModel) -> [SpaceItem] {
+        vm.listedLibraryDecks.map { deck in
+            SpaceItem(
+                id: deck.id,
+                kind: .slideDeck,
+                title: deck.name,
+                createdAt: deck.createdAt,
+                updatedAt: deck.updatedAt,
+                deck: deck
+            )
+        }
+    }
+
     static func items(vm: StudioViewModel, images: [GeneratedImageStore.ImageGroup]) -> [SpaceItem] {
         var items: [SpaceItem] = []
         items.reserveCapacity(vm.artifacts.count + images.count)
@@ -255,16 +269,7 @@ enum SpaceCatalog {
             ))
         }
         // The learner's decks of slides, each its own name and dates.
-        for deck in vm.listedLibraryDecks {
-            items.append(SpaceItem(
-                id: deck.id,
-                kind: .slideDeck,
-                title: deck.name,
-                createdAt: deck.createdAt,
-                updatedAt: deck.updatedAt,
-                deck: deck
-            ))
-        }
+        items += deckItems(vm: vm)
         // The learner's lists of goals and ideas, in no notebook (the
         // column under Notebook stays empty), with the latest change to one
         // of what they hold as their activity.
@@ -489,9 +494,13 @@ struct SpaceBrowseView: View {
     @ViewBuilder
     private var placeList: some View {
         // Chats lists the chats and nothing else, and no other place lists one.
-        let all = destination == .chats
-            ? SpaceCatalog.chatItems(vm: vm)
-            : SpaceCatalog.items(vm: vm, images: listsImages ? images : [])
+        // Slides lists the decks alone, so a page saved meanwhile neither builds
+        // the catalog for it nor draws it again.
+        let all = switch destination {
+        case .chats: SpaceCatalog.chatItems(vm: vm)
+        case .slides: SpaceCatalog.deckItems(vm: vm)
+        default: SpaceCatalog.items(vm: vm, images: listsImages ? images : [])
+        }
         let inPlace = all.filter { lists($0) }
         // Read once for the whole list: the notebook filter asks for every
         // notebook's id, and asking per item rebuilt the notebook list for

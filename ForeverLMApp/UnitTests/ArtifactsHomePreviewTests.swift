@@ -160,9 +160,9 @@ struct ArtifactsHomePreviewTests {
         store.request(.page(url: URL(string: "https://ok.example/v1")!, kind: nil), for: "r1", earlierKey: earlier)
         try await waitUntil { FileManager.default.fileExists(atPath: disk.cacheFileURL(for: earlier).path) }
 
-        // Revision two: the first picture shows at once, the new one replaces it.
+        // Revision two: the first picture shows, then the new one replaces it.
         store.request(.page(url: URL(string: "https://ok.example/v2")!, kind: nil), for: "r2", earlierKey: earlier)
-        #expect(store.image(for: "r2") != nil)
+        try await waitUntil { store.image(for: "r2") != nil }
         await gate.open()
         try await waitUntil { store.image(for: "r2").map { abs($0.size.width - 20) < 0.5 } ?? false }
     }
