@@ -6,7 +6,6 @@ ForeverLM follows [semantic versioning](https://semver.org) against its public s
 
 ## Unreleased
 
-- **Windows in full screen come back in full screen** after an update or a restart, each on its own display.
 - **On the iPhone, buttons stay visible under a red screen filter.** With the red Color Filter some people read with at night, blue and green buttons went black on a dark screen. The player's controls are now white on dark and black on light, the app's blue is a pale blue in Dark Mode, and main buttons carry dark text on it. Marks for done, warnings and recording changed shade the same way.
 - **On the iPhone and in the car, the voice assistant talks on OpenAI's newest voice model, GPT-Live.** It listens while it speaks, looks things up in your library, canvases and slides while you go on talking, and on the iPhone what is said shows on screen as text. It has voices of its own to pick from. If your OpenAI key can't use GPT-Live, voice works as before. Conversations about one source, card reviews and the Mac keep the model they had.
 - **On the iPhone, voice finishes its sentences.** On the phone's own speaker or in the car, the microphone took ForeverLM's own voice for yours and cut it off. It now waits while a reply plays, and **Interrupt** stops the reply when you want to talk. With headphones you still just talk over it. The voice screen shows a still symbol in place of the moving logo, and voice no longer asks you to open a canvas so it can look at it.
@@ -47,6 +46,15 @@ ForeverLM follows [semantic versioning](https://semver.org) against its public s
 - **Links in a page on the iPhone are the app's blue**, not the web's old default.
 - **iPhone Home follows the text size you set in iOS.** Its menu, suggestions and composer stayed one size under Larger Text.
 - **iPhone Home in dark mode shows its edges:** the menu slides out from under a visible sheet, and the composer and round buttons are raised from the black. The composer grows up to five lines for a long question; Return starts a new line.
+
+## 1.7.26 (build 426) — 2026-12-30
+
+**Highlights:**
+- **Slides on a large canvas stay pictures.** With more than about a thousand, many turned into only their titles.
+- **A canvas with thousands of slides opens without holding up the app,** and takes far less memory.
+- **Windows in full screen come back in full screen** after an update, each on its own display.
+
+- **Windows in full screen come back in full screen** after an update or a restart, each on its own display.
 - **A canvas with thousands of slides opens without holding up the app.** The slides' pictures are now read in the background, where the app could stand still for two seconds about a minute after it started.
 - **Slides on a large canvas stay pictures.** With more than about a thousand slides, many turned into only their titles, for minutes or longer after each start: the Mac kept room for too few of their pictures and had to make the rest again. It now keeps a small picture of every slide, and sharper ones load for the slides you are looking at, so a canvas with thousands of slides also takes far less memory. A slide whose picture is still to be made goes first when it is on screen.
 
