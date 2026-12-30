@@ -57,6 +57,8 @@ enum SourceImageCatalog {
     /// Longest side of a rendered page or crop. A chat column is narrower than
     /// this; the headroom is for the copy the learner pastes elsewhere.
     static let maxRenderedPixelSize = 1600
+    /// The same for a figure put on a slide.
+    static let slidePixelSize = 2_400
 
     enum Failure: Error, Equatable {
         case fileUnavailable
@@ -653,14 +655,18 @@ enum SourceImageCatalog {
     /// Renders one reference from the file at `filePath`. Pages come back as
     /// JPEG on white at up to `maxRenderedPixelSize`; markup images come back in
     /// their own encoding, downscaled only when the reader document would have.
-    static func render(_ reference: SourceImageReference, filePath: String) -> RenderedImage? {
+    /// `forSlide` draws a page larger: a figure's small print is read off a slide
+    /// that fills a display.
+    static func render(_ reference: SourceImageReference, filePath: String, forSlide: Bool = false) -> RenderedImage? {
         switch reference.location {
         case .page(let page):
             #if os(macOS)
             guard let document = SourcePDFPages(stored: filePath).document(),
                   page >= 1, page <= document.pageCount,
                   let pdfPage = document.page(at: page - 1) else { return nil }
-            return renderPage(pdfPage, crop: reference.crop)
+            return forSlide
+                ? renderPage(pdfPage, crop: reference.crop, maxPixelSize: slidePixelSize, maxScale: 8)
+                : renderPage(pdfPage, crop: reference.crop)
             #else
             return nil
             #endif
@@ -802,7 +808,7 @@ enum SourceImageCatalog {
     /// Draws the page (or the cropped part of it) into a white bitmap. The crop
     /// is normalized with a top-left origin; PDF space has its origin at the
     /// bottom-left, so the vertical axis is flipped once here.
-    static func renderPage(_ page: PDFPage, crop: PaperFigureRect?, maxPixelSize: Int = maxRenderedPixelSize) -> RenderedImage? {
+    static func renderPage(_ page: PDFPage, crop: PaperFigureRect?, maxPixelSize: Int = maxRenderedPixelSize, maxScale: CGFloat = 3) -> RenderedImage? {
         let bounds = page.bounds(for: .mediaBox)
         guard bounds.width > 0, bounds.height > 0 else { return nil }
         var region = bounds
@@ -815,7 +821,7 @@ enum SourceImageCatalog {
             )
         }
         let longest = max(region.width, region.height)
-        let scale = min(3.0, CGFloat(maxPixelSize) / longest)
+        let scale = min(maxScale, CGFloat(maxPixelSize) / longest)
         let pixelWidth = max(1, Int((region.width * scale).rounded()))
         let pixelHeight = max(1, Int((region.height * scale).rounded()))
         guard let context = CGContext(

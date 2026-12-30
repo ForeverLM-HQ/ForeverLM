@@ -21,6 +21,8 @@ struct DeckSlide: Identifiable, Equatable, Sendable {
         case frame(YouTubeSlideFrameContext)
         /// A page of a PDF, counted from 1.
         case page(Int, path: String)
+        /// A paper's figure, by its printed label, cut from its page.
+        case figure(String, page: Int, crop: PaperFigureRect, path: String)
     }
 
     let sourceID: String
@@ -46,6 +48,7 @@ struct DeckSlide: Identifiable, Equatable, Sendable {
         case .frame(let frame):
             return frame.timeSeconds.map { "\(sourceID)#t=\(Int($0))" } ?? "\(sourceID)#slide=\(frame.index)"
         case .page(let page, _): return "\(sourceID)#page=\(page)"
+        case .figure(let label, _, _, _): return "\(sourceID)#figure=\(label.lowercased())"
         }
     }
 
@@ -56,8 +59,12 @@ struct DeckSlide: Identifiable, Equatable, Sendable {
         if case .frame(let frame) = place { frame.timeSeconds } else { nil }
     }
 
-    /// Its first line that reads as words, else its deck's title and its number.
+    /// Its first line that reads as words, else its deck's title and its number;
+    /// a figure's is the sentence its caption opens with.
     func title(inDeck deck: String) -> String {
+        if case .figure(let label, _, _, _) = place {
+            return PaperFigureCaptionTitle.title(from: text) ?? "\(label), \(deck)"
+        }
         let line = text.split(whereSeparator: \.isNewline).lazy
             .map { $0.split(whereSeparator: \.isWhitespace).joined(separator: " ") }
             .first { line in
@@ -174,6 +181,65 @@ enum SlidePDF {
     }
 }
 
+// MARK: - A paper's figures
+
+/// A paper's figures as a deck, one a slide in the paper's order, each cut from
+/// its page of the PDF. It costs nothing: the captions say where the figures
+/// are, and no model looks at them. (Product owner, 2026-12-30, of a chat asked
+/// to "throw in the figures" of a paper, which opened all ten one by one, found
+/// no way to put them on slides and saved none.)
+enum PaperFigureSlides {
+    /// The figures `labels` name in that order, or all of them; `unknown` are the
+    /// labels the paper prints no figure under, `uncut` the figures whose place
+    /// on the page could not be found. Reads the PDF: call it off the main actor.
+    static func deck(
+        sourceID: String, title: String, path: String, figures: [PaperFigureRecord], labels: [String]?
+    ) -> (deck: SlideDeck, unknown: [String], uncut: [String]) {
+        let (chosen, unknown) = Self.chosen(labels, from: figures)
+        var slides: [DeckSlide] = []
+        var uncut: [String] = []
+        for figure in chosen {
+            autoreleasepool {
+                guard let crop = MCPDataStore.structuralCrop(for: figure, in: figures, pdfPath: path).figure, crop.isValid else {
+                    uncut.append(figure.figureLabel)
+                    return
+                }
+                slides.append(DeckSlide(
+                    sourceID: sourceID, number: slides.count + 1,
+                    place: .figure(figure.figureLabel, page: figure.pageNumber, crop: crop, path: path),
+                    text: caption(of: figure, in: figures)
+                ))
+            }
+        }
+        return (SlideDeck(sourceID: sourceID, title: title, kind: .document, added: Date(), slides: slides), unknown, uncut)
+    }
+
+    /// Each figure once: a caption that runs on to the next page repeats its
+    /// label, and the figure is on the first of them.
+    static func chosen(_ labels: [String]?, from figures: [PaperFigureRecord]) -> (figures: [PaperFigureRecord], unknown: [String]) {
+        var seen: Set<String> = []
+        guard let labels else { return (figures.filter { seen.insert($0.figureLabel.lowercased()).inserted }, []) }
+        var chosen: [PaperFigureRecord] = []
+        var unknown: [String] = []
+        for label in labels {
+            guard let name = SourceLinkFigureAnchor.label(from: label), let figure = PaperFigureIndexer.figure(labelled: name, in: figures) else {
+                unknown.append(label)
+                continue
+            }
+            if seen.insert(figure.figureLabel.lowercased()).inserted { chosen.append(figure) }
+        }
+        return (chosen, unknown)
+    }
+
+    /// Its caption, from the page after where its own only says so.
+    private static func caption(of figure: PaperFigureRecord, in figures: [PaperFigureRecord]) -> String {
+        guard PaperFigureCaptionTitle.isContinuedCaption(figure.caption) else { return figure.caption }
+        return figures.first {
+            $0.figureLabel.lowercased() == figure.figureLabel.lowercased() && !PaperFigureCaptionTitle.isContinuedCaption($0.caption)
+        }?.caption ?? figure.caption
+    }
+}
+
 // MARK: - A slide's picture
 
 enum DeckSlidePicture {
@@ -186,6 +252,8 @@ enum DeckSlidePicture {
         case .page(let number, let path):
             guard let page = PDFDocument(url: URL(fileURLWithPath: path))?.page(at: number - 1) else { return nil }
             return page.thumbnail(of: CGSize(width: maxPixel, height: maxPixel), for: .cropBox)
+        case .figure:
+            return file(of: slide).flatMap { NSImage(data: $0.data) }
         }
     }
 
@@ -204,6 +272,9 @@ enum DeckSlidePicture {
                   let bitmap = image.cgImage(forProposedRect: nil, context: nil, hints: nil),
                   let data = NSBitmapImageRep(cgImage: bitmap).representation(using: .jpeg, properties: [.compressionFactor: 0.82]) else { return nil }
             return SiteFile(path: "slide.jpg", data: data)
+        case .figure(_, let page, let crop, let path):
+            let reference = SourceImageReference(sourceID: slide.sourceID, location: .page(page), crop: crop)
+            return SourceImageCatalog.render(reference, filePath: path, forSlide: true).map { SiteFile(path: "slide.jpg", data: $0.data) }
         }
     }
 }
@@ -224,6 +295,9 @@ enum DeckSlidePage {
             place = (seconds.map { "?t=\(Int($0))" } ?? "", seconds.map { "Play from \(YouTubeTranscriptTime.display($0))" } ?? "Open the source")
         case .page(let page, _):
             place = ("?page=\(page)", "Open page \(page)")
+        case .figure(let label, _, _, _):
+            let name = label.addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? label
+            place = ("?figure=\(name)", "Open \(escaped(label))")
         }
         // A file that is no source of the library leads to its page on the web.
         let link: String
