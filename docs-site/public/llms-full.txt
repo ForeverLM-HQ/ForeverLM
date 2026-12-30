@@ -601,8 +601,10 @@ everything under it. Right-click for the same moves, **Add to Canvas**, and
 A paper printed on a slide, such as "Holt et al. Sci Adv 2019", is a link: click
 it to open the paper in the Reader when it is in your library, else on the web.
 ForeverLM finds these by itself when a slide comes in, and goes through the
-slides you already have while your Mac is plugged in. The slides of a talk have
-them too when you open its slides. A line that names no journal or year, or that
+slides you already have while your Mac is plugged in. The paper button at the top
+of a deck lists all of its papers, each with the slide it is on. The slides of a
+talk or meeting recording have the links too when you open its slides, and its
+papers are listed under **⋯ › Video** and beside the slide in the transcript. A line that names no journal or year, or that
 fits more than one paper, stays plain text.
 
 Your concept cards are in decks too: a set is a deck, a set that opens from a
@@ -7207,6 +7209,7 @@ ForeverLM follows [semantic versioning](https://semver.org) against its public s
 ## Unreleased
 
 - **Papers printed on slides are links.** A line such as "Holt et al. Sci Adv 2019" on a slide has a thin line under it: click it to open the paper, in the Reader when it is in your library, else on the web. It works in decks, on canvases, on a talk's slides and on the iPhone. The Mac finds the papers when a slide comes in, and goes through the slides you already have by itself while it is plugged in. When it isn't sure which paper is meant, the line stays plain text.
+- **Every talk with slides lists the papers on them by itself.** The papers printed on a talk's slides stand beside the slide in the transcript and in its **Papers** list, ready to open or add to your library, for new talks and those you already have. A deck of slides has a button at the top that lists its papers, each with its slide.
 - **On the iPhone, buttons stay visible under a red screen filter.** With the red Color Filter some people read with at night, blue and green buttons went black on a dark screen. The player's controls are now white on dark and black on light, the app's blue is a pale blue in Dark Mode, and main buttons carry dark text on it. Marks for done, warnings and recording changed shade the same way.
 - **Your decks of slides are on the iPhone and iPad.** **Slides** in the Space lists them. Open a deck for its slides in order, each under the one it goes deeper into, tap one, and swipe through the rest, one slide at a time and nothing over it. Turn the phone on its side for a larger one, or enlarge it with two fingers.
 - **On the iPhone and in the car, the voice assistant talks on OpenAI's newest voice model, GPT-Live.** It listens while it speaks, looks things up in your library, canvases and slides while you go on talking, and on the iPhone what is said shows on screen as text. It has voices of its own to pick from. If your OpenAI key can't use GPT-Live, voice works as before. Conversations about one source, card reviews and the Mac keep the model they had.

@@ -21,6 +21,7 @@ struct SlidePapersTests {
         ("Holt et al. Aging Cell 2020 Lee et al. Nature 2019", [
             "Holt | Aging Cell | 2020 < Holt et al. Aging Cell 2020", "Lee | Nature | 2019 < Lee et al. Nature 2019",
         ]),
+        ("Holt and Lee, Diabetes 2013", ["Holt; Lee | Diabetes | 2013 < Holt and Lee, Diabetes 2013"]),
         ("From Holt and Lee. GeroScience 2021", ["Holt; Lee | GeroScience | 2021 < Holt and Lee. GeroScience 2021"]),
         ("Van der Berg, Holt Z & Lee et al. (2020) Nature Metabolism.", [
             "Van der Berg; Holt Z; Lee | Nature Metabolism. | 2020 < Van der Berg, Holt Z & Lee et al. (2020) Nature Metabolism.",
@@ -65,7 +66,7 @@ struct SlidePapersTests {
         func linked(_ html: String) -> String {
             SlidePaperPage.linked(html, links: Dictionary(SlidePaperPage.papers(in: html).map { ($0.key, link) }, uniquingKeysWith: { first, _ in first }))
         }
-        let open = "<a href=\"https://doi.org/10.1000/abc\" style=\"color:inherit;text-decoration:underline\">"
+        let open = "<a href=\"https://doi.org/10.1000/abc\" data-paper=\"Fusion\" style=\"color:inherit;text-decoration:underline\">"
         let page = "<style>p{}</style><p>Data: Holt <i>et&nbsp;al.</i> <b>Sci&#32;Adv</b> 2019.</p><script>'Holt et al. Sci Adv 2019'</script>"
         let once = linked(page)
         #expect(once == page.replacingOccurrences(of: "Holt <i>et&nbsp;al.</i> <b>Sci&#32;Adv</b> 2019", with: open + "Holt <i>et&nbsp;al.</i> <b>Sci&#32;Adv</b> 2019</a>"))
@@ -74,6 +75,33 @@ struct SlidePapersTests {
         for page in ["<p>Holt et al.</p><p>Sci Adv 2019</p>", "<p>Holt <i>et al. Sci Adv 2019 and more</i></p>"] { #expect(linked(page) == page) }
         #expect(linked("<svg><text><tspan x=\"0\">Holt et al.</tspan><tspan x=\"0\" dy=\"9\">Sci Adv 2019</tspan></text></svg>")
             == "<svg><text><tspan x=\"0\">Holt et al.</tspan><tspan x=\"0\" dy=\"9\">Sci Adv 2019</tspan></text></svg>")
+    }
+
+    @Test("A deck lists each paper once, with the first slide that prints it")
+    func deckPapers() {
+        func page(_ doi: String, _ title: String) -> String {
+            SlidePaperPage.linked("<p>Holt et al. Nature 2020</p>", links: ["holt|nature|2020|": SlidePaperLink(doi: doi, title: title)])
+        }
+        let papers = DeckPaper.papers(on: [
+            ("a", "<p><a href=\"https://doi.org/10.1000/other\">Mine</a></p>"), ("b", page("10.1000/x", "Heat & \"light\"")),
+            ("c", page("10.1000/X", "Again")), ("d", page("10.1000/y", "Cold")),
+        ])
+        #expect(papers.map(\.title) == ["Heat & \"light\"", "Cold"] && papers.map(\.number) == [2, 4] && papers.map(\.slideID) == ["b", "d"])
+    }
+
+    @Test("A paper found on a talk's slide takes the place of the line a scan could not match")
+    func sameCitation() {
+        let frame = YouTubeSlideFrameContext(index: 1, timeSeconds: 60, windows: [], imagePath: "one.jpg", recognizedText: "")
+        let link = SlidePaperLink(doi: "10.1000/x", title: "Fusion", authors: "Holt; Lee", journal: "Diabetes", year: "2013")
+        let paper = StudioViewModel.citedPaper(link, in: "talk", on: frame)
+        #expect(paper.status == .pending && paper.url == "https://doi.org/10.1000/x" && paper.slideImagePath == "one.jpg")
+        func row(_ authors: String, _ year: String, _ path: String, _ status: VideoCitedPaper.Status) -> VideoCitedPaper {
+            VideoCitedPaper(sourceID: "talk", title: "", authors: authors, year: year, slideImagePath: path, status: status)
+        }
+        #expect(StudioViewModel.isSameCitation(row("Holt", "2013", "one.jpg", .unresolved), as: paper))
+        #expect(!StudioViewModel.isSameCitation(row("Holt", "2013", "two.jpg", .unresolved), as: paper))
+        #expect(!StudioViewModel.isSameCitation(row("Holt", "2013", "one.jpg", .dismissed), as: paper))
+        #expect(!StudioViewModel.isSameCitation(row("Kim", "2013", "one.jpg", .unresolved), as: paper))
     }
 
     @Test("Papers are found on a picture, looked up once, and one nobody knows gets no link")

@@ -34,6 +34,9 @@ struct PrintedPaper: Equatable, Sendable {
 struct SlidePaperLink: Codable, Equatable, Sendable {
     let doi: String
     let title: String
+    var authors: String?
+    var journal: String?
+    var year: String?
 
     var url: URL? {
         doi.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed).flatMap { URL(string: "https://doi.org/" + $0) }
@@ -343,7 +346,7 @@ enum SlidePaperBlock {
             guard let url = area.link.url else { return nil }
             let style = "left:\(percent((1 - width) / 2 + area.box.minX * width));top:\(percent((1 - height) / 2 + area.box.minY * height));"
                 + "width:\(percent(area.box.width * width));height:\(percent(area.box.height * height))"
-            return "<a class=\"paper\" href=\"\(escaped(url.absoluteString))\" aria-label=\"\(escaped("Open paper: " + area.link.title))\" style=\"\(style)\"></a>\n"
+            return "<a class=\"paper\" href=\"\(escaped(url.absoluteString))\" aria-label=\"\(escaped("Open paper: " + area.link.title))\" data-paper=\"\(escaped(area.link.title))\" style=\"\(style)\"></a>\n"
         }
         guard !links.isEmpty else { return plain }
         let block = """
@@ -376,6 +379,39 @@ enum SlidePaperBlock {
     }
 }
 
+// MARK: - The papers of a deck
+
+/// A paper that slides of a deck link to, and the first of them that does.
+struct DeckPaper: Identifiable, Equatable, Sendable {
+    let url: URL
+    let title: String
+    let slideID: String
+    /// Where that slide stands in the deck, counted from 1.
+    let number: Int
+
+    var id: String { url.absoluteString.lowercased() }
+
+    /// The papers linked on `pages`, a deck's slides in order, each once.
+    static func papers(on pages: [(slideID: String, html: String)]) -> [DeckPaper] {
+        guard let pattern = try? NSRegularExpression(pattern: #"<a [^>]*?href="(https://doi\.org/[^"]+)"[^>]*? data-paper="([^"]*)""#) else { return [] }
+        var seen: Set<String> = [], papers: [DeckPaper] = []
+        for (offset, page) in pages.enumerated() where page.html.contains("data-paper=") {
+            let text = page.html as NSString
+            for match in pattern.matches(in: page.html, range: NSRange(location: 0, length: text.length)) {
+                guard let url = URL(string: unescaped(text.substring(with: match.range(at: 1)))) else { continue }
+                let paper = DeckPaper(url: url, title: unescaped(text.substring(with: match.range(at: 2))), slideID: page.slideID, number: offset + 1)
+                if seen.insert(paper.id).inserted { papers.append(paper) }
+            }
+        }
+        return papers
+    }
+
+    private static func unescaped(_ text: String) -> String {
+        text.replacingOccurrences(of: "&quot;", with: "\"").replacingOccurrences(of: "&gt;", with: ">")
+            .replacingOccurrences(of: "&lt;", with: "<").replacingOccurrences(of: "&amp;", with: "&")
+    }
+}
+
 // MARK: - Links in a slide's own words
 
 /// A slide written as a page, by an assistant: its papers stand in its text.
@@ -398,9 +434,9 @@ enum SlidePaperPage {
         guard !links.isEmpty else { return html }
         var units = Array(html.utf16)
         for place in places(in: units).reversed() {
-            guard let url = links[place.paper.key]?.url else { continue }
+            guard let link = links[place.paper.key], let url = link.url else { continue }
             units.insert(contentsOf: Array("</a>".utf16), at: place.end)
-            let tag = "<a href=\"\(SlidePaperBlock.escaped(url.absoluteString))\" style=\"color:inherit;text-decoration:underline\">"
+            let tag = "<a href=\"\(SlidePaperBlock.escaped(url.absoluteString))\" data-paper=\"\(SlidePaperBlock.escaped(link.title))\" style=\"color:inherit;text-decoration:underline\">"
             units.insert(contentsOf: Array(tag.utf16), at: place.start)
         }
         return String(decoding: units, as: UTF16.self)

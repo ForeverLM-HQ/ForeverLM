@@ -112,6 +112,28 @@ actor SlidePaperLinker {
         return found.areas
     }
 
+    /// The papers named in the words of a PDF whose pages are slides, in order.
+    func papers(inPDFAt path: String) async -> [SlidePaperLink] {
+        let changed = ((try? FileManager.default.attributesOfItem(atPath: path))?[.modificationDate] as? Date)?.timeIntervalSince1970 ?? 0
+        let key = "pdf:" + path
+        if let known = remembered().pictures[key], known.changed == changed,
+           !known.isOpen || Date().timeIntervalSince(known.read) < Self.askAgain {
+            return known.areas.map(\.link)
+        }
+        let named = await Task.detached(priority: .utility) {
+            SlidePDF.texts(atPath: path).flatMap { page in
+                // A page's text has a line break where the line wraps, or where another begins.
+                SlidePaperText.papers(in: page).map { Found(paper: $0, boxes: [.zero]) }
+            }
+        }.value
+        guard let found = await areas(of: named) else { return [] }
+        var ledger = remembered()
+        ledger.pictures[key] = Ledger.Picture(changed: changed, areas: found.areas, isOpen: found.isOpen, read: Date())
+        kept = ledger
+        isChanged = true
+        return found.areas.map(\.link)
+    }
+
     // MARK: Papers
 
     private enum Answer { case paper(SlidePaperLink), noPaper, unanswered }
@@ -136,7 +158,7 @@ actor SlidePaperLinker {
         }
         let link: SlidePaperLink?
         switch await lookUp(paper) {
-        case .paper(let record): link = SlidePaperLink(doi: record.doi, title: record.title)
+        case .paper(let record): link = SlidePaperLink(doi: record.doi, title: record.title, authors: record.authors, journal: record.journal, year: record.year)
         case .noPaper: link = nil
         case .unanswered: return .unanswered
         }
@@ -295,17 +317,92 @@ extension StudioViewModel {
         }
     }
 
-    /// Reads the talks' slides that print a paper, so its links are there when the
-    /// talk's slides are opened.
+    /// Reads every talk's slides and every PDF of slides that is a source of the library.
     private func readPapersOnTalks(with linker: SlidePaperLinker) async {
         for deck in await readSlideDecks() ?? [] {
-            for slide in deck.slides {
-                guard case .frame(let frame) = slide.place, SlidePaperText.mayNamePapers(slide.text) else { continue }
-                guard !Task.isCancelled else { return }
-                _ = await linker.areas(onPictureAt: frame.imagePath)
+            guard !Task.isCancelled else { return }
+            switch deck.kind {
+            case .video, .recording:
+                let frames = deck.slides.compactMap { slide -> YouTubeSlideFrameContext? in
+                    if case .frame(let frame) = slide.place { frame } else { nil }
+                }
+                await listPapers(on: frames, ofTalk: deck.sourceID, with: linker)
+            case .document:
+                await listPapers(ofPDF: deck, with: linker)
             }
             await linker.save()
         }
+    }
+
+    /// A talk whose slides were just taken gets its papers at once.
+    func listPapersOfNewTalk(_ sourceID: String, content: String) {
+        guard !ForeverLMRuntimeIdentity.isTestHost else { return }
+        Task(priority: .utility) {
+            let frames = await Task.detached(priority: .utility) { YouTubeSlideContentParser.parse(content).displaySlides }.value
+            await listPapers(on: frames, ofTalk: sourceID, with: .shared)
+            await SlidePaperLinker.shared.save()
+        }
+    }
+
+    /// Puts the papers printed on a talk's slides in its list of cited papers, each
+    /// once, with the slide it is on.
+    func listPapers(on frames: [YouTubeSlideFrameContext], ofTalk sourceID: String, with linker: SlidePaperLinker) async {
+        var found: [VideoCitedPaper] = []
+        for frame in frames where SlidePaperText.mayNamePapers(frame.recognizedText) {
+            guard !Task.isCancelled else { return }
+            for area in await linker.areas(onPictureAt: frame.imagePath) {
+                found.append(Self.citedPaper(area.link, in: sourceID, on: frame))
+            }
+        }
+        await listCitedPapers(found, of: sourceID)
+    }
+
+    /// The same for a PDF of slides. One whose reference list was read has its papers from there.
+    private func listPapers(ofPDF deck: SlideDeck, with linker: SlidePaperLinker) async {
+        guard let article = articles.first(where: { $0.id == deck.sourceID }), Self.supportsReferenceExtraction(article),
+              case .page(_, let path)? = deck.slides.first?.place, await loadCitedPapers(forSourceID: deck.sourceID).isEmpty else { return }
+        await listCitedPapers(await linker.papers(inPDFAt: path).map { Self.citedPaper($0, in: deck.sourceID, on: nil) }, of: deck.sourceID)
+    }
+
+    nonisolated static func citedPaper(_ link: SlidePaperLink, in sourceID: String, on frame: YouTubeSlideFrameContext?) -> VideoCitedPaper {
+        VideoCitedPaper(
+            sourceID: sourceID, title: link.title, authors: link.authors, year: link.year, journal: link.journal,
+            doi: link.doi, url: "https://doi.org/\(link.doi)", slideTimeSeconds: frame?.timeSeconds, slideImagePath: frame?.imagePath
+        )
+    }
+
+    /// Adds what is not in the source's list yet. A row it has stays as it is, a
+    /// dismissed one too; one that a scan could not match becomes the paper it is.
+    func listCitedPapers(_ found: [VideoCitedPaper], of sourceID: String) async {
+        guard !found.isEmpty, !isActiveLibraryReadOnly else { return }
+        do {
+            var listed = try await storage.loadVideoCitedPapers(forSourceID: sourceID)
+            var isChanged = false
+            for paper in found where !listed.contains(where: { $0.dedupKey == paper.dedupKey }) {
+                var row = markingIfAlreadyInLibrary(paper)
+                if let index = listed.firstIndex(where: { Self.isSameCitation($0, as: paper) }) {
+                    row = Self.upgrading(listed[index], to: row)
+                    row.slideTimeSeconds = listed[index].slideTimeSeconds
+                    row.slideImagePath = listed[index].slideImagePath
+                    listed[index] = row
+                } else {
+                    listed.append(row)
+                }
+                try await storage.saveVideoCitedPaper(row)
+                isChanged = true
+            }
+            if isChanged { noteCitedPapersChanged() }
+        } catch {
+            slidePaperLogger.error("Papers of \(sourceID, privacy: .public) could not be listed: \(error.localizedDescription, privacy: .public)")
+        }
+    }
+
+    /// Whether `row`, which no record was found for, was read from the line that names `paper`.
+    nonisolated static func isSameCitation(_ row: VideoCitedPaper, as paper: VideoCitedPaper) -> Bool {
+        guard row.status == .unresolved, row.slideImagePath == paper.slideImagePath,
+              let printed = SlideCitationService.firstAuthorSurname(row.authors),
+              let author = SlideCitationService.firstAuthorSurname(paper.authors) else { return false }
+        return SlideCitationService.surnamesMatch(printed, author) && row.year != nil && SlideCitationService.yearsAgree(row.year, paper.year)
     }
 
     /// Waits for power, an open network and room on the disk. False once stopped.

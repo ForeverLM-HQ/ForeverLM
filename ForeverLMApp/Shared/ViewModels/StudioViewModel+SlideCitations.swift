@@ -153,7 +153,6 @@ extension StudioViewModel {
         do {
             let frames = try await automaticSlideCapture.readSlides(article)
             await saveSlides(SlideFrameExtraction.formatSlideMarkdown(frames), for: sourceID, over: content)
-            linkPapersOnSlidesSoon()
             automaticSlideCapture.outcomes[sourceID] = .done
             slideCitationLogger.info("Took \(frames.filter(\.isShown).count) slide(s) of \(sourceID, privacy: .public)")
         } catch SlideExtractionError.videoShowsNoSlides {
@@ -191,6 +190,7 @@ extension StudioViewModel {
         } catch {
             logger.error("saveSource failed: \(error.localizedDescription, privacy: .public)")
         }
+        listPapersOfNewTalk(sourceID, content: merged)
         return merged
     }
 
