@@ -738,20 +738,6 @@ actor MobileCloudSourceCatalog {
         return ids.compactMap { byID[$0] }
     }
 
-    func memoryStruggleProjection(
-        for item: MemoryItem,
-        limit: Int = 3
-    ) async -> MemoryStruggleProjection {
-        let attempts = await memoryInputs().attempts.filter {
-            $0.memoryItemID == item.id
-        }
-        return MemoryTutorStruggleProjector.project(
-            item: item,
-            attempts: attempts,
-            limit: limit
-        )
-    }
-
     /// Publish a successful phone-authored attempt immediately. The key is the
     /// exact CloudKit record name, so the later zone delta replaces this row
     /// rather than duplicating it. CloudKit remains the durable source of truth.

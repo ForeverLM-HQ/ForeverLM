@@ -67,16 +67,8 @@ struct MobileSiriCommand: Codable, Equatable {
         MobileSiriCommand(action: .askAboutSource, query: question, sourceID: source.id)
     }
 
-    static func listSources(_ query: String? = nil) -> MobileSiriCommand {
-        MobileSiriCommand(action: .listSources, query: query)
-    }
-
     static func playSource(_ title: String, sourceID: String? = nil) -> MobileSiriCommand {
         MobileSiriCommand(action: .playSource, query: title, sourceID: sourceID)
-    }
-
-    static func playLatestSource() -> MobileSiriCommand {
-        MobileSiriCommand(action: .playLatestSource, query: nil)
     }
 
     static func playLatestPaper() -> MobileSiriCommand {
