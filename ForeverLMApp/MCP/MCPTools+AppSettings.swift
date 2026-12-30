@@ -203,7 +203,7 @@ extension MCPDataStore {
         ["control": "Sign in with Apple", "why": "An Apple sign-in sheet only the learner can answer.", "open_settings": "billing"],
         ["control": "Connect a plugin (X, YouTube, Google Drive, Slack, GitHub), in the Plugins place on the icon strip", "why": "The provider's consent page in a browser.", "open_settings": "plugins"],
         ["control": "Pay for ForeverLM, or change or cancel a monthly plan", "why": "Stripe Checkout or the Stripe billing portal.", "open_settings": "billing"],
-        ["control": "Turn on Work without asking, which lets chats change files and run commands on this Mac with no card", "why": "It removes the learner's own check on a chat, so only they turn it on.", "open_settings": "learning"],
+        ["control": "Turn on Work without asking, which lets chats change files and run commands on this Mac with no card", "why": "It removes the learner's own check on a chat, so only they turn it on.", "open_settings": "general"],
         ["control": "Manage team members", "why": "Apple's iCloud sharing sheet.", "open_settings": "data_privacy"],
     ]
 
@@ -378,7 +378,7 @@ extension MCPDataStore {
                     // Turning the asking off is the learner's own act: a chat
                     // steered by a page it read must not do it for them.
                     if try AppSettingEntry.bool($0, "chat.works_without_asking") {
-                        throw MCPError.invalidInput("Only the learner can turn this on, in Settings › Learning › Files and commands. open_settings with pane learning shows it.")
+                        throw MCPError.invalidInput("Only the learner can turn this on, in Settings › Learning › Files and commands. open_settings with pane general shows it.")
                     }
                     Preferences.set(false, for: Prefs.Studio.chatSkipsApprovals)
                 }
@@ -775,7 +775,7 @@ extension MCPDataStore {
                 detail: "The learner's monthly limits on what Claude models may cost on their own Anthropic keys stored at OpenRouter, each as \"dollars@renewal day\": [\"40@1\", \"40@15\"] is $40 a calendar month and $40 from each 15th to the next. Every Claude call counts against every limit, because OpenRouter doesn't say which key paid. A call that could pass a limit is refused, and no other key or model is charged instead. The count is OpenRouter's own and covers every device on this OpenRouter key; it can't see the Anthropic keys used elsewhere. Pass the whole list; [] turns the limits off. It changes what the account may spend, so ask the learner before setting it.",
                 reach: .account,
                 kind: .stringList,
-                preferenceKeys: [Prefs.Spend.claudeLimits.name],
+                preferenceKeys: [Prefs.Spend.claudeLimits.name, Prefs.Spend.claudeReadings.name],
                 read: { ClaudeSpendGuard.shared.settings.limits.map(\.stored) },
                 write: { value in
                     let rows = try AppSettingEntry.strings(value, "billing.claude_limits")
