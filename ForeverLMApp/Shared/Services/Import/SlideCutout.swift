@@ -38,7 +38,10 @@ enum SlideCutout {
         windows = windows.map { refined($0, looks: looks, frame: frame) }
         return looks.indices.map { index in
             guard let look = looks[index] else { return .whole }
-            if let window = windows.first(where: { $0.frames.contains(index) }) { return .cut(window.quad) }
+            if let window = windows.first(where: { $0.frames.contains(index) }), Double(look.width) * bounds(window.quad).width >= smallestSlide {
+                // Next to nothing around it is the edge of a shared window, not a room.
+                return area(window.quad) > 0.92 ? .whole : .cut(window.quad)
+            }
             return showsOnlyPeople(look) ? .notSlide : .whole
         }
     }
@@ -68,6 +71,8 @@ enum SlideCutout {
 
     /// What is kept of a frame once its picture is let go.
     struct Look {
+        /// Of the full picture, in pixels.
+        var width: Int
         var edges: EdgeMap
         var tiles: Tiles
         var text: [TextLine] = []
@@ -84,10 +89,12 @@ enum SlideCutout {
 
     /// The width frames are measured at. The cut itself is refined on the full picture.
     static let measuringWidth = 640
+    /// How many pixels wide a slide must be in the picture to be readable when cut out.
+    static let smallestSlide = 470.0
 
     static func look(_ image: CGImage) -> Look? {
         guard let pixels = Pixels(image, width: measuringWidth) else { return nil }
-        var look = Look(edges: EdgeMap(pixels), tiles: Tiles(pixels))
+        var look = Look(width: image.width, edges: EdgeMap(pixels), tiles: Tiles(pixels))
         look.candidates = quads(in: look.edges)
 
         let text = VNRecognizeTextRequest()
