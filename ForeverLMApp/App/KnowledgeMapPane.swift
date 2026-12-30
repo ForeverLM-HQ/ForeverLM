@@ -294,7 +294,7 @@ struct KnowledgeMapPane: View {
             .task(id: ShownKeyed(paneTabIsShown, "\(map.mapID)|\(vm.knowledgeMapContentSignature(for: map))")) {
                 guard paneTabIsShown else { return }
                 await vm.withWindow(windowState) {
-                    await vm.refreshKnowledgeMapContent(for: map)
+                    guard await vm.refreshKnowledgeMapContentWhenRested(for: map) else { return }
                     vm.task(in: windowState) { await vm.refreshKnowledgeMapFaces() } // Faces (WP-B1)
                     await vm.refreshKnowledgeMapSummaries()
                 }
