@@ -12,10 +12,13 @@ import ImageIO
 /// is cut keeps its file name, since papers and clips are known by it, and the whole
 /// frame stays beside it in `Whole`, so a cut can be made again or taken back.
 enum SlideDeckCutting {
-    /// Whether `SlideCutout.judge` cuts without anyone looking: new captures, and the decks
-    /// stored before. Off until it is good enough on talks it has not seen; until then it
-    /// only proposes, to someone who checks (`StudioViewModel.cutSlides(of:as:judged:)`).
-    static let isAutomatic = false
+    /// Whether slides are cut out as they are captured. The frames `SlideCutout.judge` leaves
+    /// out are hidden and keep their files, because it can take writing on a blackboard
+    /// for a room (2026-12-30, 19 talks it had not seen: no slide dropped, no content lost).
+    static let cutsNewTalks = true
+    /// Whether the decks captured before are cut without anyone looking. They are cut by
+    /// someone who checks them instead (`StudioViewModel.cutSlides(of:as:judged:)`).
+    static let cutsStoredTalks = false
 
     /// In every slide block whose frames went through here. A block without it is an
     /// older one, which `StudioViewModel.cutOutSlidesOfStoredTalks()` still has to do.
@@ -184,8 +187,8 @@ enum SlideDeckCutting {
 
     // MARK: - A deck just taken
 
-    /// The slides among `frames`, cut out, each on screen whenever one of its repeats
-    /// was. Empty when none of them is a slide; the files are then as they were.
+    /// `frames` with the slides cut out, each on screen whenever one of its repeats was, and
+    /// the others marked. Empty when none of them is a slide.
     static func slides(among frames: [SlideFrameExtraction.SlideFrame], judge: Judge = judge) -> [SlideFrameExtraction.SlideFrame] {
         for frame in frames {
             // Left by an earlier capture of the same video, under the same names.
@@ -195,23 +198,15 @@ enum SlideDeckCutting {
         }
         let changes = cutFrames(at: frames.map(\.localImagePath), judge: judge)
         let windows = shownWindows(changes, windows: Dictionary(frames.map { ($0.localImagePath, $0.windows) }, uniquingKeysWith: +))
-        let slides = frames.compactMap { frame -> SlideFrameExtraction.SlideFrame? in
+        let slides = frames.map { frame in
             let change = changes[frame.localImagePath] ?? Change()
-            guard change.isShown else { return nil }
             var slide = frame
             slide.cut = change.cut
+            slide.isShown = change.isShown
             slide.windows = windows[frame.localImagePath] ?? frame.windows
             return slide
         }
-        guard !slides.isEmpty else { return [] }
-        let paths = Set(slides.map(\.localImagePath))
-        for frame in frames where !paths.contains(frame.localImagePath) {
-            guard let path = StorageService.locateSourceFile(frame.localImagePath) else { continue }
-            let file = URL(fileURLWithPath: path)
-            try? FileManager.default.removeItem(at: file)
-            try? FileManager.default.removeItem(at: wholeFrameURL(for: file))
-        }
-        return slides.sorted { ($0.windows.first?.start ?? $0.timeSeconds ?? 0, $0.index) < ($1.windows.first?.start ?? $1.timeSeconds ?? 0, $1.index) }
+        return slides.contains(where: \.isShown) ? slides : []
     }
 
     /// When each kept slide is on screen, with the times of its repeats.
