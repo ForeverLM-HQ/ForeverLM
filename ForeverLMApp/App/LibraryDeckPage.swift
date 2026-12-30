@@ -233,18 +233,18 @@ struct LibraryDeckPage: View {
             .disabled(!row.holdsSlides)
             .accessibilityLabel(opened.contains(row.id) ? "Hide the slides under this one" : "Show the slides under this one")
             .accessibilityHidden(!row.holdsSlides)
-            Button {
-                show(row.id)
-            } label: {
-                LibraryDeckThumb(slide: row.slide)
-                    .overlay {
-                        RoundedRectangle(cornerRadius: 6, style: .continuous)
-                            .strokeBorder(Color.primary.opacity(isShown ? 0.85 : 0.15), lineWidth: isShown ? 2 : 1)
-                    }
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel(row.slide.title)
-            .accessibilityAddTraits(isShown ? .isSelected : [])
+            // A tap, not a Button: a Button can keep the press the drag needs.
+            LibraryDeckThumb(slide: row.slide)
+                .overlay {
+                    RoundedRectangle(cornerRadius: 6, style: .continuous)
+                        .strokeBorder(Color.primary.opacity(isShown ? 0.85 : 0.15), lineWidth: isShown ? 2 : 1)
+                }
+                .contentShape(Rectangle())
+                .onTapGesture { show(row.id) }
+                .accessibilityElement()
+                .accessibilityLabel(row.slide.title)
+                .accessibilityAddTraits(isShown ? [.isButton, .isSelected] : .isButton)
+                .accessibilityAction { show(row.id) }
             .contextMenu { slideMenu(row.id) }
         }
         .padding(.leading, Self.indent(level: row.level))
@@ -319,7 +319,8 @@ struct LibraryDeckPage: View {
                     askedAt = nil
                     LibraryDeckPictures.logger.info("SLIDE_PAGE_DRAWN after=\(String(describing: ContinuousClock.now - asked), privacy: .public)")
                 },
-                menu: { stageMenu(row.id) }
+                menu: { stageMenu(row.id) },
+                dragged: { (.slide(row.id, deckID: deck.id), LibraryDeckPictures.now(row.slide)) }
             )
             // Its picture at once, until its own page is drawn over there.
             if !isLive(row) {

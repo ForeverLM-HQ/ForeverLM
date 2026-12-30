@@ -341,10 +341,7 @@ enum StudioItemDragPayload {
     static func carry(
         _ destination: StudioWindowDestination, on provider: NSItemProvider, besideContent: Bool = false
     ) -> NSItemProvider {
-        let token = UUID().uuidString
-        registered.append(Dragged(token: token, destination: destination, besideContent: besideContent))
-        if registered.count > kept { registered.removeFirst(registered.count - kept) }
-        let data = Data(token.utf8)
+        let data = register(destination, besideContent: besideContent)
         provider.registerDataRepresentation(
             forTypeIdentifier: UTType.windowItem.identifier,
             visibility: .ownProcess
@@ -353,6 +350,20 @@ enum StudioItemDragPayload {
             return nil
         }
         return provider
+    }
+
+    /// The same for a drag AppKit runs.
+    static func pasteboardItem(for destination: StudioWindowDestination) -> NSPasteboardItem {
+        let item = NSPasteboardItem()
+        item.setData(register(destination, besideContent: false), forType: pasteboardType)
+        return item
+    }
+
+    private static func register(_ destination: StudioWindowDestination, besideContent: Bool) -> Data {
+        let token = UUID().uuidString
+        registered.append(Dragged(token: token, destination: destination, besideContent: besideContent))
+        if registered.count > kept { registered.removeFirst(registered.count - kept) }
+        return Data(token.utf8)
     }
 
     /// The thing a drag names. `takesContent` is false for a pane that has its

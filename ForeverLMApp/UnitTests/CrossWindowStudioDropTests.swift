@@ -5,6 +5,8 @@ import Foundation
 import UniformTypeIdentifiers
 import AppKit
 import SQLite3
+import SwiftUI
+import WebKit
 @testable import ForeverLM
 
 @Suite("Cross-window Studio Drops")
@@ -980,5 +982,84 @@ struct DocsFreshChatNavigationTests {
             selectionRange: nil,
             contextExcerpt: nil
         )
+    }
+}
+
+/// The mouse itself, from one window to the other: what a drop handler called
+/// by a test can't show is whether the drag starts, and reaches the pane at all.
+/// It takes the pointer, so it runs on a cloud machine only.
+@Suite("Dragging between two windows with the mouse", .serialized, .enabled(if: NSUserName() == "runner"))
+@MainActor
+struct WindowMouseDragTests {
+    enum Held: String, CaseIterable { case row, button, slideOnStage }
+
+    @Test("A thing picked up in one window opens in the pane of the other it is let go on", arguments: Held.allCases)
+    func dragsAcross(_ held: Held) async throws {
+        let dragged = StudioWindowDestination.slide("slide-7", deckID: "deck-cells")
+        var opened: StudioPaneDropDestination?
+        let from = window(at: 100), to = window(at: 560)
+        defer { from.close(); to.close() }
+        var dragOut: SlideDragOut?
+        switch held {
+        case .row:
+            from.contentView = NSHostingView(rootView: Color.blue.contentShape(Rectangle()).onTapGesture {}
+                .onDrag { StudioItemDragPayload.carry(dragged, on: NSItemProvider()) })
+        case .button:
+            from.contentView = NSHostingView(rootView: Button {} label: { Color.blue.contentShape(Rectangle()) }.buttonStyle(.plain)
+                .onDrag { StudioItemDragPayload.carry(dragged, on: NSItemProvider()) })
+        case .slideOnStage:
+            let page = WKWebView(frame: .zero)
+            page.loadHTMLString("<body style='background:#ccc'>", baseURL: nil)
+            from.contentView = page
+            let out = SlideDragOut { (dragged, nil) }
+            out.watch(page)
+            dragOut = out
+        }
+        defer { dragOut?.stop() }
+        // A web page fills the pane, as a deck does: it would take the drag.
+        let pane = NSView(), under = WKWebView(frame: .zero), over = StudioPaneReplaceDropView(frame: .zero)
+        to.contentView = pane
+        for view in [under, over] as [NSView] {
+            view.frame = pane.bounds
+            view.autoresizingMask = [.width, .height]
+            pane.addSubview(view)
+        }
+        over.paneID = UUID()
+        over.onDrop = { destination, _ in opened = destination }
+        NSApp.activate(ignoringOtherApps: true)
+        for window in [to, from] { window.makeKeyAndOrderFront(nil) }
+        try await Task.sleep(for: .seconds(1))
+
+        let start = point(in: from), end = point(in: to)
+        post(.mouseMoved, start)
+        try await Task.sleep(for: .milliseconds(200))
+        post(.leftMouseDown, start)
+        try await Task.sleep(for: .milliseconds(200))
+        dragOut?.arm()
+        for step in 1...30 {
+            let part = CGFloat(step) / 30
+            post(.leftMouseDragged, CGPoint(x: start.x + (end.x - start.x) * part, y: start.y + (end.y - start.y) * part))
+            try await Task.sleep(for: .milliseconds(30))
+        }
+        try await Task.sleep(for: .milliseconds(300))
+        post(.leftMouseUp, end)
+        for _ in 0..<30 where opened == nil { try await Task.sleep(for: .milliseconds(100)) }
+        #expect(opened == .item(dragged))
+    }
+
+    private func window(at x: CGFloat) -> NSWindow {
+        let window = NSWindow(contentRect: NSRect(x: x, y: 200, width: 400, height: 300), styleMask: [.titled], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.level = .floating
+        return window
+    }
+
+    /// The middle of a window, from the top left of the screen.
+    private func point(in window: NSWindow) -> CGPoint {
+        CGPoint(x: window.frame.midX, y: (NSScreen.screens.first?.frame.maxY ?? 0) - window.frame.midY)
+    }
+
+    private func post(_ type: CGEventType, _ point: CGPoint) {
+        CGEvent(mouseEventSource: nil, mouseType: type, mouseCursorPosition: point, mouseButton: .left)?.post(tap: .cghidEventTap)
     }
 }
