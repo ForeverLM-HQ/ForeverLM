@@ -153,6 +153,10 @@ extension Prefs {
         /// (the one list a goal or an idea is in), `SpaceLists`. Per member.
         static let spaceList = AccountFamily<String, Any?>(prefix: "spaceList.", coding: .any)
         static let spaceListItem = AccountFamily<String, Any?>(prefix: "spaceListItem.", coding: .any)
+        /// `slideDeck.<deckID>` (a deck of slides in the Space: its name, made
+        /// time, Trash mark and its slides in order with their nesting),
+        /// `LibraryDecks`. Per member.
+        static let slideDeck = AccountFamily<String, Any?>(prefix: "slideDeck.", coding: .any)
         /// `reader.pdfRotations.<sourceID>` — the pages of one PDF source the
         /// learner turned, as JSON `{"<page>": <degrees>}`
         /// (`PDFPageRotations`). The file in the library is never rewritten for
@@ -260,6 +264,7 @@ extension Prefs {
             mapLayoutPart.erased,
             spaceList.erased,
             spaceListItem.erased,
+            slideDeck.erased,
             pdfRotations.erased,
             siteRecall.erased,
             conceptRequest.erased,

@@ -184,6 +184,8 @@ struct ArtifactsHomePane: View {
             vm.openCanvas(item.id, in: windowState)
         case .list:
             select(.list(item.id))
+        case .deck:
+            select(.deck(item.id))
         case .image:
             select(.images)
         }

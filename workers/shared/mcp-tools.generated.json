@@ -2824,7 +2824,7 @@
     "readOnlyHint" : false
   },
   {
-    "description" : "Delete a slide from the library for good, on the learner's word: it goes from every canvas that holds it. To only take it off a canvas, use take_off_canvas.",
+    "description" : "Delete a slide from the library for good, on the learner's word: it goes from every deck and canvas that holds it. To only take it out of a deck, use save_slide_deck with remove; off a canvas, take_off_canvas.",
     "inputSchema" : {
       "properties" : {
         "slide" : {
@@ -2838,6 +2838,23 @@
       "type" : "object"
     },
     "name" : "delete_slide",
+    "readOnlyHint" : false
+  },
+  {
+    "description" : "Delete a deck of slides forever, on the learner's explicit word: the deck, its place in a space and its pin go, on every device. Its slides are not deleted; they stay in the library and on their canvases. Only a deck already in Trash can be deleted (save_slide_deck with in_trash true first). This cannot be undone.",
+    "inputSchema" : {
+      "properties" : {
+        "deck_id" : {
+          "description" : "Deck ID from list_slide_decks, of a deck in Trash.",
+          "type" : "string"
+        }
+      },
+      "required" : [
+        "deck_id"
+      ],
+      "type" : "object"
+    },
+    "name" : "delete_slide_deck",
     "readOnlyHint" : false
   },
   {
@@ -5610,7 +5627,7 @@
     "readOnlyHint" : true
   },
   {
-    "description" : "Read one slide: its title, sources, page (html), the paths of its other files, and the canvases that hold it. Pass path to read one of the other files. Read a slide already in the deck before making another, so they look and work the same.",
+    "description" : "Read one slide: its title, sources, page (html), the paths of its other files, and the decks and canvases that hold it. Pass path to read one of the other files. Read a slide already in the deck before making another, so they look and work the same.",
     "inputSchema" : {
       "properties" : {
         "path" : {
@@ -5628,6 +5645,27 @@
       "type" : "object"
     },
     "name" : "get_slide",
+    "readOnlyHint" : true
+  },
+  {
+    "description" : "Read a deck: its name and its slides in order, each with slide_id, title and level (0 for a slide under no other, 1 for one under the level 0 slide before it, and so on). get_slide reads one slide's page.",
+    "inputSchema" : {
+      "properties" : {
+        "deck_id" : {
+          "description" : "Deck ID from list_slide_decks.",
+          "type" : "string"
+        },
+        "under" : {
+          "description" : "Only this slide and everything under it: a slide_id or item_id.",
+          "type" : "string"
+        }
+      },
+      "required" : [
+        "deck_id"
+      ],
+      "type" : "object"
+    },
+    "name" : "get_slide_deck",
     "readOnlyHint" : true
   },
   {
@@ -7326,6 +7364,27 @@
       "type" : "object"
     },
     "name" : "list_slack_channels",
+    "readOnlyHint" : true
+  },
+  {
+    "description" : "List the learner's decks of slides, shown under Slides in their Space: a book's or a topic's slides as one item. Returns each deck's deck_id, name, how many slides it has, created_at and updated_at, the space it is in (space_id and name) if any, and whether it is pinned or in Trash. The slides of a talk or a PDF in the library are listed under Slides by the app itself and are not decks here until one is made of them (save_slide_deck with source_id).",
+    "inputSchema" : {
+      "properties" : {
+        "include_trash" : {
+          "description" : "Also list the decks in Trash. Defaults to false.",
+          "type" : "boolean"
+        },
+        "query" : {
+          "description" : "Only decks whose name holds every one of these words.",
+          "type" : "string"
+        }
+      },
+      "required" : [
+
+      ],
+      "type" : "object"
+    },
+    "name" : "list_slide_decks",
     "readOnlyHint" : true
   },
   {
@@ -10290,11 +10349,123 @@
     "readOnlyHint" : false
   },
   {
-    "description" : "Save slides in ForeverLM, or change ones saved before. A slide is kept in the learner's library, syncs through their own iCloud and is shown on a canvas. It is written in HTML, so it can be clicked and can move: pass title and html, either the slide's own markup (ForeverLM wraps it in a 16:9 page) or a whole page that holds exactly one element with an id and data-canvas=\"<title>\". files are the style sheets, scripts and pictures its page loads by relative path; shared_files are added to every slide of the call, so a deck shares one style without sending it again for each. One slide shows one thing. Never put several slides in one: no tabs, no named parts or numbered steps, no Next and Back, no switch that replaces the picture or the text with another. What would be a second part is a slide of its own, put under this one. Interaction and animation are welcome when they bring that one picture to life: a slider that moves it, a build-up, a moving part, a control that changes one thing in it. A slide is an item of its own, made with save_slides and never as a site or a page of one: a single 16:9 element with an id and data-canvas=\"<its title>\"; the Canvas shows that element and nothing else. Before making or changing one, read a slide already in the deck (get_slide) and the shared style and script files it loads, and reuse them, so every slide looks and works the same; an older slide with tabs or steps in it is no example to follow: add no part to it, and split it into slides when you are asked to rework it. Give it a plain title that says what it shows, never a catchy one, and one sentence or one short paragraph to take in at a time; more detail is another slide put under it, with under in save_slides, or canvas_region (action create) and under for one already saved. Sources sit behind one small icon in the bottom right corner, a button with no word on it (its accessible name is Sources), which opens a small window in that corner and closes again on a click outside it or Escape; list each source there as its library link, not along the foot of the slide. Keep the corners and edges clear of all other small text: no back link or section name such as < Trade-offs, since the Canvas already shows where the slide sits, and no tag such as Schematic. A limit the learner needs in order to read the picture goes in the slide's sentence; credits and methods go in the Sources window. Nothing opens or appears on hover. Never add a title, subtitle, dot or caption under a slide on the Canvas, or a title or a colored region around the slides under it. Pass on_canvas true to put the new slides on the open canvas, together where there is room, and under to put one below another slide: the slide_id or item_id of a slide on the open canvas, or the key of an earlier slide in the same call, so a slide and its deeper slides are saved in one call. Leave both out when the learner did not ask for the slides on a canvas. For many slides at once, write them to a folder on the Mac that answers and pass folder instead of slides: it holds slides.json, {\"shared\": \"shared\", \"slides\": [{\"key\", \"title\", \"folder\", \"sources\", \"under\"}]}, where each slide's folder holds its index.html and what that loads, shared (optional) names a folder whose files every slide gets, key is that slide's own name and under the key of an earlier one, used with on_canvas; an entry with slide, a slide_id or item_id, changes that saved slide where it is, its folder replacing all its files. One call saves up to limit of them in order and answers how many remain; call it again with the same folder until none do. The keys already saved are kept in slides.saved.json there and are skipped. To change a slide, pass slide and only what changes: its other files are kept, remove_files drops named ones. For one part of it, edit_slide is shorter. Returns each slide's slide_id and item_id (its card on a canvas).",
+    "description" : "Make a deck of slides in the learner's Space, or change one. The slides of one book or topic belong in a deck; a canvas is for the bigger picture, where slides of different decks are joined, and a slide can be in a deck and on a canvas at once. Pass name for a new deck, deck_id to change one. Put saved slides in it with add, each at the end or under another slide of the deck. Pass canvas_id to take in the slides of a canvas in the order and nesting it shows them, with top_slide only that slide and everything under it; source_id to take in the slides a talk or a PDF of slides in the library has, as they are; or pdf_path, a PDF of slides on the Mac that answers, to take in every page as a slide, with nothing else added to the library. One call makes up to limit new slides from a source or a PDF and answers how many remain: call it again with the returned deck_id and the same source_id or pdf_path until none do. All of these go at the end. slides sets the whole deck, in order. The canvas, the source and the slides themselves are not changed. New slides are written with save_slides, whose deck puts them here in the same call. Returns the deck, how many slides came in, and how many could not.",
+    "inputSchema" : {
+      "properties" : {
+        "add" : {
+          "description" : "Saved slides to put in, in order; one in the deck already moves, with what is under it.",
+          "items" : {
+            "properties" : {
+              "after" : {
+                "description" : "Or the slide of the deck it goes after, on the same level: a slide_id or item_id.",
+                "type" : "string"
+              },
+              "slide" : {
+                "description" : "The slide: a slide_id or item_id.",
+                "type" : "string"
+              },
+              "under" : {
+                "description" : "The slide of the deck it goes under, as the last one there: a slide_id or item_id.",
+                "type" : "string"
+              }
+            },
+            "required" : [
+              "slide"
+            ],
+            "type" : "object"
+          },
+          "type" : "array"
+        },
+        "canvas_id" : {
+          "description" : "Take in the slides of this canvas, from list_canvases.",
+          "type" : "string"
+        },
+        "deck_id" : {
+          "description" : "The deck to change, from list_slide_decks. Leave it out for a new one.",
+          "type" : "string"
+        },
+        "in_trash" : {
+          "description" : "Move it to Trash (true) or restore it (false). Its slides stay in the library and on their canvases.",
+          "type" : "boolean"
+        },
+        "limit" : {
+          "description" : "With source_id or pdf_path: how many new slides to make in this call (default 40, at most 200).",
+          "type" : "integer"
+        },
+        "name" : {
+          "description" : "What the slides are about, in plain words, such as the book's title. Required for a new deck.",
+          "type" : "string"
+        },
+        "pdf_path" : {
+          "description" : "Take in every page of this PDF, inside Desktop, Documents, Downloads or the library. With source_id too, the slides name that source, for a source whose own file is not the PDF.",
+          "type" : "string"
+        },
+        "pinned" : {
+          "description" : "Pin it in the Space sidebar (true) or unpin it (false).",
+          "type" : "boolean"
+        },
+        "remove" : {
+          "description" : "Slides to take out of the deck, by slide_id or item_id. They stay in the library, and what was under one moves up a level.",
+          "items" : {
+            "type" : "string"
+          },
+          "type" : "array"
+        },
+        "slides" : {
+          "description" : "The whole deck, in order, in place of what it holds.",
+          "items" : {
+            "properties" : {
+              "level" : {
+                "description" : "0 (the default) for a slide under no other, 1 for one under the level 0 slide before it, and so on.",
+                "type" : "integer"
+              },
+              "slide" : {
+                "description" : "The slide: a slide_id or item_id.",
+                "type" : "string"
+              }
+            },
+            "required" : [
+              "slide"
+            ],
+            "type" : "object"
+          },
+          "type" : "array"
+        },
+        "source_id" : {
+          "description" : "Take in the slides of this video, recording or PDF of slides.",
+          "type" : "string"
+        },
+        "space_id" : {
+          "description" : "A space ID from list_spaces to file it in, or \"\" to take it out of every space.",
+          "type" : "string"
+        },
+        "top_slide" : {
+          "description" : "With canvas_id: only this slide and everything under it: a slide_id or item_id.",
+          "type" : "string"
+        },
+        "web_address" : {
+          "description" : "With pdf_path: where the PDF is on the web, which a slide's Sources icon opens.",
+          "type" : "string"
+        }
+      },
+      "required" : [
+
+      ],
+      "type" : "object"
+    },
+    "name" : "save_slide_deck",
+    "readOnlyHint" : false
+  },
+  {
+    "description" : "Save slides in ForeverLM, or change ones saved before. A slide is kept in the learner's library, syncs through their own iCloud and is shown in a deck, on a canvas, or both. It is written in HTML, so it can be clicked and can move: pass title and html, either the slide's own markup (ForeverLM wraps it in a 16:9 page) or a whole page that holds exactly one element with an id and data-canvas=\"<title>\". files are the style sheets, scripts and pictures its page loads by relative path; shared_files are added to every slide of the call, so a deck shares one style without sending it again for each. One slide shows one thing. Never put several slides in one: no tabs, no named parts or numbered steps, no Next and Back, no switch that replaces the picture or the text with another. What would be a second part is a slide of its own, put under this one. Interaction and animation are welcome when they bring that one picture to life: a slider that moves it, a build-up, a moving part, a control that changes one thing in it. A slide is an item of its own, made with save_slides and never as a site or a page of one: a single 16:9 element with an id and data-canvas=\"<its title>\"; the Canvas shows that element and nothing else. Before making or changing one, read a slide already in the deck (get_slide) and the shared style and script files it loads, and reuse them, so every slide looks and works the same; an older slide with tabs or steps in it is no example to follow: add no part to it, and split it into slides when you are asked to rework it. Give it a plain title that says what it shows, never a catchy one, and one sentence or one short paragraph to take in at a time; more detail is another slide put under it, with under in save_slides, or canvas_region (action create) and under for one already saved. Sources sit behind one small icon in the bottom right corner, a button with no word on it (its accessible name is Sources), which opens a small window in that corner and closes again on a click outside it or Escape; list each source there as its library link, not along the foot of the slide. Keep the corners and edges clear of all other small text: no back link or section name such as < Trade-offs, since the Canvas already shows where the slide sits, and no tag such as Schematic. A limit the learner needs in order to read the picture goes in the slide's sentence; credits and methods go in the Sources window. Nothing opens or appears on hover. Never add a title, subtitle, dot or caption under a slide on the Canvas, or a title or a colored region around the slides under it. The slides of one book or topic belong in a deck of their own, under Slides in the learner's Space: pass deck, the deck_id from save_slide_deck or list_slide_decks, and the new slides go into it in order; no canvas is needed. Pass on_canvas true instead to put them on the open canvas, together where there is room, when the learner asks for them there. under puts one below another slide: the slide_id or item_id of a slide already in the deck (or, without deck, on the open canvas), or the key of an earlier slide in the same call, so a slide and its deeper slides are saved in one call. Leave all three out to only save the slides. For many slides at once, write them to a folder on the Mac that answers and pass folder instead of slides: it holds slides.json, {\"shared\": \"shared\", \"slides\": [{\"key\", \"title\", \"folder\", \"sources\", \"under\"}]}, where each slide's folder holds its index.html and what that loads, shared (optional) names a folder whose files every slide gets, key is that slide's own name and under the key of an earlier one, used with deck or on_canvas; an entry with slide, a slide_id or item_id, changes that saved slide where it is, its folder replacing all its files. One call saves up to limit of them in order and answers how many remain; call it again with the same folder until none do. The keys already saved are kept in slides.saved.json there and are skipped. To change a slide, pass slide and only what changes: its other files are kept, remove_files drops named ones. For one part of it, edit_slide is shorter. Returns each slide's slide_id and item_id (its card on a canvas).",
     "inputSchema" : {
       "properties" : {
         "canvas_id" : {
           "description" : "The canvas to work on, from list_canvases. Pass it in every call. Without it a call works on the one the learner has open, and is refused when your app worked on another lately.",
+          "type" : "string"
+        },
+        "deck" : {
+          "description" : "The deck the new slides go into: a deck_id from save_slide_deck or list_slide_decks. Not with on_canvas.",
           "type" : "string"
         },
         "folder" : {
@@ -10306,7 +10477,7 @@
           "type" : "integer"
         },
         "on_canvas" : {
-          "description" : "Put the new slides on the open canvas. Default false; a slide with under is put there anyway.",
+          "description" : "Put the new slides on the open canvas. Default false; without deck, a slide with under is put there anyway.",
           "type" : "boolean"
         },
         "shared_files" : {
@@ -10392,7 +10563,7 @@
                 "type" : "string"
               },
               "under" : {
-                "description" : "The slide it goes under on the open canvas: a slide_id or item_id there, or the key of an earlier slide in this call.",
+                "description" : "The slide it goes under in the deck, or without deck on the open canvas: a slide_id or item_id there, or the key of an earlier slide in this call.",
                 "type" : "string"
               }
             },

@@ -710,6 +710,11 @@ class StudioViewModel {
     /// are its only writers.
     var spaceLists = SpaceListRows.read()
 
+    /// The learner's decks of slides in the Space: mirrors the `slideDeck.*`
+    /// rows (`LibraryDecks`), reseeded in `reloadSyncedPreferences`. The
+    /// `StudioViewModel+LibraryDecks` actions are its only writers.
+    var libraryDecks = LibraryDeckRows.read()
+
     /// Which page each nested page is under: mirrors the `page.parent.*` rows
     /// (`PageParents`), reseeded in `reloadSyncedPreferences`. `setPageParent`
     /// is its one writer.
@@ -1085,7 +1090,7 @@ class StudioViewModel {
         }
     }
     /// The library's slides (`Slide`), which no list of pages or sites holds:
-    /// they are on canvases. Read with `artifacts`; empty in a team's library.
+    /// they are in decks and on canvases. Read with `artifacts`; empty in a team's library.
     var slides: [Slide] = []
 
     func slide(id: String) -> Slide? { slides.first { $0.id == id } }

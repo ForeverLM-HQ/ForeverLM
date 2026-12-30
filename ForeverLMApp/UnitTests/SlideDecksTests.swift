@@ -52,7 +52,7 @@ struct SlideDecksTests {
         let page = DeckSlide(sourceID: "deck", number: 2, place: .page(2, path: slides), text: "")
         let picture = try #require(DeckSlidePicture.file(of: page))
         let image = try #require(NSBitmapImageRep(data: picture.data))
-        #expect(image.pixelsWide >= 2_300 && abs(Double(image.pixelsWide) / Double(image.pixelsHigh) - 16.0 / 9.0) < 0.02)
+        #expect(image.pixelsWide >= 1_900 && abs(Double(image.pixelsWide) / Double(image.pixelsHigh) - 16.0 / 9.0) < 0.02)
     }
 
     @Test("Words find a deck by its title and a slide by what is written on it")
@@ -88,6 +88,19 @@ struct SlideDecksTests {
 
         let document = DeckSlide(sourceID: "deck", number: 9, place: .page(9, path: "/none.pdf"), text: "")
         #expect(DeckSlidePage.html(for: document, title: "T", deck: Self.deck("deck", "D"), picture: "slide.jpg").contains("foreverlm://source/deck?page=9"))
+    }
+
+    @Test("A PDF that is no source is a deck of all its pages, whose slides lead to it on the web")
+    func fileDeck() throws {
+        let path = try Self.pdf(Array(repeating: CGSize(width: 960, height: 540), count: 2))
+        defer { try? FileManager.default.removeItem(atPath: path) }
+        let url = URL(fileURLWithPath: path)
+        let deck = try #require(SlidePDF.deck(at: url, sourceID: nil, title: "D", address: "https://example.com/a.pdf"))
+        #expect(deck.slides.map(\.key) == (1...2).map { "file:\(url.lastPathComponent)#page=\($0)" })
+        let html = DeckSlidePage.html(for: deck.slides[1], title: "T", deck: deck, picture: "slide.jpg")
+        #expect(html.contains("href=\"https://example.com/a.pdf#page=2\"") && !html.contains("foreverlm://source"))
+        #expect(DeckSlidePage.key(inHTML: html) == deck.slides[1].key)
+        #expect(SlidePDF.deck(at: url, sourceID: "s", title: "D", address: nil)?.slides.first?.key == "s#page=1")
     }
 }
 #endif

@@ -293,6 +293,8 @@ enum StudioWindowDestination: Equatable {
     case canvas(String)
     /// One list of goals or ideas, shown in the Space.
     case spaceList(String)
+    /// One deck of slides, shown in the Space.
+    case deck(String)
     /// The Atlas pane, showing the Atlas on screen.
     case atlas
     /// The Memory pane's To Check, over one notebook (its Notebook id) or,
@@ -327,6 +329,7 @@ enum StudioWindowDestination: Equatable {
         case .knowledgeMap: return "Canvas"
         case .canvas: return "canvas"
         case .spaceList: return "list"
+        case .deck: return "deck"
         case .atlas: return "Atlas"
         case .cardsToCheck: return "cards to check"
         case .memoryReview: return "Memory"
@@ -371,6 +374,7 @@ enum StudioWindowDestination: Equatable {
             case .knowledgeMap: vm.openKnowledgeMap()
             case .canvas(let id): vm.openCanvas(id)
             case .spaceList(let id): vm.openSpaceList(id, in: target)
+            case .deck(let id): vm.openLibraryDeck(id, in: target)
             case .atlas: vm.openAtlasPane(in: target)
             case .cardsToCheck(let notebookID):
                 vm.openCardsToCheck(scope: notebookID.map { .notebook($0) } ?? .allNotebooks)

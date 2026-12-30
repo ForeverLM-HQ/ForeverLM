@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Slide</title>
+<!-- One slide of a deck, live and as large as fits (`LibraryDeckStage`). Each
+     slide is its own page in a frame, shown alone by `figureFocusScript` and
+     measured by `canvasLiveScript`, laid out as wide as its photograph is and
+     scaled. The slide before stays up until the next one is drawn. -->
+<style>
+html,body{margin:0;height:100%;overflow:hidden;background:transparent}
+.slide{position:absolute;overflow:hidden;transform-origin:0 0;background:#fff;border-radius:10px;visibility:hidden}
+.slide.shown{visibility:visible}
+.slide iframe{position:absolute;left:-8px;top:-8px;border:0}
+</style>
+</head>
+<body>
+<script>
+(() => {
+  // The page's width when the Mac photographs it, and the margin the frame
+  // keeps around the slide, which is cut off here.
+  const PAGE_W = 1120, MARGIN = 8, PATIENCE = 4000
+  let shown = null, coming = null
+  const tell = message => window.webkit?.messageHandlers?.deckStage?.postMessage(message)
+
+  function lay(s) {
+    if (!s) return
+    const w = PAGE_W - 2 * MARGIN, h = s.h || w * 9 / 16
+    const k = Math.min(innerWidth / w, innerHeight / h)
+    s.wrap.style.width = w + 'px'
+    s.wrap.style.height = h + 'px'
+    s.frame.style.width = PAGE_W + 'px'
+    s.frame.style.height = h + 2 * MARGIN + 'px'
+    s.k = k
+    s.x = (innerWidth - w * k) / 2
+    s.y = (innerHeight - h * k) / 2
+    s.wrap.style.transform = `translate(${s.x}px,${s.y}px) scale(${k})`
+  }
+  function reveal(s) {
+    if (s !== coming) return
+    const had = shown && document.activeElement === shown.frame
+    shown?.wrap.remove()
+    shown = s
+    coming = null
+    s.wrap.classList.add('shown')
+    if (had) s.frame.focus()
+  }
+  window.showSlide = (url, title) => {
+    if ((coming || shown)?.url === url) return
+    coming?.wrap.remove()
+    coming = null
+    if (!url) { shown?.wrap.remove(); shown = null; return }
+    // Back to the slide still up before the next one came.
+    if (shown?.url === url) return
+    const wrap = document.createElement('div'), frame = document.createElement('iframe')
+    wrap.className = 'slide'
+    frame.setAttribute('sandbox', 'allow-scripts allow-forms allow-pointer-lock allow-popups')
+    frame.setAttribute('scrolling', 'no')
+    frame.title = title || 'Slide'
+    const s = coming = { url, wrap, frame, h: 0 }
+    frame.addEventListener('load', () => setTimeout(reveal, PATIENCE, s))
+    frame.src = url
+    wrap.append(frame)
+    lay(s)
+    document.body.append(wrap)
+  }
+  addEventListener('resize', () => { lay(shown); lay(coming) })
+  addEventListener('message', event => {
+    const s = [shown, coming].find(s => s && s.frame.contentWindow === event.source)
+    if (!s || !event.data) return
+    if (typeof event.data.foreverlmDeckKey === 'string') tell({ key: event.data.foreverlmDeckKey })
+    const d = event.data.foreverlmLive
+    if (!d) return
+    if (typeof d.h === 'number') {
+      const h = Math.max(20, Math.min(4000, Math.ceil(d.h))) - 2 * MARGIN
+      if (Math.abs(h - s.h) > 1) { s.h = h; lay(s) }
+    }
+    if (d.ready === true) reveal(s)
+    if (d.menu && s === shown) tell({ menu: { x: s.x + (d.menu.x - MARGIN) * s.k, y: s.y + (d.menu.y - MARGIN) * s.k } })
+  })
+  addEventListener('keydown', event => {
+    if (event.metaKey || event.ctrlKey || event.altKey) return
+    if (!/^(Arrow(Left|Right|Up|Down)|Page(Up|Down)|Home|End)$/.test(event.key)) return
+    event.preventDefault()
+    tell({ key: event.key })
+  })
+  addEventListener('contextmenu', event => { event.preventDefault(); tell({ menu: { x: event.clientX, y: event.clientY } }) })
+  tell({ ready: true })
+})()
+</script>
+</body>
+</html>
