@@ -495,6 +495,12 @@ enum SlideFrameExtraction {
         let seconds: Double
         /// The slide in the frame, where only that is kept.
         var cut: SlideCutout.Quad?
+
+        // Written out: a CGPoint hashes only from macOS 15 on.
+        func hash(into hasher: inout Hasher) {
+            hasher.combine(relativePath)
+            hasher.combine(seconds)
+        }
     }
 
     /// The frames of `slides` this Mac does not hold, with the second each
