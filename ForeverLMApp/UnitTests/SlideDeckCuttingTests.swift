@@ -170,6 +170,40 @@ struct SlideDeckCuttingTests {
         await vm.cutOutSlidesOfStoredTalks()
     }
 
+    @Test("Cuts made by eye are read, applied to the slides they name, and taken back")
+    func cutsByEye() async throws {
+        let cuts = try MCPDataStore.slideCuts([
+            ["slides": "1-2", "corners": [0.5, 0, 1, 0, 1, 0.5, 0.5, 0.5]], ["slides": "4", "no_slide": true],
+        ] as [[String: Any]])
+        #expect(cuts == [1: .cut(Self.corner), 2: .cut(Self.corner), 4: .notSlide])
+        #expect(throws: (any Error).self) { try MCPDataStore.slideCuts([["slides": "1", "corners": [1, 0, 0, 0, 0, 1, 1, 1]]] as [[String: Any]]) }
+
+        let root = Self.temporaryFolder()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let service = StorageService(storeRoot: root)
+        var video = StudioArticle(url: "https://www.youtube.com/watch?v=eye-\(UUID().uuidString.prefix(6))", title: "Talk", sourceType: .video)
+        let frames = try Self.frames([1, 2, 3, 4], in: root.appendingPathComponent("talk"))
+        video.content = Self.storedText(frames)
+        video.state = .ready
+        try await service.saveSource(video)
+        let vm = StudioViewModel(storageService: service, observeCloudKitChanges: false)
+        vm.articles = [video]
+        vm.hasCompletedInitialQueueLoad = true
+
+        #expect(try await vm.cutSlides(of: video.id, as: cuts) == 3)
+        var parsed = YouTubeSlideContentParser.parse(try #require(await service.loadSourceContent(video.id)))
+        #expect(parsed.displaySlides.map(\.index) == [1, 2, 3])
+        #expect(parsed.displaySlides.map(\.cut) == [Self.corner, Self.corner, nil])
+        #expect(SlideDeckCutting.picture(at: frames[0].localImagePath, whole: true)?.width == 640)
+        #expect((SlideDeckCutting.picture(at: frames[0].localImagePath, whole: false)?.width ?? 640) < 640)
+
+        #expect(try await vm.cutSlides(of: video.id, as: [1: .whole, 4: .whole]) == 4)
+        parsed = YouTubeSlideContentParser.parse(try #require(await service.loadSourceContent(video.id)))
+        #expect(parsed.displaySlides.map(\.cut) == [nil, Self.corner, nil, nil])
+        #expect(SlideDeckCutting.picture(at: frames[0].localImagePath, whole: false)?.width == 640)
+        await #expect(throws: (any Error).self) { try await vm.cutSlides(of: video.id, as: [9: .whole]) }
+    }
+
     @Test("Beside the video, the slide it stands on is marked")
     func rail() {
         let slides = (1...3).map {

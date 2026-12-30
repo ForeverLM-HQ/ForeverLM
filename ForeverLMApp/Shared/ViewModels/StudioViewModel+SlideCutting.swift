@@ -68,31 +68,103 @@ extension StudioViewModel {
 
         // The text can have changed meanwhile (its chapters, a paper scan).
         guard let current = await storage.loadSourceContent(sourceID),
-              SlideFrameExtraction.containsSlideSection(current), !current.contains(SlideDeckCutting.marker),
-              let index = articles.firstIndex(where: { $0.id == sourceID }) else { return }
-        let applied = SlideDeckCutting.applying(changes, to: current)
-        let text = applied ?? StoredSlideFrames.removed(from: current)
-        var saved = articles[index]
-        saved.content = text
-        saved.wordCount = text.split(separator: " ").count
+              SlideFrameExtraction.containsSlideSection(current), !current.contains(SlideDeckCutting.marker) else { return }
         do {
-            try await storage.saveSourceKeepingDerivedData(saved)
+            try await saveCutDeck(changes, of: slides, sourceID: sourceID, content: current)
         } catch {
             capture.uncut.insert(sourceID)
             slideCuttingLogger.error("The cut deck of \(sourceID, privacy: .public) could not be saved: \(error.localizedDescription, privacy: .public)")
-            return
         }
-        if applied == nil, YouTubeTranscriptService.isYouTubeURL(article.url) { Self.rememberVideoWithoutSlides(sourceID) }
+    }
+
+    enum SlideCuttingError: LocalizedError {
+        case noSlides, busy, unknownFrames([Int]), missingPictures([Int])
+
+        var errorDescription: String? {
+            switch self {
+            case .noSlides: "This source has no captured slides."
+            case .busy: "The slides of this source are being cut right now. Try again in a minute."
+            case .unknownFrames(let numbers): "Nothing was changed: there are no slides numbered \(numbers.map(String.init).joined(separator: ", "))."
+            case .missingPictures(let numbers): "Nothing was changed: the pictures of slides \(numbers.map(String.init).joined(separator: ", ")) are not on this Mac and could not be fetched again."
+            }
+        }
+    }
+
+    /// Cuts a stored deck as someone who looked at it says, by slide number; a slide not
+    /// named stays as it is. Cut from the whole frames, so a cut can be corrected or taken
+    /// back. Returns the slides the deck shows now: none when no frame is a slide, and the
+    /// video then loses its slides.
+    func cutSlides(of sourceID: String, as verdicts: [Int: SlideCutout.Verdict]) async throws -> Int {
+        let capture = automaticSlideCapture
+        guard capture.cutting.insert(sourceID).inserted else { throw SlideCuttingError.busy }
+        defer { capture.cutting.remove(sourceID) }
+        guard let article = articles.first(where: { $0.id == sourceID }),
+              let content = await storage.loadSourceContent(sourceID),
+              SlideFrameExtraction.containsSlideSection(content) else { throw SlideCuttingError.noSlides }
+        let frames = YouTubeSlideContentParser.parse(content).slides
+        let unknown = Set(verdicts.keys).subtracting(frames.map(\.index))
+        guard unknown.isEmpty else { throw SlideCuttingError.unknownFrames(unknown.sorted()) }
+        await SlideFrameRestorer.shared.restore(frames.filter { verdicts[$0.index] != .notSlide }, of: article, storage: storage)
+
+        let (here, missing) = frames.reduce(into: ([YouTubeSlideFrameContext](), [Int]())) { found, frame in
+            if StorageService.locateSourceFile(frame.imagePath) != nil {
+                found.0.append(frame)
+            } else if let verdict = verdicts[frame.index], verdict != .notSlide {
+                found.1.append(frame.index)
+            }
+        }
+        guard missing.isEmpty else { throw SlideCuttingError.missingPictures(missing) }
+        let decided = here.map { frame in
+            verdicts[frame.index] ?? (frame.isNonSlide ? .notSlide : frame.cut.map { .cut($0) } ?? .whole)
+        }
+        let paths = here.map(\.imagePath)
+        var changes = await Task.detached(priority: .userInitiated) { SlideDeckCutting.cutFrames(at: paths) { _, _ in decided } }.value
+        for frame in frames where changes[frame.imagePath] == nil && verdicts[frame.index] == .notSlide {
+            changes[frame.imagePath] = SlideDeckCutting.Change(isSlide: false)
+        }
+        let shownAgain = Set(frames.filter { frame in verdicts[frame.index].map { $0 != .notSlide } ?? false }.map(\.imagePath))
+        // What was read before the pictures were cut must still be what is stored.
+        guard let current = await storage.loadSourceContent(sourceID), SlideFrameExtraction.containsSlideSection(current) else {
+            throw SlideCuttingError.noSlides
+        }
+        let text = try await saveCutDeck(changes, of: frames, sourceID: sourceID, content: current, shownAgain: shownAgain)
+        return SlideFrameExtraction.containsSlideSection(text) ? YouTubeSlideContentParser.parse(text).displaySlides.count : 0
+    }
+
+    /// Writes what became of a deck's frames into its text, and brings along what was
+    /// made of them. Returns the new text.
+    @discardableResult
+    private func saveCutDeck(
+        _ changes: [String: SlideDeckCutting.Change],
+        of slides: [YouTubeSlideFrameContext],
+        sourceID: String,
+        content: String,
+        shownAgain: Set<String> = []
+    ) async throws -> String {
+        guard let index = articles.firstIndex(where: { $0.id == sourceID }) else { throw SlideCuttingError.noSlides }
+        let applied = SlideDeckCutting.applying(changes, to: content, shownAgain: shownAgain)
+        let text = applied ?? StoredSlideFrames.removed(from: content)
+        var saved = articles[index]
+        saved.content = text
+        saved.wordCount = text.split(separator: " ").count
+        try await storage.saveSourceKeepingDerivedData(saved)
+        if applied == nil, YouTubeTranscriptService.isYouTubeURL(saved.url) { Self.rememberVideoWithoutSlides(sourceID) }
         if let index = articles.firstIndex(where: { $0.id == sourceID }) {
             // A video nobody has open keeps its text on disk only.
             if articles[index].content != nil { articles[index].content = text }
             articles[index].wordCount = saved.wordCount
         }
-        let cut = changes.filter { $0.value.cut != nil && $0.value.isShown }
-        slideCuttingLogger.info("\(sourceID, privacy: .public): \(changes.count) frame(s), \(cut.count) cut out, \(changes.values.filter { !$0.isSlide }.count) without a slide, \(changes.values.filter { $0.repeatOf != nil }.count) repeated")
-        guard !cut.isEmpty else { return }
-        await updateCutPictures(of: slides.filter { cut[$0.imagePath] != nil }, sourceID: sourceID)
-        NotificationCenter.default.post(name: SlideDeckCutting.picturesChanged, object: sourceID)
+        let before = Dictionary(slides.map { ($0.imagePath, $0.cut) }, uniquingKeysWith: { first, _ in first })
+        let redrawn = slides.filter { slide in
+            guard let change = changes[slide.imagePath], change.isShown else { return false }
+            return change.cut != nil || before[slide.imagePath] != .some(nil)
+        }
+        slideCuttingLogger.info("\(sourceID, privacy: .public): \(changes.count) frame(s), \(redrawn.count) redrawn, \(changes.values.filter { !$0.isSlide }.count) without a slide, \(changes.values.filter { $0.repeatOf != nil }.count) repeated")
+        if !redrawn.isEmpty {
+            await updateCutPictures(of: redrawn, sourceID: sourceID)
+            NotificationCenter.default.post(name: SlideDeckCutting.picturesChanged, object: sourceID)
+        }
+        return text
     }
 
     /// The slides of this talk that were put on canvases or in decks before it was cut

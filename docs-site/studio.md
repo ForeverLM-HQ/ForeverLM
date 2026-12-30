@@ -392,8 +392,9 @@ what is written on it. A click opens the deck; right-click to put one slide, or
 the whole deck, on a canvas. A PowerPoint or Keynote file can't be added itself:
 save it as a PDF and add that. The Space's **Slides** has them too, under **Talks and PDFs**.
 
-Slides taken from a video are cut out of the picture: the room, the speaker and
-the webcams around them are left out, and so are moments that show only people.
+Where a talk was filmed in a room or beside a webcam, ask an assistant to cut its
+slides out: the room, the speaker and moments that show only people are then left
+out, and the whole pictures are kept, so a cut can be taken back.
 Beside a playing video its slides stand in a column; click one to go to that
 moment. **⋯ › Video › Hide Slides Beside Video** puts the column away.
 

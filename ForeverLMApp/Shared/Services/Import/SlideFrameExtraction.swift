@@ -530,10 +530,13 @@ enum SlideFrameExtraction {
 
     /// Writes a frame captured again where the stored block says it is.
     static func storeRestoredFrame(_ image: CGImage, for frame: StoredFrame) throws {
-        let image = frame.cut.flatMap { SlideCutout.cut(image, to: $0) } ?? image
         let url = URL(fileURLWithPath: StorageService.absoluteSourcePath(frame.relativePath))
         try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
-        try writeJPEG(image, to: url)
+        guard let quad = frame.cut, let slide = SlideCutout.cut(image, to: quad) else { return try writeJPEG(image, to: url) }
+        let whole = SlideDeckCutting.wholeFrameURL(for: url)
+        try FileManager.default.createDirectory(at: whole.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try writeJPEG(image, to: whole)
+        try writeJPEG(slide, to: url)
     }
 
     /// Decodes the one frame at `seconds`. The tolerance is tight on purpose:
@@ -618,7 +621,7 @@ enum SlideFrameExtraction {
         var lines = [slideSectionHeader]
         lines.append("")
         lines.append("Representative slide screenshots extracted from this video's frames. Each bracketed range is a stretch of the video during which the slide is on screen. Image paths are relative to the ForeverLM content root.")
-        lines.append(SlideDeckCutting.marker)
+        if SlideCutout.isAutomatic { lines.append(SlideDeckCutting.marker) }
 
         for frame in frames {
             // Windows are the on-screen truth; the representative capture time stands in

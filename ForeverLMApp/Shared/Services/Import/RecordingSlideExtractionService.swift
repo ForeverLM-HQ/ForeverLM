@@ -219,7 +219,7 @@ actor RecordingSlideExtractionService {
         // The slides themselves, without the windows and faces around them. A recording
         // that shows none gives its frames as they are: it was asked for by hand.
         let taken = frames
-        let slides = await Task.detached(priority: .utility) { SlideDeckCutting.slides(among: taken) }.value
+        let slides = SlideCutout.isAutomatic ? await Task.detached(priority: .utility) { SlideDeckCutting.slides(among: taken) }.value : taken
         return slides.isEmpty ? taken : slides
     }
 

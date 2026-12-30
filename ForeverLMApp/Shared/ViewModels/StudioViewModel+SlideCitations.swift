@@ -29,7 +29,7 @@ extension StudioViewModel {
               !Self.videosWithoutSlides.contains(sourceID) else { return }
         if let content = article.content, SlideFrameExtraction.containsSlideSection(content) {
             // Taken before slides were cut out: the one on screen does not wait its turn.
-            if opened, !content.contains(SlideDeckCutting.marker) {
+            if SlideCutout.isAutomatic, opened, !content.contains(SlideDeckCutting.marker) {
                 Task(priority: .utility) { await self.cutOutStoredSlides(of: sourceID) }
             }
             return

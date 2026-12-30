@@ -1,4 +1,5 @@
 import CoreGraphics
+import CoreText
 import Foundation
 import ImageIO
 
@@ -123,6 +124,59 @@ enum SlideDeckCutting {
         return CGImageSourceCreateImageAtIndex(source, 0, nil)
     }
 
+    // MARK: - Looking over a deck
+
+    static let framesPerSheet = 20
+    private static let sheetColumns = 4
+    private static let thumbnail = CGSize(width: 400, height: 225)
+
+    /// Twenty frames in one picture, each with its number in the top left corner, so
+    /// whoever cuts a talk by eye sees a camera shot at a glance. JPEG.
+    static func sheet(of frames: [(number: Int, path: String)], whole: Bool) -> Data? {
+        let rows = (frames.count + sheetColumns - 1) / sheetColumns
+        guard rows > 0, let context = CGContext(
+            data: nil, width: sheetColumns * Int(thumbnail.width), height: rows * Int(thumbnail.height), bitsPerComponent: 8, bytesPerRow: 0,
+            space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue
+        ) else { return nil }
+        context.interpolationQuality = .high
+        let font = CTFontCreateWithName("Helvetica-Bold" as CFString, 20, nil)
+        for (place, frame) in frames.enumerated() {
+            let cell = CGRect(
+                x: CGFloat(place % sheetColumns) * thumbnail.width, y: CGFloat(rows - 1 - place / sheetColumns) * thumbnail.height,
+                width: thumbnail.width, height: thumbnail.height
+            )
+            if let picture = picture(at: frame.path, whole: whole) {
+                let scale = min(cell.width / CGFloat(picture.width), cell.height / CGFloat(picture.height))
+                let size = CGSize(width: CGFloat(picture.width) * scale, height: CGFloat(picture.height) * scale)
+                context.draw(picture, in: CGRect(x: cell.minX, y: cell.maxY - size.height, width: size.width, height: size.height))
+            }
+            let line = CTLineCreateWithAttributedString(NSAttributedString(string: "\(frame.number)", attributes: [
+                NSAttributedString.Key(kCTFontAttributeName as String): font,
+                NSAttributedString.Key(kCTForegroundColorAttributeName as String): CGColor(red: 1, green: 1, blue: 1, alpha: 1),
+            ]))
+            let width = CTLineGetTypographicBounds(line, nil, nil, nil)
+            context.setFillColor(red: 0.8, green: 0, blue: 0, alpha: 1)
+            context.fill(CGRect(x: cell.minX, y: cell.maxY - 26, width: width + 10, height: 26))
+            context.textPosition = CGPoint(x: cell.minX + 5, y: cell.maxY - 20)
+            CTLineDraw(line, context)
+        }
+        return context.makeImage().flatMap { jpeg($0) }
+    }
+
+    /// The frame as the camera took it (`whole`), or as the deck shows it.
+    static func picture(at path: String, whole: Bool) -> CGImage? {
+        guard let stored = StorageService.locateSourceFile(path) else { return nil }
+        let file = URL(fileURLWithPath: stored), wholeFile = wholeFrameURL(for: file)
+        return image(at: whole && FileManager.default.fileExists(atPath: wholeFile.path) ? wholeFile : file)
+    }
+
+    static func jpeg(_ image: CGImage) -> Data? {
+        let data = NSMutableData()
+        guard let destination = CGImageDestinationCreateWithData(data, "public.jpeg" as CFString, 1, nil) else { return nil }
+        CGImageDestinationAddImage(destination, image, [kCGImageDestinationLossyCompressionQuality: 0.8] as CFDictionary)
+        return CGImageDestinationFinalize(destination) ? data as Data : nil
+    }
+
     // MARK: - A deck just taken
 
     /// The slides among `frames`, cut out, each on screen whenever one of its repeats
@@ -162,7 +216,10 @@ enum SlideDeckCutting {
             guard change.isSlide, let kept = change.repeatOf else { continue }
             shown[kept, default: []] += windows[path] ?? []
         }
-        return shown.mapValues { $0.sorted { $0.start < $1.start } }
+        // Written once more, a deck already holds the times of its repeats.
+        return shown.mapValues { times in
+            times.sorted { $0.start < $1.start }.reduce(into: []) { if $0.last != $1 { $0.append($1) } }
+        }
     }
 
     // MARK: - The stored block
@@ -189,14 +246,15 @@ enum SlideDeckCutting {
     /// `content` with `changes` written into its slide block: the cuts, the frames that
     /// are hidden (`YouTubeSlideContentParser.nonSlideMarker`), and when each slide is on
     /// screen. Nil when no slide is left to show. Frames keep their numbers, so a clip
-    /// or a link to one still finds it.
-    static func applying(_ changes: [String: Change], to content: String) -> String? {
+    /// or a link to one still finds it. A frame hidden before stays hidden, unless it is
+    /// among `shownAgain`.
+    static func applying(_ changes: [String: Change], to content: String, shownAgain: Set<String> = []) -> String? {
         guard let header = content.range(of: StoredSlideFrames.header) else { return content }
         let separator = "\n### Slide frame "
         let parts = String(content[header.lowerBound...]).components(separatedBy: separator)
         let slides = YouTubeSlideContentParser.parse(content).slides
         let windows = shownWindows(changes, windows: Dictionary(slides.map { ($0.imagePath, $0.windows) }, uniquingKeysWith: { first, _ in first }))
-        guard slides.contains(where: { !$0.isNonSlide && (changes[$0.imagePath]?.isShown ?? true) }) else { return nil }
+        guard slides.contains(where: { (!$0.isNonSlide || shownAgain.contains($0.imagePath)) && (changes[$0.imagePath]?.isShown ?? true) }) else { return nil }
 
         var preamble = parts[0].components(separatedBy: "\n").filter { !$0.hasPrefix("Slides cut out: ") }
         while preamble.last?.isEmpty == true { preamble.removeLast() }
@@ -210,12 +268,16 @@ enum SlideDeckCutting {
             if change.isShown, changes.values.contains(where: { $0.repeatOf == path }), let shown = windows[path], !shown.isEmpty {
                 lines[0] = String(lines[0].prefix { $0.isNumber }) + shown.map(SlideFrameExtraction.windowLabel).joined()
             }
+            if change.isShown, shownAgain.contains(path) {
+                lines.removeAll { $0.trimmingCharacters(in: .whitespaces) == YouTubeSlideContentParser.nonSlideMarker }
+            }
             var added: [String] = []
             if let cut = change.cut { added.append(line(for: cut)) }
             let isMarked = lines.contains { $0.trimmingCharacters(in: .whitespaces) == YouTubeSlideContentParser.nonSlideMarker }
             if !change.isShown, !isMarked { added.append(YouTubeSlideContentParser.nonSlideMarker) }
             lines.removeAll { quad(fromLine: $0) != nil }
-            lines.insert(contentsOf: added, at: imageLine + 1)
+            let image = lines.firstIndex { $0.hasPrefix("Image:") } ?? imageLine
+            lines.insert(contentsOf: added, at: image + 1)
             return lines.joined(separator: "\n")
         }
         return String(content[..<header.lowerBound]) + ([preamble.joined(separator: "\n")] + blocks).joined(separator: separator)
