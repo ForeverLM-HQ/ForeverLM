@@ -1423,6 +1423,12 @@ class StudioViewModel {
     /// Prof's row asked for the thread: today's briefing, consumed by the
     /// Chat panel's auto-start or after it reopens the thread (`requestProf`).
     @ObservationIgnored var pendingProf: Prof.Briefing?
+    /// The auto-start `pendingProf` belongs to; nil when a reopened thread
+    /// takes it. Any other chat that starts must not open Prof instead.
+    @ObservationIgnored var pendingProfStartID: UUID?
+    /// The click on Prof still being answered; any chat asked for after it
+    /// clears it (`stampChatRequestTargetWindow`), and Prof then stays closed.
+    @ObservationIgnored var latestProfRequestID: UUID?
     /// Memory's Review My Week: the week read for the tutor, consumed by the
     /// Chat panel's auto-start (`requestWeekReview`).
     @ObservationIgnored var pendingWeekReview: WeekReviewRequest?

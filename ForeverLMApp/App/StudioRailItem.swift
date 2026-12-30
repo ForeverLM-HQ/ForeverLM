@@ -32,8 +32,9 @@ import AppKit
 ///   2026-10-07: "canvases should be within spaces; just like sites, pages,
 ///   etc"): each opens from the Space's Canvases, its Recents or its Pinned,
 ///   as a page does (docs/knowledge-map-design.md).
-/// - Prof (`prof`): Home opens Prof's page for today, so its own row went
-///   (product owner, 2026-12-19: "can it be the prof page as the main page?").
+/// Prof's row (`profPage`) went on 2026-12-19, when Home opened Prof, and is
+/// back under New chat since 2026-12-30 ("it should only be opened when i want
+/// to"): Home is a blank chat again. Its stored name before was `prof`.
 enum StudioRailItem: String, CaseIterable, Identifiable {
     /// Home, Codex's first icon, and the strip's + before it
     /// (product owner, 2026-10-16: "the home button should just replace that
@@ -43,6 +44,8 @@ enum StudioRailItem: String, CaseIterable, Identifiable {
     /// pane of its own.
     case home
     case newChat
+    /// Prof's page for today, a row of Home's sidebar and its one way in.
+    case profPage
     /// The Space's Concepts: the picture cards that explain ideas, a row of
     /// Home's sidebar (product owner, 2026-12-18: "a spot in the left sidebar").
     case concepts
@@ -66,6 +69,7 @@ enum StudioRailItem: String, CaseIterable, Identifiable {
         switch self {
         case .home: return "Home"
         case .newChat: return "New chat"
+        case .profPage: return Prof.title
         case .concepts: return "Concepts"
         case .memory: return "Memory"
         case .space: return "Spaces"
@@ -79,6 +83,7 @@ enum StudioRailItem: String, CaseIterable, Identifiable {
         switch self {
         case .home: return "house"
         case .newChat: return "square.and.pencil"
+        case .profPage: return "graduationcap"
         case .concepts: return SpaceDestination.animations.symbolName
         case .memory: return MemoryReviewSession.sidebarIcon
         case .space: return "square.on.square"
@@ -146,8 +151,8 @@ struct StudioRailHiddenItems: Equatable {
     /// is Home's sidebar's row alone.
     static let railOrder: [StudioRailItem] = [.home, .space, .memory, .library, .plugins]
 
-    /// The rows at the top of Home's sidebar: New chat, Concepts and the Browser.
-    static let sidebarOrder: [StudioRailItem] = [.newChat, .concepts, .browser]
+    /// The rows at the top of Home's sidebar: New chat, Prof, Concepts and the Browser.
+    static let sidebarOrder: [StudioRailItem] = [.newChat, .profPage, .concepts, .browser]
 
     func railItems() -> [StudioRailItem] {
         Self.railOrder.filter { !items.contains($0) }

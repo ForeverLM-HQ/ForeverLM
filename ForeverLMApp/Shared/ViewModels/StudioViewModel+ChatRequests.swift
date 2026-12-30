@@ -57,6 +57,7 @@ extension StudioViewModel {
     /// nothing — so the toast names where it went. Called from the request
     /// tokens' `didSet`, so every requester is covered.
     func stampChatRequestTargetWindow() {
+        latestProfRequestID = nil
         let origin = chatRequestOriginWindow
         let destination = chatRequestDestinationWindow(origin: origin)
         reviewChatTargetWindowID = destination.id
