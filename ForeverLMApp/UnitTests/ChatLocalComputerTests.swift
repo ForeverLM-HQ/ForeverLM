@@ -200,6 +200,58 @@ struct ChatLocalComputerTests {
         #expect(runner.ran.count == 2)
     }
 
+    @Test("Work without asking runs commands and changes with no card, and still refuses a credential file")
+    @MainActor
+    func worksWithoutAsking() async throws {
+        let suite = "ChatLocalComputerTests-\(UUID().uuidString)"
+        let storage = try #require(UserDefaults(suiteName: suite))
+        defer { storage.removePersistentDomain(forName: suite) }
+        await Preferences.$binding.withValue(PreferenceStorageBinding(backing: storage)) {
+            #expect(!ChatLocalComputer.skipsApprovals)
+            Preferences.set(true, for: Prefs.Studio.chatSkipsApprovals)
+            let runner = StubRunner()
+            let chat = manager(runner)
+            let folder = FileManager.default.temporaryDirectory.appendingPathComponent(suite).path
+
+            let command = await chat.runLocalComputerTool(name: ChatLocalComputer.shellTool, arguments: shellArguments)
+            #expect(!command.isError)
+            let write = await chat.runLocalComputerTool(name: ChatLocalComputer.writeFileTool, arguments: ["path": folder + "/a.txt", "content": "x"])
+            #expect(!write.isError)
+            #expect(chat.pendingLocalApproval == nil)
+            #expect(runner.ran.count == 2)
+
+            let secret = await chat.runLocalComputerTool(name: ChatLocalComputer.writeFileTool, arguments: ["path": folder + "/.env", "content": "K=1"])
+            #expect(secret.isError)
+            #expect(runner.ran.count == 2)
+        }
+    }
+
+    @Test("The model is told whether the learner is asked")
+    func toolsSayWhetherTheLearnerIsAsked() {
+        func text(_ skips: Bool) -> String {
+            ChatLocalComputer.toolSpecs(skipsApprovals: skips).map(\.description).joined(separator: "\n")
+        }
+        #expect(text(false).contains("must allow it before it runs"))
+        #expect(!text(true).contains("must allow"))
+        #expect(text(true).contains("without asking the learner"))
+    }
+
+    @Test("A chat can turn Work without asking off, never on")
+    @MainActor
+    func chatCannotAllowItself() async throws {
+        let suite = "ChatLocalComputerTests-\(UUID().uuidString)"
+        let storage = try #require(UserDefaults(suiteName: suite))
+        defer { storage.removePersistentDomain(forName: suite) }
+        try await Preferences.$binding.withValue(PreferenceStorageBinding(backing: storage)) {
+            let entry = try #require(MCPDataStore.appSettingsCatalog().first { $0.id == "chat.works_without_asking" })
+            await #expect(throws: MCPError.self) { try await entry.write(true) }
+            #expect(!ChatLocalComputer.skipsApprovals)
+            Preferences.set(true, for: Prefs.Studio.chatSkipsApprovals)
+            try await entry.write(false)
+            #expect(!ChatLocalComputer.skipsApprovals)
+        }
+    }
+
     @Test("Stopping the reply answers a waiting card with Deny")
     @MainActor
     func cancellationDenies() async {

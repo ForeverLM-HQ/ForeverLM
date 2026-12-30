@@ -411,6 +411,12 @@
       "synced": false
     },
     {
+      "name": "chat.skipsApprovals.v1",
+      "reason": "what a chat may do to this Mac's files without asking; each Mac is allowed on its own",
+      "scope": "device",
+      "synced": false
+    },
+    {
       "name": "chat.slowFreeModelOffer.dismissed",
       "scope": "account",
       "synced": true,

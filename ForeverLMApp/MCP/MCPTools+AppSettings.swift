@@ -203,6 +203,7 @@ extension MCPDataStore {
         ["control": "Sign in with Apple", "why": "An Apple sign-in sheet only the learner can answer.", "open_settings": "billing"],
         ["control": "Connect a plugin (X, YouTube, Google Drive, Slack, GitHub), in the Plugins place on the icon strip", "why": "The provider's consent page in a browser.", "open_settings": "plugins"],
         ["control": "Pay for ForeverLM, or change or cancel a monthly plan", "why": "Stripe Checkout or the Stripe billing portal.", "open_settings": "billing"],
+        ["control": "Turn on Work without asking, which lets chats change files and run commands on this Mac with no card", "why": "It removes the learner's own check on a chat, so only they turn it on.", "open_settings": "learning"],
         ["control": "Manage team members", "why": "Apple's iCloud sharing sheet.", "open_settings": "data_privacy"],
     ]
 
@@ -363,6 +364,24 @@ extension MCPDataStore {
                 preferenceKeys: [Prefs.Studio.chatSeesWhatIsOpen.name],
                 read: { Preferences.value(Prefs.Studio.chatSeesWhatIsOpen) },
                 write: { Preferences.set(try AppSettingEntry.bool($0, "chat.sees_what_is_open"), for: Prefs.Studio.chatSeesWhatIsOpen) }
+            ),
+            AppSettingEntry(
+                id: "chat.works_without_asking",
+                pane: "Learning › Files and commands",
+                title: "Work without asking",
+                detail: "Whether ForeverLM's own chats change files and run shell commands on this Mac without the card that asks the learner to allow each one. Off by default, and for this Mac only. The learner turns it on themselves, in Settings; a tool can only turn it off (false).",
+                reach: .thisMac,
+                kind: .boolean,
+                preferenceKeys: [Prefs.Studio.chatSkipsApprovals.name],
+                read: { Preferences.value(Prefs.Studio.chatSkipsApprovals) },
+                write: {
+                    // Turning the asking off is the learner's own act: a chat
+                    // steered by a page it read must not do it for them.
+                    if try AppSettingEntry.bool($0, "chat.works_without_asking") {
+                        throw MCPError.invalidInput("Only the learner can turn this on, in Settings › Learning › Files and commands. open_settings with pane learning shows it.")
+                    }
+                    Preferences.set(false, for: Prefs.Studio.chatSkipsApprovals)
+                }
             ),
             AppSettingEntry(
                 id: "working_notes.enabled",

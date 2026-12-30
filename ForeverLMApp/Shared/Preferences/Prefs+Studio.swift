@@ -31,6 +31,11 @@ extension Prefs {
         /// default; maybe don't put what's open in the context; but make this
         /// a setting"): learners can pick open items from the composer's + menu.
         static let chatSeesWhatIsOpen = AccountKey<Bool>("studio.chatSeesWhatIsOpen.v1", default: false)
+        /// Whether chats on this Mac change files and run commands without the
+        /// card that asks (`ChatLocalComputer.Approval`). Off by default
+        /// (product owner, 2026-12-30: "i don't really want to have to click
+        /// approvals ever").
+        static let chatSkipsApprovals = DeviceKey<Bool>("chat.skipsApprovals.v1", default: false, reason: "what a chat may do to this Mac's files without asking; each Mac is allowed on its own")
         static let sourceTabIconSize = AccountKey<String?>("studio.sourceTabIconSize")
         /// The one-time integration-tab unpin and its record of which unpins were
         /// Studio's own. They belong with `studio.hiddenTabs`: left device-local,
@@ -105,6 +110,7 @@ extension Prefs {
             sourceTabBarLayout.erased,
             showSourceTabLabels.erased,
             chatSeesWhatIsOpen.erased,
+            chatSkipsApprovals.erased,
             sourceTabIconSize.erased,
             integrationTabUnpinDefaultsApplied.erased,
             integrationTabsUnpinnedByDefault.erased,
