@@ -58,16 +58,16 @@ enum SlidePaperText {
     private static let etAl = pattern(#"\b[Ee][Tt]\.?\s*[Aa][Ll]\b"#)
     private static let and = pattern(#"\s(?:and|&)\s"#)
     /// "Sci Adv 5, 341 (Oct 2019)": the journal first. 1 journal, 2 volume, 3 year.
-    private static let journalFirst = pattern(
-        separator + "(" + noEtAl + start + #"(?:\s+"# + noEtAl + #"(?:\p{L}[\p{L}.\-]*|&)){0,7}?)[,.]?"#
-            + #"(?:[\s,]+(\d{1,4})(?:\s?\([\d\-–]{1,7}\))?(?:\s?[:,]\s?\p{L}{0,6}\d[\w.\-–]*)?)?"#
-            + #"[\s,;]*\(?(?:(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*\.?\s+)?"# + year
-    )
+    private static let journalFirst = pattern([
+        separator, "(", noEtAl, start, #"(?:\s+"#, noEtAl, #"(?:\p{L}[\p{L}.\-]*|&)){0,7}?)[,.]?"#,
+        #"(?:[\s,]+(\d{1,4})(?:\s?\([\d\-–]{1,7}\))?(?:\s?[:,]\s?\p{L}{0,6}\d[\w.\-–]*)?)?"#,
+        #"[\s,;]*\(?(?:(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*\.?\s+)?"#, year,
+    ].joined())
     /// "(2019) Sci Adv": the year first. 1 year, 2 journal.
-    private static let yearFirst = pattern(
-        separator + year + #"[,.:]?\s*("# + noEtAl + start + #"(?:\s+"# + noEtAl
-            + #"(?:\p{Lu}[\p{L}.\-]*|of|the|and|in|for|&)){0,7}+)(?=\s*(?:[,;:)\]\d(]|\n|$))"#
-    )
+    private static let yearFirst = pattern([
+        separator, year, #"[,.:]?\s*("#, noEtAl, start, #"(?:\s+"#, noEtAl,
+        #"(?:\p{Lu}[\p{L}.\-]*|of|the|and|in|for|&)){0,7}+)(?=\s*(?:[,;:)\]\d(]|\n|$))"#,
+    ].joined())
     private static let secondAuthor = pattern(#"((?:\p{Ll}{2,3}\s){0,2}\p{Lu}[\p{L}'’\-]+)[.,](?=\s)"#)
     private static let doi = pattern(#"(?:(?:https?://)?(?:dx\.)?doi\.org/|\b[Dd][Oo][Ii]:?\s*)?\b10\.\d{4,9}/[^\s"<>]+"#)
     private static let word = pattern(#"\p{Lu}[\p{L}'’\-‐‑–]*\p{Ll}[\p{L}'’\-‐‑–]*"#)
@@ -455,9 +455,9 @@ enum SlidePaperPage {
         var at = 0
         while at < html.count {
             let unit = html[at]
-            if unit == ampersand, let entity = entity(at: at, in: html) {
-                add(entity.units, from: at, to: at + entity.length)
-                at += entity.length
+            if unit == ampersand, let read = entity(at: at, in: html) {
+                add(read.units, from: at, to: at + read.length)
+                at += read.length
                 continue
             }
             guard unit == less, at + 1 < html.count else {
