@@ -102,13 +102,8 @@ extension StorageService {
         let candidates = pool.subtracting([seed])
         guard !candidates.isEmpty else { return nil }
         let ks = try knowledgeStore()
-        let model = Self.sourceEmbeddingModel
         return SharedSourceVectorIndex.shared.withIndex(storePath: ks.dbPath, dimensions: Self.sourceEmbeddingDimensions) { index -> String? in
-            if index.rowCount == 0,
-               let embeddings = try? ks.loadAllEmbeddings(entityType: .sourceChunk, model: model),
-               !embeddings.isEmpty {
-                index.load(embeddings, sourceIDForChunk: Self.sourceId(fromSourceChunkEmbeddingId:))
-            }
+            Self.loadChunkVectorsIfNeeded(into: index, from: ks)
             guard let centroid = index.centroids(forSources: [seed])[seed] else { return nil }
             return index.bestSourceScores(queries: [centroid], allowedSources: candidates)
                 .max { $0.value.score != $1.value.score ? $0.value.score < $1.value.score : $0.key > $1.key }?

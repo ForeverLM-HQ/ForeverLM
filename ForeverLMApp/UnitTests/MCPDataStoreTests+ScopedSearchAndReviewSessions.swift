@@ -1,6 +1,7 @@
 // MCPDataStoreTests: scoped search, read next, review sessions and chat imports.
 
 import Testing
+import Accelerate
 import AppKit
 import Foundation
 import PDFKit
@@ -8,6 +9,14 @@ import SQLite3
 @testable import ForeverLM
 
 #if os(macOS)
+
+private extension SourceVectorIndex {
+    func load(_ vectors: [String: [Float]], sourceIDForChunk: (String) -> String?) {
+        load(expectedRows: vectors.count, sourceIDForChunk: sourceIDForChunk) { add in
+            for (id, vector) in vectors { vector.withUnsafeBufferPointer { add(id, $0) } }
+        }
+    }
+}
 
 extension MCPDataStoreTests {
     // MARK: - Scoped search
@@ -82,6 +91,61 @@ extension MCPDataStoreTests {
         index.replace(sourceID: "talk", chunks: [], sourceIDForChunk: Self.sourceIDForChunk)
         #expect(index.rowCount == 60_001)
         #expect(index.search(queryVector: [1, 0, 0], topK: 5, threshold: 0.5).isEmpty)
+    }
+
+    /// The rows are held in half the bytes a Float takes and scored on several cores: each
+    /// score, and so the ranking, has to stay what full precision gives. Prints how long
+    /// both ways take (`VECTOR_SEARCH`).
+    @Test("vectors held in half precision score as full ones do", .timeLimit(.minutes(2)))
+    func vectorIndexHalfPrecisionKeepsScores() {
+        let dimensions = 512, count = 30_000
+        var random = SystemRandomNumberGenerator()
+        // Text vectors lie close together, which is the hard case for a ranking.
+        let mean = (0..<dimensions).map { _ in Float.random(in: -2...2, using: &random) }
+        var full: [Float] = []
+        full.reserveCapacity(count * dimensions)
+        let index = SourceVectorIndex(dimensions: dimensions)
+        index.load(expectedRows: count, sourceIDForChunk: Self.sourceIDForChunk) { add in
+            var row = [Float](repeating: 0, count: dimensions)
+            for position in 0..<count {
+                var squares: Float = 0
+                for column in 0..<dimensions {
+                    row[column] = mean[column] + Float.random(in: -1.5...1.5, using: &random)
+                    squares += row[column] * row[column]
+                }
+                row.withUnsafeBufferPointer { add("s\(position)::chunk::0000", $0) }
+                let norm = squares.squareRoot()
+                full.append(contentsOf: row.map { $0 / norm })
+            }
+        }
+        #expect(index.rowCount == count)
+
+        let query = Array(full[(777 * dimensions)..<(778 * dimensions)])
+        var exact = [Float](repeating: 0, count: count)
+        let clock = ContinuousClock()
+        let exactTime = clock.measure {
+            for _ in 0..<10 {
+                vDSP_mmul(full, 1, query, 1, &exact, 1, vDSP_Length(count), 1, vDSP_Length(dimensions))
+            }
+        }
+        var scores: [Float] = []
+        let time = clock.measure {
+            for _ in 0..<10 { scores = index.scores(queries: query, queryCount: 1) }
+        }
+        print("VECTOR_SEARCH rows=\(count) full=\(exactTime / 10) half=\(time / 10)")
+        #expect(scores.count == count)
+        #expect(zip(scores, exact).allSatisfy { abs($0 - $1) < 0.0005 })
+
+        // Named rows, not in the order they are held, get the scores of those rows.
+        let some = [29_999, 3, 777, 20_000]
+        let named = index.scores(ofRows: some, queries: query, queryCount: 1)
+        #expect(named.count == some.count)
+        #expect(zip(named, some).allSatisfy { abs($0 - scores[$1]) < 0.00001 })
+
+        let ranked = exact.indices.sorted { exact[$0] > exact[$1] }
+        let found = index.search(queryVector: query, topK: 120, threshold: 0).map(\.id)
+        #expect(found.first == "s777::chunk::0000")
+        #expect(Set(found).intersection(ranked.prefix(120).map { "s\($0)::chunk::0000" }).count >= 115)
     }
 
     @Test("unscoped vector search excludes opted-out source families before selection")

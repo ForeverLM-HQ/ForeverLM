@@ -86,6 +86,19 @@ extension KnowledgeStore {
     /// Load all embeddings for a given entity type as a dictionary.
     func loadAllEmbeddings(entityType: KnowledgeEntityType, model: String = EmbeddingSettings.modelID) throws -> [String: [Float]] {
         var result: [String: [Float]] = [:]
+        try forEachEmbedding(entityType: entityType, model: model) { result[$0] = Array($1) }
+        return result
+    }
+
+    /// Hands over each embedding of an entity type in turn, without holding them all. The
+    /// vector is only there until `body` returns.
+    func forEachEmbedding(
+        entityType: KnowledgeEntityType,
+        model: String = EmbeddingSettings.modelID,
+        _ body: (_ entityID: String, _ vector: UnsafeBufferPointer<Float>) -> Void
+    ) throws {
+        // SQLite's own copy need not start where a Float may.
+        var floats: [Float] = []
         try queryBind("SELECT entity_id, vector FROM embeddings WHERE entity_type = ? AND model = ?", bind: { stmt in
             self.bind(stmt, 1, entityType.rawValue)
             self.bind(stmt, 2, model)
@@ -96,11 +109,10 @@ extension KnowledgeStore {
             let length = Int(sqlite3_column_bytes(stmt, 1))
             guard let bytes, length > 0 else { return }
             let count = length / MemoryLayout<Float>.size
-            var floats = [Float](repeating: 0, count: count)
-            memcpy(&floats, bytes, length)
-            result[entityId] = floats
+            if floats.count != count { floats = [Float](repeating: 0, count: count) }
+            memcpy(&floats, bytes, count * MemoryLayout<Float>.size)
+            floats.withUnsafeBufferPointer { body(entityId, $0) }
         }
-        return result
     }
 
     /// Find entities most similar to a query vector using cosine similarity.

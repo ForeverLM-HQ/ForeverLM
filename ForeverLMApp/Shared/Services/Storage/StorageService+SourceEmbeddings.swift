@@ -29,21 +29,7 @@ extension StorageService {
         }
         let effectiveExcludedSources = excludedSources.union(policyExcludedSources)
         let results = SharedSourceVectorIndex.shared.withIndex(storePath: ks.dbPath, dimensions: sourceEmbeddingDimensions) { index in
-            if index.rowCount == 0,
-               let embeddings = try? ks.loadAllEmbeddings(
-                   entityType: .sourceChunk,
-                   model: sourceEmbeddingModel
-               ), !embeddings.isEmpty {
-                // Only the chunks of sources search covers. An archive or a delete takes its
-                // vectors from the store, but one that arrived by sync can
-                // leave them there, and a vector once loaded is searched until the index is
-                // rebuilt.
-                let inSearch = try? ks.sourceIDsInSearch()
-                index.load(
-                    inSearch.map { chunkVectors(embeddings, ofSourcesIn: $0) } ?? embeddings,
-                    sourceIDForChunk: sourceId(fromSourceChunkEmbeddingId:)
-                )
-            }
+            loadChunkVectorsIfNeeded(into: index, from: ks, inSearchOnly: true)
             return index.search(
                 queryVector: queryVector,
                 topK: topK,
@@ -58,10 +44,23 @@ extension StorageService {
         }
     }
 
-    /// The chunk vectors, by chunk id, whose source is one of `sourceIDs`.
-    nonisolated static func chunkVectors(_ embeddings: [String: [Float]], ofSourcesIn sourceIDs: Set<String>) -> [String: [Float]] {
-        embeddings.filter { chunk in
-            sourceId(fromSourceChunkEmbeddingId: chunk.key).map(sourceIDs.contains) == true
+    /// Reads the chunk vectors into an index that holds none. `inSearchOnly` takes only the
+    /// chunks of sources search covers. An archive or a delete takes its vectors from the
+    /// store, but one that arrived by sync can leave them there, and a vector once loaded is
+    /// searched until the index is rebuilt.
+    nonisolated static func loadChunkVectorsIfNeeded(into index: SourceVectorIndex, from ks: KnowledgeStore, inSearchOnly: Bool = false) {
+        guard index.rowCount == 0 else { return }
+        let inSearch = inSearchOnly ? (try? ks.sourceIDsInSearch()) : nil
+        try? index.load(
+            expectedRows: (try? ks.embeddingCount(entityType: .sourceChunk, model: sourceEmbeddingModel)) ?? 0,
+            sourceIDForChunk: sourceId(fromSourceChunkEmbeddingId:)
+        ) { add in
+            try ks.forEachEmbedding(entityType: .sourceChunk, model: sourceEmbeddingModel) { chunkID, vector in
+                if let inSearch {
+                    guard let source = sourceId(fromSourceChunkEmbeddingId: chunkID), inSearch.contains(source) else { return }
+                }
+                add(chunkID, vector)
+            }
         }
     }
 
@@ -97,11 +96,7 @@ extension StorageService {
         guard !pool.isEmpty else { return [] }
 
         let scored = SharedSourceVectorIndex.shared.withIndex(storePath: ks.dbPath, dimensions: sourceEmbeddingDimensions) { index -> (seeds: [String], best: [String: (score: Float, query: Int)]) in
-            if index.rowCount == 0,
-               let embeddings = try? ks.loadAllEmbeddings(entityType: .sourceChunk, model: sourceEmbeddingModel),
-               !embeddings.isEmpty {
-                index.load(embeddings, sourceIDForChunk: sourceId(fromSourceChunkEmbeddingId:))
-            }
+            loadChunkVectorsIfNeeded(into: index, from: ks)
             let centroids = index.centroids(forSources: Set(seeds))
             let embeddedSeeds = seeds.filter { centroids[$0] != nil }
             let best = index.bestSourceScores(
@@ -299,7 +294,7 @@ extension StorageService {
         // Keep the in-memory index in step with the write, so the backfill never forces
         // a full reload and a search right after an ingest sees the new vectors.
         // `replace` no-ops while the index is still unloaded, so this does not fault in
-        // 184 MB of vectors during a backfill that nobody has searched yet.
+        // every vector during a backfill that nobody has searched yet.
         SharedSourceVectorIndex.shared.withIndex(storePath: ks.dbPath, dimensions: Self.sourceEmbeddingDimensions) { index in
             index.replace(
                 sourceID: sourceId,

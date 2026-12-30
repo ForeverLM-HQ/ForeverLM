@@ -509,14 +509,25 @@ struct SourceOutOfSearchTests {
     }
 
     @Test("The vector index loads only the chunks of sources in search")
-    func vectorLoadKeepsSourcesInSearch() {
+    func vectorLoadKeepsSourcesInSearch() throws {
+        let store = try TestStores.inMemory()
+        var article = makeArticle(url: "https://example.com/kept", title: "Kept")
+        try store.insertSourceIfNew(&article)
         let chunk = { (source: String, index: Int) in StorageService.sourceChunkEmbeddingId(sourceId: source, index: index) }
-        let embeddings: [String: [Float]] = [
-            chunk("src_a", 0): [1], chunk("src_a", 1): [2], chunk("src_ab", 0): [3], chunk("src_gone", 0): [4], "not-a-chunk": [5],
-        ]
-        let kept = StorageService.chunkVectors(embeddings, ofSourcesIn: ["src_a", "src_ab"])
-        #expect(Set(kept.keys) == [chunk("src_a", 0), chunk("src_a", 1), chunk("src_ab", 0)])
-        #expect(StorageService.chunkVectors(embeddings, ofSourcesIn: []).isEmpty)
+        var vector = [Float](repeating: 0, count: StorageService.sourceEmbeddingDimensions)
+        vector[0] = 1
+        let ids = [chunk(article.id, 0), chunk(article.id, 1), chunk(article.id + "b", 0), chunk("src_gone", 0), "not-a-chunk"]
+        for id in ids {
+            try store.saveEmbedding(entityType: .sourceChunk, entityId: id, vector: vector, model: StorageService.sourceEmbeddingModel)
+        }
+
+        let index = SourceVectorIndex(dimensions: vector.count)
+        StorageService.loadChunkVectorsIfNeeded(into: index, from: store, inSearchOnly: true)
+        #expect(index.search(queryVector: vector, topK: 10, threshold: 0).map(\.id) == [chunk(article.id, 0), chunk(article.id, 1)])
+
+        let all = SourceVectorIndex(dimensions: vector.count)
+        StorageService.loadChunkVectorsIfNeeded(into: all, from: store)
+        #expect(all.rowCount == ids.count)
     }
 }
 
