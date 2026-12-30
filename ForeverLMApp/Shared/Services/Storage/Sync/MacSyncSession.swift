@@ -51,6 +51,13 @@ final class MacRoundHooks: SyncRoundHooks, @unchecked Sendable {
             }
             if stillAbsent { PreferenceStore.applyInboundRemoval(forKey: key) }
         }
+        // A canvas that no longer fits its record, or nearly: said in Settings › iCloud, and once in the Studio.
+        do {
+            let large = try await store.onStore { try CanvasParts.large(connection: $0) }
+            await CloudKitSyncStatusCenter.publish { $0.setLargeCanvases(large) }
+        } catch {
+            Self.logger.error("Reading which canvases are too large to sync failed: \(String(describing: error), privacy: .public)")
+        }
         // The records this round applied queued the satellites they point at (a quiz's questions, a chat's
         // long text): fetched off the round, on a utility task.
         satellites?.drainSoon()
@@ -941,12 +948,21 @@ actor MacSyncSession {
         var lastSyncedAt: Date?
         var holdsLibrary: Bool
         var cutover: CutoverStatus.State
+        var largeCanvases: [CanvasParts.Large] = []
     }
 
     /// The coordinator's status with the cutover's, for `get_sync_status` and Settings › iCloud.
     func snapshot() async -> Snapshot {
         let status = await coordinator?.status ?? SyncStatus()
-        return Snapshot(phase: status.phase, pendingChanges: status.pendingChanges, lastSyncedAt: status.lastSyncedAt, holdsLibrary: holds, cutover: CutoverStatus.shared.current)
+        let large: [CanvasParts.Large]
+        do {
+            large = try await store.onStore { try CanvasParts.large(connection: $0) }
+        } catch {
+            Self.logger.error("Reading which canvases are too large to sync failed: \(String(describing: error), privacy: .public)")
+            large = []
+        }
+        return Snapshot(phase: status.phase, pendingChanges: status.pendingChanges, lastSyncedAt: status.lastSyncedAt, holdsLibrary: holds,
+                        cutover: CutoverStatus.shared.current, largeCanvases: large)
     }
 }
 

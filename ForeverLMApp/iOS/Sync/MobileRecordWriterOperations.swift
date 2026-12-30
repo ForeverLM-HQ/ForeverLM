@@ -25,6 +25,7 @@ enum MobileSettingCatalog {
         LeftOut(prefix: "notebook.questions.", type: "string", scopes: ["account"]),
         // The Map's layout; only the Mac's Map pane writes it.
         LeftOut(prefix: "map.layout.", type: "string", scopes: ["account"]),
+        LeftOut(prefix: Prefs.Families.mapLayoutPart.prefix, type: "string", scopes: ["account"]),
         // The learner's grouping of pages in the Space (`PageSpaces`, `PagePins`, `PageParents`): a space's
         // name, the space a page is in, when it was pinned and the page it sits under, which the phone's
         // Space writes as the Mac's and the web's do (`MobileSpaceStore`).

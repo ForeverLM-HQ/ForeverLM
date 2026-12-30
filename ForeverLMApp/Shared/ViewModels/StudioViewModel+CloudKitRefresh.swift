@@ -70,6 +70,22 @@ extension StudioViewModel {
         }
     }
 
+    static func canvasStoppedSyncingToast(_ name: String) -> String {
+        "“\(name)” is too large to sync, so its latest changes are only on this Mac. Move some of its cards to another canvas."
+    }
+
+    /// A canvas past what one iCloud record holds stops syncing without an error. Say so, once.
+    func startObservingLargeCanvases() {
+        largeCanvasObservationTask?.cancel()
+        largeCanvasObservationTask = Task { [weak self] in
+            for await note in NotificationCenter.default.notifications(named: .cloudKitCanvasDidStopSyncing) {
+                guard !Task.isCancelled else { return }
+                guard let name = note.object as? String else { continue }
+                self?.showToast(Self.canvasStoppedSyncingToast(name))
+            }
+        }
+    }
+
     func startObservingDerivedSourceWork() {
         derivedSourceWorkTask = Task { [weak self] in
             for await _ in NotificationCenter.default.notifications(

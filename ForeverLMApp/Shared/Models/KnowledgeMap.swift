@@ -521,7 +521,8 @@ struct KnowledgeMapLayout: Codable, Equatable, Sendable {
     static let treeLayout = "tree"
 
     /// The format's version; a row from a later format is read as empty
-    /// rather than half-understood.
+    /// rather than half-understood. Version 2 is the head of a canvas spread
+    /// over several records, read by `CanvasParts`.
     static let currentVersion = 1
     /// How long a tombstone is kept. A Mac offline for longer than this may
     /// bring back an entry the learner removed meanwhile.
@@ -816,7 +817,8 @@ struct KnowledgeMapLayout: Codable, Equatable, Sendable {
     ) -> [String: Entry] {
         var result: [String: Entry] = [:]
         for key in Set(lhs.keys).union(rhs.keys) {
-            let candidates = [lhs[key], rhs[key]].compactMap { $0 }
+            // Most entries are the same in both copies; the tie below reads every field of both.
+            let candidates = lhs[key] == rhs[key] ? [lhs[key]].compactMap { $0 } : [lhs[key], rhs[key]].compactMap { $0 }
             // The newer write wins; on a tie the larger encoding does, so both
             // Macs pick the same one.
             guard let winner = candidates.max(by: { a, b in

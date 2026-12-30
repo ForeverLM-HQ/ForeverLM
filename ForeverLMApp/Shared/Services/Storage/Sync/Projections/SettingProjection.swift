@@ -111,6 +111,9 @@ struct SettingRow: Equatable, Sendable {
 /// `canvas.layout` is the canvas's own `map.layout.<canvasID>` row, merged entry by entry
 /// (`SharedCanvases`). A space's Setting of any other key stays in the replica.
 ///
+/// A canvas of the account's own is merged entry by entry too, and one too large for one record is sent as
+/// a head and its parts (`CanvasParts`).
+///
 /// An inbound Setting writes `user_preferences` under the guard; `UserDefaults` takes it when the store
 /// is hydrated after the apply (`PreferenceStore.hydrateFromStore`, called by the engine's apply).
 /// The keys whose Setting arrived cleared (`value: null`: a collection deleted, a setting reset on another
@@ -185,8 +188,9 @@ struct SettingProjection: RecordProjection {
         if record.wireID == SharedCanvases.layoutWireKey {
             return try SettingRow.load(record.localID, connection: connection).flatMap(SharedCanvases.outgoing)
         }
-        guard SyncedPreferenceKeys.isSetting(record.wireID) else { return nil }
-        return try SettingRow.load(record.wireID, connection: connection)
+        guard SyncedPreferenceKeys.isSetting(record.wireID), let row = try SettingRow.load(record.wireID, connection: connection) else { return nil }
+        guard let canvasID = KnowledgeMap.mapID(fromLayoutKey: record.wireID) else { return row }
+        return try CanvasParts.outgoing(row, canvasID: canvasID, connection: connection)
     }
 
     static func encodeRows(_ row: SettingRow) -> [String: SyncJSON] {
@@ -206,19 +210,27 @@ struct SettingProjection: RecordProjection {
         let value = envelope.fields["value"] ?? .null
         // A canvas this account shares lives in its space; the copy `Library` kept is only merged in.
         if try SharedCanvases.applyLibraryLayout(value, key: key, editedAt: envelope.fields["editedAt"], connection: connection) { return .projected }
+        let editedAt = envelope.fields["editedAt"]?.int64Value.map { SyncTime.cocoaSeconds(milliseconds: $0) } ?? Date().timeIntervalSinceReferenceDate
+        if let part = CanvasParts.parse(key) {
+            try CanvasParts.applyPart(SettingValueCodec.plist(value), canvasID: part.canvasID, part: part.part, editedAt: editedAt, connection: connection)
+            return .projected
+        }
+        let canvasID = KnowledgeMap.mapID(fromLayoutKey: key)
         if value.isNull {
             try connection.execute("DELETE FROM user_preferences WHERE key = ?", [.text(key)])
+            if let canvasID { try CanvasParts.removeParts(canvasID, connection: connection) }
             // `UserDefaults` still holds the old value, and hydrating from the rows cannot infer a removal
             // (an absent row reads as "not synced yet"): the round's hook clears it after the apply.
             InboundSettingRemovals.note(key)
             return .projected
         }
         guard let plist = SettingValueCodec.plist(value), let xml = PreferenceStore.encodePlist(plist) else { return .projected }
-        let editedAt = envelope.fields["editedAt"]?.int64Value.map { SyncTime.cocoaSeconds(milliseconds: $0) }
+        // A canvas is merged entry by entry, whole or spread over its parts.
+        if let canvasID, try CanvasParts.applyLayout(plist, canvasID: canvasID, editedAt: editedAt, connection: connection) { return .projected }
         try connection.execute("""
             INSERT INTO user_preferences (key, value, updated_at) VALUES (?, ?, ?)
             ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at
-        """, [.text(key), .text(xml), .real(editedAt ?? Date().timeIntervalSinceReferenceDate)])
+        """, [.text(key), .text(xml), .real(editedAt)])
         return .projected
     }
 
@@ -284,5 +296,6 @@ struct SettingProjection: RecordProjection {
         guard SyncedPreferenceKeys.isSetting(record.wireID),
               try SharedCanvases.zoneKey(ofLayoutKey: record.wireID, connection: connection) == nil else { return }
         try connection.execute("DELETE FROM user_preferences WHERE key = ?", [.text(record.wireID)])
+        if let canvasID = KnowledgeMap.mapID(fromLayoutKey: record.wireID) { try CanvasParts.removeParts(canvasID, connection: connection) }
     }
 }

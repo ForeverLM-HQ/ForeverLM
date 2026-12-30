@@ -2680,6 +2680,11 @@
       "synced": true
     },
     {
+      "prefix": "map.layoutPart.",
+      "scope": "account",
+      "synced": true
+    },
+    {
       "prefix": "meetingFolder.image.",
       "scope": "account",
       "synced": true

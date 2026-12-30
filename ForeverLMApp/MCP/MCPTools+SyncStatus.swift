@@ -35,6 +35,11 @@ extension MCPDataStore {
         payload["holds_library"] = snapshot.holdsLibrary
         payload["cutover"] = Self.cutoverName(snapshot.cutover)
         if let last = snapshot.lastSyncedAt { payload["last_synced_at"] = KnowledgeStore.iso8601Formatter.string(from: last) }
+        if !snapshot.largeCanvases.isEmpty {
+            payload["large_canvases"] = snapshot.largeCanvases.map { canvas -> [String: Any] in
+                ["canvas_id": canvas.id, "name": canvas.name, "syncs": !canvas.hasStopped, "message": canvas.title + ". " + canvas.advice]
+            }
+        }
         let status = SyncStatus(phase: snapshot.phase)
         if let notice = status.notice {
             payload["message"] = notice

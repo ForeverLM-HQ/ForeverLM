@@ -782,6 +782,8 @@ struct ICloudSyncSettingsSection: View {
 
             LibraryMoveSettingsCard()
 
+            LargeCanvasSettingsCards()
+
             ICloudMigrationSettingsView()
 
             SettingsCard {
@@ -817,6 +819,35 @@ struct ICloudSyncSettingsSection: View {
                 Divider().padding(.vertical, 10)
 
                 ICloudStorageUsageRow()
+            }
+        }
+    }
+}
+
+/// Settings › iCloud, above the sync card: each canvas that is too large to sync, or nearly. Nothing
+/// shows otherwise.
+private struct LargeCanvasSettingsCards: View {
+    @ObservedObject private var status = CloudKitSyncStatusCenter.shared
+
+    var body: some View {
+        ForEach(status.largeCanvases) { canvas in
+            SettingsCard {
+                HStack(spacing: 12) {
+                    Image(systemName: "exclamationmark.triangle.fill")
+                        .font(.system(size: 20, weight: .semibold))
+                        .foregroundStyle(canvas.hasStopped ? Color.orange : Color.secondary)
+                        .frame(width: 28)
+                        .accessibilityHidden(true)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(canvas.title).font(.headline)
+                        Text(canvas.advice)
+                            .font(.subheadline)
+                            .foregroundStyle(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                    Spacer(minLength: 0)
+                }
+                .accessibilityElement(children: .combine)
             }
         }
     }
