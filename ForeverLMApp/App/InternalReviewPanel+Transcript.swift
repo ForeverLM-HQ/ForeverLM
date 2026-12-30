@@ -108,7 +108,7 @@ extension InternalReviewPanelContent {
                 )
             },
             slidePicture: { slideID in
-                guard let slide = vm.slide(id: slideID) else { return nil }
+                guard let slide = vm.slide(id: slideID) ?? vm.conceptSlidesByID[slideID.lowercased()] else { return nil }
                 return await LibraryDeckPictures.jpeg(of: slide)
             },
             openSource: { link in
