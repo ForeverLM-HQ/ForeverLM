@@ -368,10 +368,10 @@ enum PrintedCitationReader {
         return reading
     }
 
-    /// Whether numbers in brackets or parentheses already reach half of the list, so that this
-    /// is how the paper cites.
+    /// Whether numbers in brackets or parentheses, or names and years, already reach half of the
+    /// list, so that this is how the paper cites.
     static func citesWithoutRaisedNumbers(_ marks: [Mark], entryCount: Int) -> Bool {
-        [Style.brackets, .parentheses].contains { style in
+        [Style.brackets, .parentheses, .authorYear].contains { style in
             let cited = Set(marks.lazy.filter { $0.style == style }.flatMap(\.ordinals)).count
             return cited >= 3 && cited * 2 >= entryCount
         }
@@ -566,7 +566,13 @@ enum PrintedCitationReader {
             isNumbered = PrintedCitationReader.listsInCitationOrder(references)
             known = Set(references.map(\.ordinal))
             var byYear: [String: [PaperReference]] = [:]
-            for reference in references {
+            for var reference in references {
+                // A list printed with numbers in a paper that cites by name and year ("Holt et
+                // al. 2017" names entry 12): the entry's own author and year say what it is called.
+                if reference.label == String(reference.ordinal),
+                   let named = PaperReferenceParser.authorYearLabel(of: reference.text) {
+                    reference.label = named
+                }
                 guard let space = reference.label.lastIndex(of: " ") else { continue }
                 let year = String(reference.label[reference.label.index(after: space)...].prefix(4))
                 byYear[year, default: []].append(reference)

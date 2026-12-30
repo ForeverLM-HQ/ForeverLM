@@ -412,6 +412,18 @@ struct PrintedReferenceCitationTests {
         #expect(cited("(Kolb and Le Mool, 2001)", in: authorYearList) == [[6]])
     }
 
+    @Test("A list printed with numbers answers citations by name and year too")
+    func namesInANumberedList() {
+        let numbered = list([
+            ("1", "Alder AC, Birch RS (1996) Moss under a hedge. J Example 122(4):535\u{2013}541"),
+            ("2", "Holt ZB, Fenn DB, Park CA et al (2017) How hedges grow. Example 7(1):17450"),
+            ("3", "Yang, X. (2021) Leaves in autumn. Example 2, 15\u{2013}37"),
+            ("4", "Example Society handbook, 8th edition"),
+        ])
+        #expect(cited("Mosses rest (Holt et al. 2017; Alder and Birch 1996), as Yang (2021) saw.", in: numbered) == [[2], [1], [3]])
+        #expect(cited("Mosses rest [2], and grow (Miller 2017).", in: numbered) == [[2]])
+    }
+
     @Test("The second author tells two papers of one author and year apart; a stranger names nothing")
     func secondAuthor() {
         // Both papers name Kemp; the card shows both rather than guess.
