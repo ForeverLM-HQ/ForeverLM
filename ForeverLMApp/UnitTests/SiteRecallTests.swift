@@ -376,6 +376,39 @@ struct SiteRecallTests {
         #expect(isRed(NSImage(data: encoded.jpeg)) == false)
     }
 
+    @Test("A page that never finishes loading gives up its place after its time, and its figure can be tried again; one its page does not hold is noted as not there", .timeLimit(.minutes(1)))
+    @MainActor
+    func pageThatNeverLoads() async throws {
+        // Takes connections and never answers.
+        let listener = socket(AF_INET, SOCK_STREAM, 0)
+        try #require(listener >= 0)
+        defer { close(listener) }
+        var address = sockaddr_in()
+        address.sin_family = sa_family_t(AF_INET)
+        address.sin_addr.s_addr = inet_addr("127.0.0.1")
+        var size = socklen_t(MemoryLayout<sockaddr_in>.size)
+        let bound = withUnsafeMutablePointer(to: &address) {
+            $0.withMemoryRebound(to: sockaddr.self, capacity: 1) {
+                bind(listener, $0, size) == 0 && listen(listener, 8) == 0 && getsockname(listener, $0, &size) == 0
+            }
+        }
+        try #require(bound)
+        let siteID = "slide-stuck-\(UUID().uuidString.lowercased())"
+        let folder = LocalSiteSchemeHandler.siteDirectory(artifactID: siteID, contentRoot: URL(fileURLWithPath: StorageService.libraryRootPath, isDirectory: true))
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder.deletingLastPathComponent()) }
+        try Data("<!doctype html><figure id=\"why\">Why?</figure>".utf8).write(to: folder.appendingPathComponent("why.html"))
+
+        let photographer = ArtifactPagePhotographer.shared
+        let stuck = try #require(URL(string: "http://127.0.0.1:\(UInt16(bigEndian: address.sin_port))/"))
+        let shots = await photographer.figures(url: stuck, elementIDs: ["why"], loadTimeout: .seconds(1))
+        #expect(shots.images.isEmpty && shots.notThere.isEmpty)
+        let page = try #require(URL(string: "\(LocalSiteServing.scheme)://\(siteID)/why.html"))
+        let found = await photographer.figures(url: page, elementIDs: ["why", "who"])
+        #expect(Set(found.images.keys) == ["why"])
+        #expect(found.notThere == ["who"])
+    }
+
     @Test("A slide's kept picture goes to the canvas no wider than it is asked for, with the size its page drew it at; one kept among the thumbnails moves to the slides; a file that is no picture is not one")
     @MainActor
     func keptSlidePictures() async throws {

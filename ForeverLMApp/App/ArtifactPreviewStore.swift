@@ -403,18 +403,7 @@ final class ArtifactPagePhotographer {
         ArtifactPreviewHostWindow.shared.host(webView)
         defer { ArtifactPreviewHostWindow.shared.release(webView) }
 
-        let request = URLRequest(url: url)
-        let loaded = await withTaskGroup(of: Bool.self) { group -> Bool in
-            group.addTask { @MainActor in await loader.finished(loading: request, in: webView) }
-            group.addTask {
-                try? await Task.sleep(for: Self.loadTimeout)
-                return false
-            }
-            let first = await group.next() ?? false
-            group.cancelAll()
-            return first
-        }
-        guard loaded else { return nil }
+        guard await loader.finished(loading: URLRequest(url: url), in: webView, within: Self.loadTimeout) else { return nil }
         try? await Task.sleep(for: Self.settleDelay)
 
         let snapshot = WKSnapshotConfiguration()
@@ -423,14 +412,22 @@ final class ArtifactPagePhotographer {
         return try? await webView.takeSnapshot(configuration: snapshot)
     }
 
-    /// Resolves once, with whether the page loaded, when the navigation
-    /// finishes or fails.
+    /// Resolves once, with whether the page loaded: when the navigation
+    /// finishes or fails, or its time is up.
     private final class PageLoadObserver: NSObject, WKNavigationDelegate, WKUIDelegate {
         private var continuation: CheckedContinuation<Bool, Never>?
 
         @MainActor
-        func finished(loading request: URLRequest, in webView: WKWebView) async -> Bool {
-            await withCheckedContinuation { continuation in
+        func finished(loading request: URLRequest, in webView: WKWebView, within limit: Duration) async -> Bool {
+            // The limit ends the wait itself: a page that never finishes would
+            // otherwise keep its place in the line for good.
+            let timer = Task { @MainActor [weak self] in
+                guard (try? await Task.sleep(for: limit)) != nil else { return }
+                self?.resume(false)
+                webView.stopLoading()
+            }
+            defer { timer.cancel() }
+            return await withCheckedContinuation { continuation in
                 self.continuation = continuation
                 webView.load(request)
             }
@@ -458,17 +455,26 @@ final class ArtifactPagePhotographer {
 // MARK: - Figures
 
 extension ArtifactPagePhotographer {
+    /// What came of photographing figures: the pictures, and the ids looked
+    /// for on a loaded page and not found there. An id in neither was not
+    /// photographed this time, and can be tried again.
+    struct FigureShots {
+        var images: [String: NSImage] = [:]
+        var notThere: Set<String> = []
+    }
+
     /// Photographs the elements `elementIDs` names on one page of a library
     /// site (`foreverlm-site://<siteID>/<page>`), loading the page once: each
     /// is scrolled to the top, given a moment to draw, and photographed with
     /// a small margin, by element id. An id the page does not hold, or one
-    /// that draws nothing, is left out; nothing at all when the page does
+    /// that draws nothing, is `notThere`; nothing at all when the page does
     /// not load. The page is shown as it is (no `?recall=`), so no figure is
     /// blacked out. `KnowledgeMap.wholePageFigureID` photographs the page's
     /// first screen, from its top.
-    func figures(url: URL, elementIDs: [String]) async -> [String: NSImage] {
+    func figures(url: URL, elementIDs: [String], loadTimeout: Duration = ArtifactPagePhotographer.loadTimeout) async -> FigureShots {
         let ids = elementIDs.filter { $0 == KnowledgeMap.wholePageFigureID || LocalSiteServing.isFigureID($0) }
-        guard !ids.isEmpty else { return [:] }
+        var shots = FigureShots(notThere: Set(elementIDs).subtracting(ids))
+        guard !ids.isEmpty else { return shots }
         let configuration = WKWebViewConfiguration()
         SharedWebKit.applySharedProcessPool(to: configuration)
         // A library site signs in to nothing: no cookie jar of the reader's.
@@ -484,24 +490,19 @@ extension ArtifactPagePhotographer {
         ArtifactPreviewHostWindow.shared.host(webView)
         defer { ArtifactPreviewHostWindow.shared.release(webView) }
 
-        let request = URLRequest(url: url)
-        let loaded = await withTaskGroup(of: Bool.self) { group -> Bool in
-            group.addTask { @MainActor in await loader.finished(loading: request, in: webView) }
-            group.addTask {
-                try? await Task.sleep(for: Self.loadTimeout)
-                return false
-            }
-            let first = await group.next() ?? false
-            group.cancelAll()
-            return first
-        }
-        guard loaded else { return [:] }
+        guard await loader.finished(loading: URLRequest(url: url), in: webView, within: loadTimeout) else { return shots }
         try? await Task.sleep(for: Self.settleDelay)
 
-        var images: [String: NSImage] = [:]
         for id in ids {
             if Task.isCancelled { break }
-            guard var box = await measureFigure(id, in: webView) else { continue }
+            var box: CGRect
+            do {
+                guard let measured = try await measureFigure(id, in: webView) else {
+                    shots.notThere.insert(id)
+                    continue
+                }
+                box = measured
+            } catch { continue }
             // A figure taller than the view: the view grows to hold it (the
             // page lays out again at the new height, so it is measured again).
             // A whole page is its first screen, as photographed from its top.
@@ -509,19 +510,22 @@ extension ArtifactPagePhotographer {
             if id != KnowledgeMap.wholePageFigureID, needed > webView.bounds.height {
                 ArtifactPreviewHostWindow.shared.makeRoom(height: needed)
                 webView.setFrameSize(NSSize(width: Self.viewportSize.width, height: needed))
-                guard let again = await measureFigure(id, in: webView) else { continue }
+                guard let again = try? await measureFigure(id, in: webView) else { continue }
                 box = again
             }
             let rect = Self.photographed(box, in: webView.bounds)
-            guard rect.width > 8, rect.height > 8 else { continue }
+            guard rect.width > 8, rect.height > 8 else {
+                shots.notThere.insert(id)
+                continue
+            }
             let snapshot = WKSnapshotConfiguration()
             snapshot.rect = rect
             snapshot.afterScreenUpdates = true
             if let image = try? await webView.takeSnapshot(configuration: snapshot) {
-                images[id] = image
+                shots.images[id] = image
             }
         }
-        return images
+        return shots
     }
 
     /// What is photographed of an element at `box`: it and a small margin, as
@@ -537,8 +541,8 @@ extension ArtifactPagePhotographer {
     /// Scrolls the element to the top of the view (its margin still in
     /// view above it), waits for it to draw, and
     /// returns its box in the view; nil when the page has no such element or
-    /// it takes no room.
-    private func measureFigure(_ id: String, in webView: WKWebView) async -> CGRect? {
+    /// it takes no room. Throws when the page did not answer.
+    private func measureFigure(_ id: String, in webView: WKWebView) async throws -> CGRect? {
         let body = """
         if (id === whole) {
           window.scrollTo(0, 0);
@@ -555,12 +559,12 @@ extension ArtifactPagePhotographer {
         const r = el.getBoundingClientRect();
         return [r.left, r.top, r.width, r.height];
         """
-        guard let numbers = (try? await webView.callAsyncJavaScript(
+        guard let numbers = try await webView.callAsyncJavaScript(
             body,
             arguments: ["id": id, "ms": Self.figureSettleMilliseconds, "margin": Double(Self.figureMargin), "whole": KnowledgeMap.wholePageFigureID, "drawing": ConceptStoryStage.drawingMark],
             in: nil,
             contentWorld: .defaultClient
-        )) as? [NSNumber], numbers.count == 4 else { return nil }
+        ) as? [NSNumber], numbers.count == 4 else { return nil }
         let rect = CGRect(
             x: numbers[0].doubleValue, y: numbers[1].doubleValue,
             width: numbers[2].doubleValue, height: numbers[3].doubleValue
@@ -804,7 +808,7 @@ final class KnowledgeMapFigurePictures {
         guard let first = group.first,
               let url = URL(string: "\(LocalSiteServing.scheme)://\(first.siteID.lowercased())/\(first.page)?v=\(first.version)"
                 + (first.story == true ? "&slides=" + group.map(\.figureID).joined(separator: ",") : "")) else { return [:] }
-        let shot = await ArtifactPagePhotographer.shared.figures(url: url, elementIDs: group.map(\.figureID))
+        let shots = await ArtifactPagePhotographer.shared.figures(url: url, elementIDs: group.map(\.figureID))
         // Saved again meanwhile: the photograph may be of either page.
         if let stamp = first.contentStamp {
             let folder = LocalSiteSchemeHandler.siteDirectory(
@@ -818,7 +822,7 @@ final class KnowledgeMapFigurePictures {
         var taken: [String: NSImage] = [:]
         for figure in group {
             let key = Self.cacheKey(figure)
-            if let image = shot[figure.figureID] {
+            if let image = shots.images[figure.figureID] {
                 taken[key] = image
                 if let snapshot = image.cgImage(forProposedRect: nil, context: nil, hints: nil) {
                     let size = image.size
@@ -826,7 +830,7 @@ final class KnowledgeMapFigurePictures {
                         await KnowledgeMapFigureFiles.keep(snapshot, size: size, for: key)
                     }.value
                 }
-            } else {
+            } else if shots.notThere.contains(figure.figureID) {
                 missing.insert(key)
             }
         }
