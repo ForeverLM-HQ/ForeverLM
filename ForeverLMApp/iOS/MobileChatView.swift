@@ -1012,23 +1012,20 @@ struct MobileProfScreen: View {
     @Environment(\.openURL) private var openURL
     @StateObject private var chat = MobileProfChat()
     @FocusState private var isComposerFocused: Bool
+    /// Today's page shows the briefing, the note and the conversation in place of the morning.
+    @State private var showsChat = false
+
+    private var isToday: Bool { chat.page == ProfThread.sessionID(for: Date()) }
 
     var body: some View {
         Group {
-            switch chat.state {
-            case .loading:
-                ProgressView()
-            case .missing:
-                ContentUnavailableView(
-                    chat.earlier == nil ? "Prof Starts on the Mac" : "Today's Page Starts on the Mac",
-                    systemImage: "graduationcap",
-                    description: Text(chat.earlier == nil
-                        ? "Open Prof once on your Mac. Each day's briefing and nightly note then show here, and you can answer it."
-                        : "Your Mac posts today's briefing in the night, or when you open Prof there. Earlier days are under ‹.")
-                )
-            case .ready:
-                thread
-                    .safeAreaInset(edge: .bottom, spacing: 0) { composer }
+            if isToday, !showsChat {
+                MobileProfMorning(plan: {
+                    chat.draft = ProfBriefingAction.plan.prompt
+                    showsChat = true
+                }, chat: { showsChat = true }, openLink: { openURL($0) })
+            } else {
+                conversation
             }
         }
         .navigationTitle(ProfThread.title)
@@ -1058,6 +1055,25 @@ struct MobileProfScreen: View {
         .accessibilityIdentifier("prof.screen")
     }
 
+    @ViewBuilder
+    private var conversation: some View {
+        switch chat.state {
+        case .loading:
+            ProgressView()
+        case .missing:
+            ContentUnavailableView(
+                chat.earlier == nil ? "Prof Starts on the Mac" : "Today's Page Starts on the Mac",
+                systemImage: "graduationcap",
+                description: Text(chat.earlier == nil
+                    ? "Open Prof once on your Mac. Each day's briefing and nightly note then show here, and you can answer it."
+                    : "Your Mac posts today's briefing in the night, or when you open Prof there. Earlier days are under ‹.")
+            )
+        case .ready:
+            thread
+                .safeAreaInset(edge: .bottom, spacing: 0) { composer }
+        }
+    }
+
     /// The page's day, and ‹ › to the days either side that have one: each
     /// day is its own clean page (`ProfThread`), never among the chats.
     @ToolbarContentBuilder
@@ -1073,6 +1089,13 @@ struct MobileProfScreen: View {
             .accessibilityIdentifier("prof.day.title")
         }
         ToolbarItemGroup(placement: .topBarTrailing) {
+            if isToday, showsChat {
+                Button("Morning") {
+                    isComposerFocused = false
+                    showsChat = false
+                }
+                .accessibilityIdentifier("prof.day.morning")
+            }
             Button("The Day Before", systemImage: "chevron.left") {
                 guard let earlier = chat.earlier else { return }
                 Task { await chat.load(using: vm, page: earlier) }

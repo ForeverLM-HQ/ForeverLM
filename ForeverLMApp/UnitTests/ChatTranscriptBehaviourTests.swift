@@ -208,6 +208,17 @@ struct UpwardMenuAnchorTests {
         #expect(unflipped == NSPoint(x: 0, y: 24 + gap + 342))
     }
 
+    @Test("Only separators the open menu shows count towards its height")
+    @MainActor
+    func unseenSeparatorsAreHidden() {
+        let menu = NSMenu()
+        for title in ["-", "One", "-", "-", "Two", "-"] {
+            menu.addItem(title == "-" ? .separator() : NSMenuItem(title: title, action: nil, keyEquivalent: ""))
+        }
+        UpwardMenuAnchor.hideUnseenSeparators(in: menu)
+        #expect(menu.items.map(\.isHidden) == [true, false, false, true, false, true])
+    }
+
     @Test("A press of the picker's key opens one chip's menu, however many chats are listening")
     @MainActor
     func oneChipClaimsAKeyPress() {

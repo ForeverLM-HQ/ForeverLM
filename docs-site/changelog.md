@@ -6,15 +6,9 @@ ForeverLM follows [semantic versioning](https://semver.org) against its public s
 
 ## Unreleased
 
-- **Chat can work without asking.** Turn on **Work without asking** in **Settings → Learning**, and chats on this Mac change files and run commands without a card to click each time. It is off until you turn it on, and a chat can't turn it on for you.
-- **Monthly limits on Claude.** In **AI Usage › Spending** you can set what Claude may cost a month on your own Anthropic keys, with the day each limit renews, such as $40 on the 1st and $40 on the 15th. ForeverLM reads the cost from OpenRouter, counting your Mac and iPhone and fast mode's higher price, and doesn't send an answer that could pass a limit. It says so, and charges no other key or model instead. If OpenRouter ever pays for Claude with its own credits, Claude pauses until you say otherwise.
-- **ForeverLM works less while assistants save a lot.** Every save had it read your whole library again, once for each open window, count every card and compare every paper with every other. A run of saves is now read every few seconds instead, and the first change still shows at once.
-- **Every citation in a paper opens its reference.** Many PDFs, author manuscripts and older papers above all, have no links on their citations, and only ones like "[26]" were made clickable. Now "(Yang et al., 2021)", "(26)" and a small raised 26 are too, in the papers you already have and in every one you add: point at one, or click it, to see the reference, with **Open** or **Add to Library**. An assistant can look for papers whose citations still open nothing with `check_paper_citations`.
-- **Set a model's effort with a slider.** On the Mac, the model menu under the chat box has an **Effort** slider in place of the submenu, with a stop for each level the model takes, from faster to smarter. The menu stays open while you move it.
-- **Fast mode is one click in the model menu.** Under the effort slider, **Fast mode** switches the current model's faster, dearer tier on or off and shows its price. A model that has none says so, where the choice used to disappear. Flex and Ultrafast are under **Other speeds**.
-- **Prices are back in the model menu.** Each model's price stands beside its name again, and **Recent models** show the effort you used them with.
-- **AI Usage counts fast answers on your own OpenAI key at the fast price.** They were estimated at the standard one, about half.
-- **Slides takes the place of Concepts.** Concepts is no longer a place of its own, on the Mac or the iPhone: its row in the sidebar is **Slides**, a link to a concept card opens the card in its deck, and on the iPhone, Home has **Chat** and **Slides** at the top.
+- **Prof's morning is slides.** Today's page in Prof shows what came into your library as slides, one a source with deeper slides under it, a few slides to explain back in your own words, and one new slide that could go beside one on a canvas of yours. **Start My Morning** takes you through the slides and then the explaining, or start either by itself. **Put on** your canvas sets the slide down beside the one it goes with, and **Undo** takes it back; **Not Now** leaves it, and nothing goes on a canvas by itself. The card counts are gone. The briefing, the overnight note and your conversation are under **Note and Chat**. The iPhone has the same page without the canvas part.
+- **Prof no longer drafts cards at night** unless you turn on **Settings → Learning → Chat skills → Prof drafts cards at night**.
+- **The model menu opens at the right height.** It could open a little too high above the chat box.
 - **On the iPhone, buttons stay visible under a red screen filter.** With the red Color Filter some people read with at night, blue and green buttons went black on a dark screen. The player's controls are now white on dark and black on light, the app's blue is a pale blue in Dark Mode, and main buttons carry dark text on it. Marks for done, warnings and recording changed shade the same way.
 - **Your decks of slides are on the iPhone and iPad.** **Slides** in the Space lists them. Open a deck for its slides in order, each under the one it goes deeper into, tap one, and swipe through the rest, one slide at a time and nothing over it. Turn the phone on its side for a larger one, or enlarge it with two fingers.
 - **On the iPhone and in the car, the voice assistant talks on OpenAI's newest voice model, GPT-Live.** It listens while it speaks, looks things up in your library, canvases and slides while you go on talking, and on the iPhone what is said shows on screen as text. It has voices of its own to pick from. If your OpenAI key can't use GPT-Live, voice works as before. Conversations about one source, card reviews and the Mac keep the model they had.
@@ -56,6 +50,25 @@ ForeverLM follows [semantic versioning](https://semver.org) against its public s
 - **Links in a page on the iPhone are the app's blue**, not the web's old default.
 - **iPhone Home follows the text size you set in iOS.** Its menu, suggestions and composer stayed one size under Larger Text.
 - **iPhone Home in dark mode shows its edges:** the menu slides out from under a visible sheet, and the composer and round buttons are raised from the black. The composer grows up to five lines for a long question; Return starts a new line.
+
+## 1.7.34 (build 434) — 2026-12-30
+
+**Highlights:**
+- **Slides takes the place of Concepts.** Your old concept cards are in decks under **Slides**.
+- **Citations in papers open their reference,** also in PDFs that have no links of their own.
+- **Set a model's effort with a slider,** in the model menu under the chat box.
+- **Monthly limits on Claude,** in **AI Usage › Spending**.
+- **Work without asking,** off until you turn it on in **Settings → Learning**.
+
+- **Chat can work without asking.** Turn on **Work without asking** in **Settings → Learning**, and chats on this Mac change files and run commands without a card to click each time. It is off until you turn it on, and a chat can't turn it on for you.
+- **Monthly limits on Claude.** In **AI Usage › Spending** you can set what Claude may cost a month on your own Anthropic keys, with the day each limit renews, such as $40 on the 1st and $40 on the 15th. ForeverLM reads the cost from OpenRouter, counting your Mac and iPhone and fast mode's higher price, and doesn't send an answer that could pass a limit. It says so, and charges no other key or model instead. If OpenRouter ever pays for Claude with its own credits, Claude pauses until you say otherwise.
+- **ForeverLM works less while assistants save a lot.** Every save had it read your whole library again, once for each open window, count every card and compare every paper with every other. A run of saves is now read every few seconds instead, and the first change still shows at once.
+- **Every citation in a paper opens its reference.** Many PDFs, author manuscripts and older papers above all, have no links on their citations, and only ones like "[26]" were made clickable. Now "(Yang et al., 2021)", "(26)" and a small raised 26 are too, in the papers you already have and in every one you add: point at one, or click it, to see the reference, with **Open** or **Add to Library**. An assistant can look for papers whose citations still open nothing with `check_paper_citations`.
+- **Set a model's effort with a slider.** On the Mac, the model menu under the chat box has an **Effort** slider in place of the submenu, with a stop for each level the model takes, from faster to smarter. The menu stays open while you move it.
+- **Fast mode is one click in the model menu.** Under the effort slider, **Fast mode** switches the current model's faster, dearer tier on or off and shows its price. A model that has none says so, where the choice used to disappear. Flex and Ultrafast are under **Other speeds**.
+- **Prices are back in the model menu.** Each model's price stands beside its name again, and **Recent models** show the effort you used them with.
+- **AI Usage counts fast answers on your own OpenAI key at the fast price.** They were estimated at the standard one, about half.
+- **Slides takes the place of Concepts.** Concepts is no longer a place of its own, on the Mac or the iPhone: its row in the sidebar is **Slides**, a link to a concept card opens the card in its deck, and on the iPhone, Home has **Chat** and **Slides** at the top.
 
 ## 1.7.33 (build 433) — 2026-12-30
 

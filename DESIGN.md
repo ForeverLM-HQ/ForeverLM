@@ -13,6 +13,7 @@ Rules for what the learner sees, on every client (Mac, iPhone, web). The general
 ## Nothing opens by itself
 
 - **Prof opens only on the learner's click:** its row under New chat, Prof's own buttons, or the daily reminder they turned on and clicked. Not when a window opens, not after an update or a restart, not in the night, and not from Home (a blank chat), and not late: a learner who has gone on to something else while it was loading stays there. Why: "please don't automatically open the prof; it should only be opened when i want to", said after it opened over a paper being read (product owner, 2026-12-30).
+- **Prof's morning is slides, on one page:** new slides (one a source, deeper ones under it), a few to explain back, and one new slide that could go beside one on a canvas. No number of cards is on it, the slides to explain have no titles (a title gives the answer away), and nothing goes on a canvas without a click. At most one suggestion a day, none where two slides share too little to say why. Start My Morning is its one filled button. Why: "less cards, more slides etc", "canvas etc" (product owner, 2026-12-30).
 - **What an assistant writes for the learner is a sentence or it is not shown.** A tool call, a command or JSON written out as text is dropped, never stored or drawn (`ProfNote`). Why: a morning's report once read `get_review_session_transcript(chat_id=…)`.
 
 ## Text never widens its container
