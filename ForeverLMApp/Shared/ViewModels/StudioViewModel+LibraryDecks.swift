@@ -348,6 +348,19 @@ extension StudioViewModel {
         return await readSlideDecks()?.first { canonicalSourceID($0.sourceID) == id && !$0.slides.isEmpty }
     }
 
+    /// A paper's figures as a deck (`PaperFigureSlides`); nil for a source with
+    /// no PDF on this Mac.
+    func figureDeck(_ sourceID: String, labels: [String]?) async throws -> (deck: SlideDeck, unknown: [String], uncut: [String])? {
+        let id = canonicalSourceID(sourceID)
+        guard let article = articles.first(where: { $0.id == id }), let path = article.resolvedFileLocation,
+              (path as NSString).pathExtension.lowercased() == "pdf" else { return nil }
+        let figures = try await paperFigureIndexer.figuresForReading(sourceID: id)
+        let title = article.title
+        return await Task.detached(priority: .userInitiated) {
+            PaperFigureSlides.deck(sourceID: id, title: title, path: path, figures: figures, labels: labels)
+        }.value
+    }
+
     /// A source's or a PDF's slides as slides of the library: the ones made
     /// before, also those in `known`, else new ones, at most `limit` a call.
     /// `leftOut` counts those whose picture is not on this Mac, `remaining` the
