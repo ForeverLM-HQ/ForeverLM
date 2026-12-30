@@ -466,6 +466,8 @@ extension MCPDataStore {
             // Keep the attachment as an explicit failed/pending paper so the
             // operation cannot look successful and can be retried in place.
             try? store.saveSource(article)
+            // Its reference list is read from the PDF all the same, so its citations open.
+            NotificationCenter.default.post(name: .derivedSourceWorkNeeded, object: nil)
             throw error
         }
         try store.saveSource(article)

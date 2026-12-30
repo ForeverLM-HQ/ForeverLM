@@ -1124,6 +1124,19 @@ struct PaperReferenceRequeueTests {
         #expect(try store.paperReferenceReadCandidates(limit: 5).map(\.sourceID) == ["never", "reread", "tried"])
     }
 
+    @Test("A paper that was paywalled is read for its list once a PDF is saved with it")
+    func paywalledPaperGetsItsPDF() throws {
+        let (store, root) = try store("paper-references-paywalled")
+        defer { try? FileManager.default.removeItem(at: root) }
+        try addPaper(store, "p", path: nil)
+        // Opened while it had no PDF: that read found no file.
+        try store.finishPaperReferenceRead(sourceID: "p", pdfPath: nil, failure: nil, authoredBy: "app")
+        #expect(try store.paperReferenceReadCandidates(limit: 5).isEmpty)
+
+        try store.enqueuePaperReferenceRead(sourceID: "p", pdfPath: "Papers/p.pdf")
+        #expect(try store.paperReferenceReadCandidates(limit: 5).map(\.sourceID) == ["p"])
+    }
+
     @Test("A PDF that arrives after a read that found no file is read; a stored list is left alone")
     func latePDFIsQueuedAgain() throws {
         let (store, root) = try store("paper-references-late-pdf")
