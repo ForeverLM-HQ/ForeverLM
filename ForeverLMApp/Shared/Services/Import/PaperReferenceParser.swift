@@ -40,7 +40,9 @@ enum PaperReferenceParser {
     /// 7 (2026-12-30): the heading beside a running head is found on any line, and whatever the
     /// running head's spaces are; a paper whose list the PDF does not yield takes the one its
     /// publisher deposited with Crossref (`DepositedReferenceList`).
-    static let version = 7
+    /// 8 (2026-12-30): so is the heading beside a head too short to count as a running line by
+    /// its letters ("J Example 592.15 References"), when three pages print that same head.
+    static let version = 8
 
     /// The last version that changed what a list already read holds. A list an older one read is
     /// read again; a version since then only finds lists where none was found, so only a paper
@@ -102,6 +104,9 @@ enum PaperReferenceParser {
         let headDepth = 3
         let footDepth = 4
         var pagesHolding: [String: Int] = [:]
+        let edges = pages.map { page in
+            page.enumerated().filter { $0.offset < headDepth || $0.offset >= page.count - footDepth }.map(\.element)
+        }
         for page in pages {
             var keys = Set<String>()
             for (index, line) in page.enumerated() where index < headDepth || index >= page.count - footDepth {
@@ -124,7 +129,7 @@ enum PaperReferenceParser {
                 if atEdge, let key = runningKey(of: line), running.contains(key) { continue }
                 // The heading on the running head's own line ("J Example (2008) 40:59–67 References").
                 // PDFKit may read it in the middle of the page's text, after the first column.
-                if let heading = headingAfterRunningHead(line, running: running) {
+                if let heading = headingAfterRunningHead(line, running: running, edges: edges) {
                     kept.append(heading)
                     continue
                 }
@@ -134,7 +139,9 @@ enum PaperReferenceParser {
         return kept
     }
 
-    private static func headingAfterRunningHead(_ line: String, running: Set<String>) -> String? {
+    private static func headingAfterRunningHead(
+        _ line: String, running: Set<String>, edges: [[String]]
+    ) -> String? {
         guard let space = line.lastIndex(of: " ") else { return nil }
         let last = String(line[line.index(after: space)...])
         guard last.first?.isUppercase == true, SlideCitationService.isReferenceHeadingLine(last) else { return nil }
@@ -143,7 +150,11 @@ enum PaperReferenceParser {
         if head.range(of: #"^\p{Lu}.*\((?:19|20)\d{2}\)\s*\d{1,4}\s*:\s*\w+\s*[\-\x{2010}-\x{2014}]\s*\w+$"#, options: .regularExpression) != nil {
             return last
         }
-        guard let key = runningKey(of: head), running.contains(key) else { return nil }
+        if let key = runningKey(of: head) { return running.contains(key) ? last : nil }
+        // Too few letters for that ("J Example 592.15"): the journal and its issue as they stand,
+        // number and all, at the edge of three pages or more.
+        guard head.count >= 8, head.contains(where: \.isNumber),
+              edges.filter({ page in page.contains { $0.contains(head) } }).count >= 3 else { return nil }
         return last
     }
 

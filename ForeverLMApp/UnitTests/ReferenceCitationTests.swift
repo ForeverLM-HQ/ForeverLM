@@ -461,6 +461,28 @@ struct PrintedReferenceCitationTests {
         #expect(!PrintedCitationReader.stylesInUse(equations, entryCount: 10).contains(.parentheses))
     }
 
+    @Test("Numbers glued to ordinary words are citations when they reach half of the list, and names are not")
+    func gluedNumbers() {
+        typealias Reader = PrintedCitationReader
+        let list = Reader.ReferenceList(numberedList(10))
+        let text = "Moss lost water4. Its structure8,9 held in the hedges.10 The unc3 gene and SOD1, CB6F1 and CO2 "
+            + "at 7 sites, 5 of them wet; unc3 again. It grows with age6, as shown1-2 before."
+        let ordinals = { (found: [Int: [Reader.RaisedNumber]]) in found[0]?.map(\.mark.ordinals) ?? [] }
+        let glued = [0: Reader.gluedNumbers(in: text, isFirstPage: false, list: list)]
+        #expect(ordinals(glued) == [[4], [8, 9], [10], [3], [3], [6], [1, 2]])
+        let named = Reader.withoutNames(glued)
+        #expect(ordinals(named) == [[4], [8, 9], [10], [6], [1, 2]])
+
+        var numbers = Reader.RaisedNumbers(glued: named)
+        #expect(ordinals(numbers.citations(entryCount: 10)) == ordinals(named))
+        #expect(numbers.citations(entryCount: 40).isEmpty)
+        // How the page sets them says it more surely; PDFKit may call the raised ones lowered.
+        numbers.down = [0: Array(named[0]?.prefix(2) ?? [])]
+        #expect(ordinals(numbers.citations(entryCount: 10)) == [[4], [8, 9]])
+        numbers.up = [0: Array(named[0]?.suffix(3) ?? [])]
+        #expect(ordinals(numbers.citations(entryCount: 10)) == [[10], [6], [1, 2]])
+    }
+
     @Test("How a page is set is asked only of a paper whose brackets don't already reach half of its list")
     func raisedNumbersAreReadOnlyWhereNeeded() {
         let list = PrintedCitationReader.ReferenceList(numberedList(10))
