@@ -9,6 +9,10 @@ struct SlideDeckRequest: Equatable, Sendable {
     let seconds: Double?
     /// Asked for by a quiz (`SlideQuiz`): what was said over the slide stays out of sight.
     var isQuiz = false
+    /// Its number, counted from 1, where the moment alone could name another slide.
+    var number: Int?
+    /// False when the learner is typing in this window, in a chat that asked for the slide.
+    var takesKeys = true
 }
 
 // MARK: - Center Tabs
@@ -1168,6 +1172,8 @@ final class StudioWindowState: Identifiable {
         let slideID: String
         /// Asked for by a quiz (`SlideQuiz`): its speaker notes stay out of sight.
         var isQuiz = false
+        /// False when the learner is typing in this window, in a chat that asked for the slide.
+        var takesKeys = true
     }
     /// The slide this window's deck page shows, for its tab dragged to another
     /// window to open there at the same one. No view draws from it.
@@ -1241,6 +1247,19 @@ final class StudioWindowState: Identifiable {
     /// The talk or recording whose slides the Reader opens on, once it shows
     /// that source; the Reader takes it away again.
     var slideDeckToOpen: SlideDeckRequest?
+    /// The slide of a talk this window's Reader shows large (`SlideDeckBrowser`, which takes it away
+    /// again), for an assistant to go on from. No view draws from it.
+    @ObservationIgnored var talkSlideShown: TalkSlideShown?
+
+    struct TalkSlideShown: Equatable {
+        let sourceID: String
+        /// Counted from 1.
+        let number: Int
+        let count: Int
+        let seconds: Double?
+        /// The view that shows it, so one that closes leaves another's alone.
+        let viewID: UUID
+    }
     /// The chat this window's docked Chat is showing, mirrored from the
     /// window's session store so the last-session record can name it. The
     /// store itself is view state in `StudioView`; this is only its id.

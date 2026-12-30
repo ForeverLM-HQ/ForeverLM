@@ -17,6 +17,8 @@ The simplest starting point: ask your AI assistant what you've been reading.
 - *"Read my latest paper and give me a one-paragraph summary."*
 - *"Compare these two papers — what do they agree on, and where do they diverge?"*
 
+On a Mac you can also have the assistant steer the ForeverLM window while you talk: *"open that deck at slide 5"*, *"next slide"*, *"play the talk from 12:34"*, *"show me Figure 2 of that paper"*, or *"quiz me on this deck"*. It sees which slide, moment or page each window shows, and changes your view only when you ask.
+
 Ask about "the notebook I have open" and your AI uses `get_app_context`, which names the notebook in each ForeverLM window, frontmost first, and reads the frontmost one's sources. Or let it search with `search_sources_semantic` to find relevant sources by topic, or `search_sources_keyword` to sweep the library for every mention of an exact word.
 
 ### Links back into ForeverLM

@@ -485,7 +485,7 @@ final class MCPToolRegistry: @unchecked Sendable {
         // today's plan don't go stale. Read-only queries and failures don't change state, so they stay quiet.
         // A canvas's own row reaches the windows open on it as it is written, so
         // each step of an agent's layout does not read the whole library again.
-        if Self.isMutatingTool(name), !Self.canvasRowToolNames.contains(name), !isError {
+        if Self.isMutatingTool(name), !Self.canvasRowToolNames.contains(name), !Self.viewOnlyToolNames.contains(name), !isError {
             NotificationCenter.default.post(name: .foreverLMDataDidChange, object: nil)
         }
         // A listing narrowed to a take says so (MCPTools+Sources.swift).
@@ -500,6 +500,7 @@ final class MCPToolRegistry: @unchecked Sendable {
         case "show_source_image": return await store.showSourceImage(arguments: arguments)
         // A picture of the Canvas goes out as an image part as well as a file path.
         case "screenshot_canvas": return await store.screenshotCanvas(arguments: arguments)
+        case SlideQuiz.toolName: return await store.openQuizSlide(arguments: arguments)
         default: return await store.executeImageTool(name: name, arguments: arguments)
         }
     }
@@ -990,6 +991,8 @@ final class MCPToolRegistry: @unchecked Sendable {
     private static let openWorldToolNames: Set<String> = [
         // Saving a card can import a linked paper from the web.
         "save_animation",
+        // A talk can load its player, and a slide's papers are looked up.
+        "open_quiz_slide",
         "create_x_post",
         // Read live from the learner's Slack workspace through the gateway.
         "list_slack_channels",

@@ -58,6 +58,20 @@ extension ChatOpenPanes {
         }
     }
 
+    /// Every Studio window for an assistant outside ForeverLM, the one used last first, each by the
+    /// id `open_in_app` and `steer_app` take.
+    @MainActor
+    static func outside(vm: StudioViewModel) -> ChatOpenPanes {
+        ChatOpenPanes(windows: AppViewSteering.windows.map { state in
+            var shown = window(state, isChatsWindow: false, chatSessionID: nil, vm: vm)
+            var facts = ["window: \(AppViewSteering.id(of: state))"]
+            if state === StudioWindowRegistry.shared.activeState { facts.append("used last") }
+            facts.append(AppViewSteering.isInView(state) ? "in view" : "not in view: behind other apps, minimized or on another desktop")
+            shown.label = "ForeverLM window (\(facts.joined(separator: ", ")))"
+            return shown
+        })
+    }
+
     /// The flashcard a Memory pane in any window has in front of the learner,
     /// read the way a message sent from a chat in `state` reads it: what the
     /// chip over that chat's composer shows.
@@ -87,7 +101,8 @@ extension ChatOpenPanes {
                 id: id,
                 title: vm.displayTitle(for: article),
                 kind: sourceKind(article.sourceType),
-                position: state.readerPositionsOnScreen[id]
+                position: state.talkSlideShown.flatMap { $0.sourceID == id ? $0.positionLabel : nil }
+                    ?? state.readerPositionsOnScreen[id]
                     ?? state.videoPlayheadsOnScreen[id]?.positionLabel
             )
         }
@@ -145,7 +160,16 @@ extension ChatOpenPanes {
                     contents = [shown]
                 }
             case .sites, .animations, .artifacts:
-                if let paneArtifact { contents = [paneArtifact] }
+                if let paneArtifact {
+                    contents = [paneArtifact]
+                } else if tab == .artifacts, isOnScreen, let deck = AppViewSteering.DeckStanding(in: state, vm: vm) {
+                    contents = [.deck(id: deck.deck.id, title: deck.deck.name, count: deck.slides.count, slide: deck.index.map { index in
+                        DeckSlide(id: deck.slides[index].id, number: index + 1, title: deck.slides[index].title)
+                    })]
+                }
+            case .knowledgeMap:
+                guard isOnScreen, let canvasID = state.canvasIfMade?.mapID else { break }
+                contents = [.canvas(id: canvasID, title: vm.canvasDisplayName(canvasID))]
             case .browser:
                 if let page = BrowserWorkspace.existing(forWindow: state.id)?.activeTab,
                    let url = page.url ?? page.requestedURL {
