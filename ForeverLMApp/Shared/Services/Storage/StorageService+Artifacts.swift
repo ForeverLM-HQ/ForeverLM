@@ -295,6 +295,19 @@ extension StorageService {
         try notebookFilesKnowledgeStore().localSiteFiles(artifactID)
     }
 
+    /// Puts another picture under `path` in a slide's files, and leaves everything
+    /// else of it. The files before are kept as a version.
+    func replaceSlidePicture(slideID: String, path: String, data: Data) throws {
+        let store = try notebookFilesKnowledgeStore()
+        guard let record = try store.loadArtifact(slideID), var files = try store.localSiteFiles(slideID),
+              let index = files.firstIndex(where: { $0.path == path }), files[index].data != data else { return }
+        files[index] = SiteFile(path: path, data: data)
+        let document = try artifactDirectoryURL(artifactID: slideID, createIfNeeded: false)
+            .appendingPathComponent(Self.artifactDocumentName)
+        let text = (try? String(contentsOf: document, encoding: .utf8)) ?? record.title
+        _ = try saveLocalSite(artifactID: slideID, title: record.title, files: files, textCopy: text)
+    }
+
     func localSiteFilePaths(artifactID: String) throws -> [String]? {
         try notebookFilesKnowledgeStore().localSiteFilePaths(artifactID)
     }
