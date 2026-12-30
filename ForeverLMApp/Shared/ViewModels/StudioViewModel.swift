@@ -1087,17 +1087,38 @@ class StudioViewModel {
             // card in Space has its picture before it is drawn.
             ArtifactPreviewStore.shared.prepare(changedFrom: oldValue, to: artifacts)
             #endif
+            figureSitesCache = nil
         }
     }
+    /// The sites whose figures can be cards (`knowledgeMapFigureSites`) and
+    /// their stamp, as last read from `artifacts`.
+    @ObservationIgnored var figureSitesCache: (sites: [ArtifactRecord], stamp: Int)?
     /// The library's slides (`Slide`), which no list of pages or sites holds:
     /// they are in decks and on canvases. Read with `artifacts`; empty in a team's library.
     var slides: [Slide] = [] {
         didSet {
             slidesByIDCache = nil
+            slidesStampCache = nil
             deckSlidesCache = [:]
         }
     }
     @ObservationIgnored private var slidesByIDCache: [String: Slide]?
+    @ObservationIgnored private var slidesStampCache: Int?
+
+    /// Moves when a slide is added, written or removed. Every open canvas
+    /// compares it each time its pane is drawn, and there are thousands.
+    var slidesStamp: Int {
+        let slides = slides
+        if let slidesStampCache { return slidesStampCache }
+        var hasher = Hasher()
+        for slide in slides {
+            hasher.combine(slide.id)
+            hasher.combine(Int(slide.updatedAt.timeIntervalSince1970))
+        }
+        let stamp = hasher.finalize()
+        slidesStampCache = stamp
+        return stamp
+    }
     /// Each deck's slides as last read, for the deck they were read for
     /// (`slides(ofDeck:)`).
     @ObservationIgnored var deckSlidesCache: [String: (deck: LibraryDeck, slides: [(slide: Slide, level: Int)])] = [:]

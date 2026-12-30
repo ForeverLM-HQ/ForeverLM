@@ -84,6 +84,10 @@ struct SlideDecksTests {
         #expect(marked.id == SlidePage.fragmentID && marked.question == title && !marked.recalls)
         #expect(html.contains("href=\"foreverlm://source/talk?t=754\"") && html.contains("A &lt;talk&gt;"))
         #expect(DeckSlidePage.key(inHTML: html) == slide.key)
+        // Drawn from its picture, unless the page was written on since.
+        #expect(DeckSlidePage.picture(inHTML: html) == "slide.jpg")
+        #expect(DeckSlidePage.picture(inHTML: html.replacingOccurrences(of: "</section>", with: "<p>Mine</p></section>")) == nil)
+        #expect(DeckSlidePage.picture(inHTML: SlidePage.page(from: "<img src=\"slide.jpg\" alt=\"\">", title: "Mine")) == nil)
         #expect(DeckSlidePage.key(inHTML: SlidePage.page(from: "<p>Mine</p>", title: "Mine")) == nil)
 
         let document = DeckSlide(sourceID: "deck", number: 9, place: .page(9, path: "/none.pdf"), text: "")
@@ -101,6 +105,17 @@ struct SlideDecksTests {
         #expect(html.contains("href=\"https://example.com/a.pdf#page=2\"") && !html.contains("foreverlm://source"))
         #expect(DeckSlidePage.key(inHTML: html) == deck.slides[1].key)
         #expect(SlidePDF.deck(at: url, sourceID: "s", title: "D", address: nil)?.slides.first?.key == "s#page=1")
+
+        // Its slide is drawn without a web view, 16 by 9 whatever the page is.
+        #expect(DeckSlidePage.picture(inHTML: html) == "slide.jpg")
+        let site = FileManager.default.temporaryDirectory.appendingPathComponent("DeckSlide_\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: site, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: site) }
+        try Data(html.utf8).write(to: site.appendingPathComponent(SiteFilePath.entryFile))
+        #expect(DeckSlidePage.drawing(inSite: site) == nil, "its picture is not here yet")
+        try #require(DeckSlidePicture.file(of: deck.slides[1])).data.write(to: site.appendingPathComponent("slide.jpg"))
+        let drawn = try #require(DeckSlidePage.drawing(inSite: site))
+        #expect(drawn.width == 2240 && drawn.height == 1260)
     }
 }
 #endif

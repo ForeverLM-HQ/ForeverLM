@@ -1015,9 +1015,9 @@ extension MCPDataStore {
     // MARK: lint_canvas
 
     @MainActor
-    static func lintCanvas(_ arguments: [String: Any], map: KnowledgeMapModel) -> [String: Any] {
+    static func lintCanvas(_ arguments: [String: Any], map: KnowledgeMapModel, issues found: [KnowledgeMapLintIssue]? = nil) -> [String: Any] {
         let limit = min(max(canvasNumber(arguments["limit"]).map { Int($0) } ?? 100, 1), 500)
-        let issues = map.lint()
+        let issues = found ?? map.lint()
         func name(_ kind: KnowledgeMapLintIssue.Kind) -> String {
             switch kind {
             case .overlap: return "overlap"
