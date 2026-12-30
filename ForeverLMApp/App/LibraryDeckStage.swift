@@ -17,6 +17,8 @@ struct LibraryDeckStage: NSViewRepresentable {
     let title: String
     let onKey: (String) -> Void
     let onLink: (URL) -> Void
+    /// The address of the slide now drawn; nil when none is.
+    let onShown: (String?) -> Void
     /// The slide's menu, as the page's own right-click builds it.
     let menu: () -> NSMenu?
 
@@ -116,7 +118,10 @@ struct LibraryDeckStage: NSViewRepresentable {
             if body["ready"] as? Bool == true {
                 isReady = true
                 shown = nil
+                parent.onShown(nil)
                 show()
+            } else if let drawn = body["shown"] as? String {
+                parent.onShown(drawn.isEmpty ? nil : drawn)
             } else if let key = body["key"] as? String {
                 parent.onKey(key)
             } else if let at = body["menu"] as? [String: Any], let webView,
@@ -149,6 +154,7 @@ struct LibraryDeckStage: NSViewRepresentable {
 
         func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
             isReady = false
+            parent.onShown(nil)
             webView.reload()
         }
     }
