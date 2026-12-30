@@ -152,12 +152,16 @@ enum ManagedTranscriptionClient {
         // result is immutable request data, so prepare it away from whichever
         // UI actor initiated dictation.
         let encodeStartedAt = Date()
-        let body = try await Task.detached(priority: .userInitiated) {
+        let upload = try await Task.detached(priority: .userInitiated) { () -> (direct: URLRequest?, body: Data) in
             let audio = try Data(contentsOf: fileURL)
             let extensionName = fileURL.pathExtension.lowercased()
             let format = ["m4a", "mp3", "wav"].contains(extensionName)
                 ? extensionName
                 : "m4a"
+            // An OpenAI model runs at OpenAI, on the learner's own key there.
+            if let direct = OpenAIDirect.transcriptionRequest(slug: route.model, audio: audio, format: format) {
+                return (direct.request, direct.body)
+            }
             let payload: [String: Any] = [
                 "model": route.model,
                 "response_format": "json",
@@ -166,7 +170,7 @@ enum ManagedTranscriptionClient {
                     "format": format,
                 ],
             ]
-            return try JSONSerialization.data(withJSONObject: payload)
+            return (nil, try JSONSerialization.data(withJSONObject: payload))
         }.value
         let encodeMilliseconds = Self.milliseconds(since: encodeStartedAt)
 
@@ -185,23 +189,30 @@ enum ManagedTranscriptionClient {
         }
         defer { durationProbe.cancel() }
 
-        var request = URLRequest(url: route.endpoint)
-        request.httpMethod = "POST"
-        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        ManagedAI.rewrite(&request)
+        let request: URLRequest
+        if let direct = upload.direct {
+            request = direct
+        } else {
+            var routed = URLRequest(url: route.endpoint)
+            routed.httpMethod = "POST"
+            routed.setValue("application/json", forHTTPHeaderField: "Content-Type")
+            ManagedAI.rewrite(&routed)
+            request = routed
+        }
+        let providerName = upload.direct == nil ? route.providerName : "OpenAI"
 
         let uploadStartedAt = Date()
         let data: Data
         let response: URLResponse
         do {
-            (data, response) = try await session.upload(for: request, from: body)
+            (data, response) = try await session.upload(for: request, from: upload.body)
         } catch {
             throw ManagedAI.namingUnreachableService(error)
         }
         let roundTripMilliseconds = Self.milliseconds(since: uploadStartedAt)
         guard let http = response as? HTTPURLResponse else {
             throw TranscriptionError.badResponse(
-                "\(route.providerName) transcription did not return an HTTP response."
+                "\(providerName) transcription did not return an HTTP response."
             )
         }
         guard (200...299).contains(http.statusCode) else {
@@ -209,16 +220,22 @@ enum ManagedTranscriptionClient {
             // provider is as likely to hand back the request we uploaded.
             let detail = AIProviderErrorText.fromResponseBody(data).map { ": \($0)" } ?? "."
             throw TranscriptionError.badResponse(
-                "\(route.providerName) transcription failed (\(http.statusCode))\(detail)"
+                "\(providerName) transcription failed (\(http.statusCode))\(detail)"
             )
         }
-        guard let json = try JSONSerialization.jsonObject(with: data) as? [String: Any],
+        guard var json = try JSONSerialization.jsonObject(with: data) as? [String: Any],
               let text = json["text"] as? String else {
             throw TranscriptionError.badResponse(
-                "\(route.providerName) transcription response did not include text."
+                "\(providerName) transcription response did not include text."
             )
         }
 
+        if upload.direct != nil {
+            var usage = json["usage"] as? [String: Any] ?? [:]
+            // The transcription endpoint spells this one without the plural.
+            if let details = usage["input_token_details"] { usage["input_tokens_details"] = details }
+            json["usage"] = OpenAIDirect.markedUsage(usage)
+        }
         var report = AIUsageParser.report(fromTranscriptionResponse: json)
         if report.durationSeconds == nil {
             report.durationSeconds = await durationProbe.value
