@@ -801,7 +801,10 @@ final class KnowledgeMapFigurePictures {
             if let underWay = pagesUnderWay[pageKey] {
                 shot = await underWay.value
             } else {
-                let task = Task { @MainActor in await self.photograph(group) }
+                let task = Task { @MainActor () -> [String: NSImage] in
+                    if let drawn = await self.drawn(group) { return drawn }
+                    return await self.photograph(group)
+                }
                 pagesUnderWay[pageKey] = task
                 shot = await task.value
                 pagesUnderWay[pageKey] = nil
@@ -818,16 +821,36 @@ final class KnowledgeMapFigurePictures {
     /// photographed waits its turn (`line`), and leaves the line when its row
     /// is scrolled away.
     func smallPicture(for figure: KnowledgeMapFigureCard, width: Int = 480) async -> NSImage? {
-        func ready() async -> NSImage? {
-            guard let kept = await readyPictures(for: [figure], width: width)[figure.ref] else { return nil }
-            return await Task.detached(priority: .userInitiated) { ThumbnailDiskCache.decoded(kept.jpeg) }.value
-        }
-        if let kept = await ready() { return kept }
+        if let kept = await keptPicture(for: figure, width: width) { return kept }
         guard await line.enter() else { return nil }
         defer { line.leave() }
         guard !Task.isCancelled, let taken = await pictures(for: [figure])[figure.ref] else { return nil }
         // Now kept on disk, unless the disk is full.
-        return await ready() ?? taken
+        return await keptPicture(for: figure, width: width) ?? taken
+    }
+
+    /// The same when it was photographed before; nil otherwise.
+    func keptPicture(for figure: KnowledgeMapFigureCard, width: Int) async -> NSImage? {
+        guard let kept = await readyPictures(for: [figure], width: width)[figure.ref] else { return nil }
+        return await Task.detached(priority: .userInitiated) { ThumbnailDiskCache.decoded(kept.jpeg) }.value
+    }
+
+    /// A slide that is one picture, drawn from its file: by cache key. A web
+    /// view takes about two seconds for each, most of it waiting, and a deck
+    /// from a PDF has nothing but these. Nil for any other page.
+    private func drawn(_ group: [KnowledgeMapFigureCard]) async -> [String: NSImage]? {
+        guard group.count == 1, let figure = group.first, figure.own == true, figure.story != true else { return nil }
+        let folder = LocalSiteSchemeHandler.siteDirectory(
+            artifactID: figure.siteID,
+            contentRoot: URL(fileURLWithPath: StorageService.libraryRootPath, isDirectory: true)
+        )
+        let key = Self.cacheKey(figure), size = DeckSlidePage.drawnSize
+        let image = await Task.detached(priority: .userInitiated) { () -> CGImage? in
+            guard let image = DeckSlidePage.drawing(inSite: folder) else { return nil }
+            await KnowledgeMapFigureFiles.keep(image, size: size, for: key)
+            return image
+        }.value
+        return image.map { [key: NSImage(cgImage: $0, size: size)] }
     }
 
     /// Photographs `group`, figures of one page, and keeps them: by cache key.
