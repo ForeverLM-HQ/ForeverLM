@@ -137,14 +137,14 @@ struct MobileReaderReferenceCardView: View {
             } label: {
                 Label("Open", systemImage: "arrow.up.right")
             }
-            .buttonStyle(.borderedProminent)
+            .buttonStyle(.mainAction)
         case .absent(let url):
             Button {
                 Task { await add(url) }
             } label: {
                 Label("Add to Library", systemImage: "plus")
             }
-            .buttonStyle(.borderedProminent)
+            .buttonStyle(.mainAction)
         case .adding:
             HStack(spacing: MobileDesign.Spacing.small) {
                 ProgressView()

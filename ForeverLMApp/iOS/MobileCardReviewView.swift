@@ -565,7 +565,7 @@ struct MobileCardAttemptComposer: View {
                     } label: {
                         Image(systemName: isListening ? "stop.fill" : "mic.fill")
                             .font(.body.weight(.semibold))
-                            .foregroundStyle(isListening ? Color.red : Color.secondary)
+                            .foregroundStyle(isListening ? Color.stopRed : Color.secondary)
                             .frame(width: MobileDesign.Metrics.minimumTouchTarget, height: MobileDesign.Metrics.minimumTouchTarget)
                     }
                     .buttonStyle(.plain)

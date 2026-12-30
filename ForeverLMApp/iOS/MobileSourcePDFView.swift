@@ -90,7 +90,7 @@ struct MobileSourcePDFView: View {
                         state = .loading
                         Task { await load() }
                     }
-                    .buttonStyle(.borderedProminent)
+                    .buttonStyle(.mainAction)
                 }
             }
         }

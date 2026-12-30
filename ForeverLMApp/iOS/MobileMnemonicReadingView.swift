@@ -806,7 +806,7 @@ private struct MobileMnemonicQuestionCard: View {
                     .font(.subheadline.weight(.semibold))
                     .frame(maxWidth: .infinity, minHeight: 36)
             }
-            .buttonStyle(.borderedProminent)
+            .buttonStyle(.mainAction)
             .buttonBorderShape(.capsule)
             .tint(MobileMnemonicReadingHue.glyph)
             .hoverEffect(.highlight)
@@ -833,7 +833,7 @@ private struct MobileMnemonicQuestionCard: View {
                         .font(.subheadline.weight(.semibold))
                         .frame(maxWidth: .infinity, minHeight: 36)
                 }
-                .buttonStyle(.borderedProminent)
+                .buttonStyle(.mainAction)
                 .hoverEffect(.highlight)
                 .accessibilityIdentifier("mnemonicReading.remembered")
             }

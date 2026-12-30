@@ -334,7 +334,7 @@ struct MobileNotebooksScreen: View {
             } label: {
                 Label(isPinned ? "Unpin" : "Pin", systemImage: isPinned ? "pin.slash" : "pin")
             }
-            .tint(.orange)
+            .tint(.swipeOrange)
         }
         .accessibilityIdentifier("notebooks.listRow")
     }

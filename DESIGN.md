@@ -14,6 +14,10 @@ Rules for what the learner sees, on every client (Mac, iPhone, web). The general
 
 - **Long content wraps or truncates inside the width it is given.** A long unbroken string (a URL, an address, a hash) must not push a card, column or row wider than its frame, where it spills under its neighbour. Give text that can hold one `.frame(minWidth: 0, maxWidth: .infinity)` and `.fixedSize(horizontal: false, vertical: true)`, and check a layout with such a string in it. Why: one long card's notes once widened the whole Board's To do column under In progress.
 
+## Seen through a red screen filter
+
+- **On the iPhone, a control differs from what is behind it in lightness, never in hue alone.** Seen in red light only, a glyph or a filled button keeps at least 2:1 against its background, and a label the same against its button. So the player's controls are black on light and white on dark, the accent colour in Dark Mode is a pale blue with black on it (`onAccent`, `.buttonStyle(.mainAction)`), and states use `successText`, `warningText`, `errorText` and `stopRed` rather than `.green`, `.orange` and `.red`. A swipe action's fill stays dark (`swipeBlue`, `swipeOrange`, `swipeRed`), because the system writes on it in white. Why: "at night i use the accessibility color filters to make my phone screen super red ... make the app's button still visible" (product owner, 2026-12-29); under that filter blue and green go black on a dark screen. iOS doesn't tell an app that the filter is on, so the colours hold all the time.
+
 ## Slides
 
 These hold for every slide on a Canvas, whoever makes it. Assistants outside the app get them from `Prompts.slideRule`, through the MCP server instructions and `save_slides`'s description; change both together.

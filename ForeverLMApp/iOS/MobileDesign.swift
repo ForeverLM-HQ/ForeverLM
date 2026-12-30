@@ -105,7 +105,7 @@ struct MobileCircularActionLabel: View {
     var body: some View {
         Image(systemName: systemImage)
             .font(.body.weight(.semibold))
-            .foregroundStyle(isProminent ? Color.white : tint)
+            .foregroundStyle(isProminent ? Color.onAccent : tint)
             .frame(
                 width: MobileDesign.Metrics.minimumTouchTarget,
                 height: MobileDesign.Metrics.minimumTouchTarget
