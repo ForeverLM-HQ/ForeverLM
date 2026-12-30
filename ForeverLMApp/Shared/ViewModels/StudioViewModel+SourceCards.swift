@@ -57,7 +57,6 @@ extension StudioViewModel {
     /// the card counted and the other windows keep theirs.
     func openLibraryWithoutCards(in windowState: StudioWindowState) {
         let store = windowState.sidebarStore
-        store.showsSlideDecks = false
         if store.sourceCardFilter != .withoutCards {
             store.sourceCardFilter = .withoutCards
             inWindow(windowState) { resetDisplayLimits() }
