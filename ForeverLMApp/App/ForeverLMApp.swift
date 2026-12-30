@@ -2062,17 +2062,31 @@ final class StudioWorkspaceWindowCoordinator {
         Task { [weak self, weak window] in
             for pause in Self.placementChecks {
                 try? await Task.sleep(for: pause)
-                guard let self, let window, NSEvent.pressedMouseButtons == 0,
-                      !window.styleMask.contains(.fullScreen) else { return }
+                // A click elsewhere as the app opens only waits; a window that
+                // is somewhere else after the press was moved by hand.
+                var pressed = false
+                while NSEvent.pressedMouseButtons != 0, !Task.isCancelled {
+                    pressed = true
+                    try? await Task.sleep(for: .milliseconds(100))
+                }
+                guard let self, let window, !window.styleMask.contains(.fullScreen) else { return }
                 guard !KnowledgeMapDisplayExtension.shared.isUsing(window) else { break }
                 guard window.frame != placed else { continue }
+                guard !pressed else {
+                    self.logger.notice("Window placement: moved while the mouse was down; left where it is")
+                    return
+                }
                 self.logger.notice("Window placement: moved after it was placed, from \(NSStringFromRect(placed), privacy: .public) to \(NSStringFromRect(window.frame), privacy: .public); putting it back")
                 self.apply(placement, to: window)
             }
             // A window that was in full screen goes back into it, once it is
             // where it belongs (an update, a restart).
-            guard let self, let window, let screen = window.screen,
-                  placement.returnsToFullScreen(on: self.displayUUID(for: screen)) else { return }
+            guard let self, let window, placement.isFullScreen == true else { return }
+            guard let screen = window.screen,
+                  placement.returnsToFullScreen(on: self.displayUUID(for: screen)) else {
+                self.logger.notice("Window placement: not back into full screen, its display is another one")
+                return
+            }
             FullScreenReturn.shared.enter(window)
         }
     }
@@ -2152,8 +2166,16 @@ final class FullScreenReturn {
         let before = last
         last = Task { [weak window, logger] in
             await before?.value
+            // A window opened a moment ago may not be on screen yet.
+            for _ in 0..<50 where window?.isVisible == false {
+                try? await Task.sleep(for: .milliseconds(100))
+            }
             for attempt in 1...3 {
-                guard let window, window.isVisible, !window.styleMask.contains(.fullScreen) else { return }
+                guard let window, !window.styleMask.contains(.fullScreen) else { return }
+                guard window.isVisible else {
+                    logger.notice("Window placement: not back into full screen, the window is not on screen")
+                    return
+                }
                 window.toggleFullScreen(nil)
                 // The change takes most of a second to draw.
                 try? await Task.sleep(for: .milliseconds(1500))

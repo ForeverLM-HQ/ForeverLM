@@ -604,6 +604,22 @@ move it: between two others, or onto one to put it under that one, with
 everything under it. Right-click for the same moves, **Add to Canvas**, and
 **Remove from Deck**, which leaves the slide in your library.
 
+**Export ▸** in a deck's menu saves it as **PowerPoint…**, a file for
+PowerPoint, Keynote or Google Slides in which each slide is a picture, or as
+**HTML Slides…**, one file that opens in any browser and keeps what moves or can
+be clicked. Right-click a slide in the deck to export only that one with the
+slides under it. The slides of a talk or a PDF, under **Talks and PDFs**, have
+**Export ▸** in their right-click menu too.
+
+A paper printed on a slide, such as "Holt et al. Sci Adv 2019", is a link: click
+it to open the paper in the Reader when it is in your library, else on the web.
+ForeverLM finds these by itself when a slide comes in, and goes through the
+slides you already have while your Mac is plugged in. The paper button at the top
+of a deck lists all of its papers, each with the slide it is on. The slides of a
+talk or meeting recording have the links too when you open its slides, and its
+papers are listed under **⋯ › Video** and beside the slide in the transcript. A line that names no journal or year, or that
+fits more than one paper, stays plain text.
+
 Your concept cards are in decks too: a set is a deck, a set that opens from a
 card is under that card with its name over it, and cards in no set are together
 in **Single Slides**. A card in a deck keeps its words, links and sources, and
@@ -3328,6 +3344,8 @@ The model identifies exact spans rather than rewriting Apple Podcast transcripts
 
 Formatting runs two episodes at a time and picks up where it left off after you quit, so a first import of hundreds of episodes is readable at once and formatted in turn. An episode you asked for (confirming a match, **Transcribe Audio**, fetching a transcript again) goes first. A hidden episode is not formatted unless you asked for it, and a transcript you changed meanwhile, such as by naming its speakers, is never formatted over. **Stop** under Running in the background leaves the rest waiting until you resume it. Past your daily background AI limit a newly fetched transcript is still formatted, while the clean-up of older transcripts waits for the next day.
 
+Speakers that formatting leaves as numbers are looked at again in the background, on the model chosen for **Podcast Speaker Identification**. It sees where each voice is first heard, who spoke just before, and who speaks in the show's other episodes. A failed attempt is repeated later. A name that neither the episode nor its show ever says is not used, and whoever isn't clear stays a number. For episodes you already had, ask your assistant to name their speakers: `identify_podcast_speakers` queues them, `get_podcast_speakers` shows who is still a number and why, and `set_podcast_speakers` names one by hand.
+
 When a confirmed YouTube video supplies a missing podcast transcript, the same podcast-specific ad cleanup runs while the captions are formatted for readability.
 
 ## Using Podcasts with AI
@@ -4271,6 +4289,9 @@ library through the provider runs there.
 | `generate_source_audio` | `source_ids?`, `book_ids?`, `source_types?`, `confirm_cost?`, `allow_unsupported_languages?`, `approved_spend_usd?` | Queue text-to-speech generation for individual sources, whole books (chapters in reading order), or every source of a type — `["book"]` is every book in the library. When it costs money the first call only returns an estimate; the assistant shows it to you and calls again with `confirm_cost` after you agree. |
 | `get_source_audio_status` | `source_ids?` | What is generating, queued, finished, failed, skipped, or cancelled, with reasons; optionally whether specific sources already have audio. |
 | `cancel_source_audio_generation` | `source_ids?`, `all?` | Stop queued or running generation. Finished chunks stay cached. |
+| `get_podcast_speakers` | `source_id?`, `offset?` | List the podcast episodes that still show numbers for their speakers, or one episode's speakers with evidence of who they are. Mac only. |
+| `set_podcast_speakers` | `source_id`, `names` | Name an episode's speakers, over all their turns and on every device. Mac only. |
+| `identify_podcast_speakers` | `source_ids?`, `all?` | Have ForeverLM look for the names of numbered speakers in the background, one model request an episode. Mac only. |
 | `delete_source_audio` | `source_ids` | Delete the audio made for sources, on every device. A recording that is the source itself (a podcast, a video, a meeting) is never touched. Making it again can cost money. |
 | `generate_audio_overview` | `notebook_id`, `source_ids?`, `format?`, `length?`, `focus?`, `generate_audio?`, `confirm_cost?`, `approved_spend_usd?` | A Notebook's audio overview, as its Studio makes it: one spoken script over the Notebook's own ticked sources: `deep_dive` (about 7, 12 or 19 minutes), `brief` (about 2) or `critique` (about 5, 8 or 13), led by an optional focus, written by your Audio Overview Writing model and narrated by your text-to-speech voice. Sources too long for the model's window together are read from their stored ideas or a condensed account of their whole text, and the answer says which; nothing is cut. The first call prices the writing and the audio, and starts nothing while the voice costs money until you agree. Then the writing runs in the background (`work_id`; `cancel_ai_work` stops it), and `get_source_audio_status` with its `audio_source_id` follows the script and then its audio. It is saved as an `audio_overview` page in the Notebook. |
 
@@ -7205,6 +7226,13 @@ ForeverLM follows [semantic versioning](https://semver.org) against its public s
 
 ## Unreleased
 
+- **Papers printed on slides are links.** A line such as "Holt et al. Sci Adv 2019" on a slide has a thin line under it: click it to open the paper, in the Reader when it is in your library, else on the web. It works in decks, on canvases, on a talk's slides and on the iPhone. The Mac finds the papers when a slide comes in, and goes through the slides you already have by itself while it is plugged in. When it isn't sure which paper is meant, the line stays plain text.
+- **Every talk with slides lists the papers on them by itself.** The papers printed on a talk's slides stand beside the slide in the transcript and in its **Papers** list, ready to open or add to your library, for new talks and those you already have. A deck of slides has a button at the top that lists its papers, each with its slide.
+- **Podcast transcripts show who is talking.** On the Mac, the reader showed **Speaker 1** and **Speaker 2** even when the names were already stored. It now shows the names. Episodes whose names weren't found the first time are looked at again in the background, and your assistant can do the same for older ones. Someone who isn't clear stays a number.
+- **Export a deck of slides to PowerPoint or HTML.** On the Mac, a deck's menu under **Slides** has **Export ▸ PowerPoint…** and **HTML Slides…**, as a canvas has. Right-click a slide in a deck to export only that one with the slides under it. The slides of talks and PDFs can be exported the same way.
+- **More papers have clickable citations.** The reference lists of some journals could not be read: names set against their initials ("Smith,J."), entries that open "Smith J et al", and a **References** heading printed beside the journal's name. Papers left without a list are read again by themselves.
+- **Papers open their citations sooner, with less memory.** How each number on a page is set is now read only in papers that cite with raised numbers. It took most of the time, and macOS kept several megabytes for every paper read that way.
+- **After an update, every full-screen window comes back in full screen.** One could stay a large ordinary window when you clicked somewhere while ForeverLM was opening.
 - **On the iPhone, buttons stay visible under a red screen filter.** With the red Color Filter some people read with at night, blue and green buttons went black on a dark screen. The player's controls are now white on dark and black on light, the app's blue is a pale blue in Dark Mode, and main buttons carry dark text on it. Marks for done, warnings and recording changed shade the same way.
 - **Your decks of slides are on the iPhone and iPad.** **Slides** in the Space lists them. Open a deck for its slides in order, each under the one it goes deeper into, tap one, and swipe through the rest, one slide at a time and nothing over it. Turn the phone on its side for a larger one, or enlarge it with two fingers.
 - **On the iPhone and in the car, the voice assistant talks on OpenAI's newest voice model, GPT-Live.** It listens while it speaks, looks things up in your library, canvases and slides while you go on talking, and on the iPhone what is said shows on screen as text. It has voices of its own to pick from. If your OpenAI key can't use GPT-Live, voice works as before. Conversations about one source, card reviews and the Mac keep the model they had.
