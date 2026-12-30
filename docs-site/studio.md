@@ -407,6 +407,12 @@ move it: between two others, or onto one to put it under that one, with
 everything under it. Right-click for the same moves, **Add to Canvas**, and
 **Remove from Deck**, which leaves the slide in your library.
 
+Your concept cards are in decks too: a set is a deck, a set that opens from a
+card is under that card with its name over it, and cards in no set are together
+in **Single Slides**. A card in a deck keeps its words, links and sources, and
+**Review** asks you about the deck's cards. A story you have is listed under
+**Stories**.
+
 A deck is made by an assistant: ask it to save the slides of a book as a deck,
 to make one from a slide on a canvas with everything under it, or from a PDF of
 slides, each page a slide. Rename it, pin it, put it in a space or move it to

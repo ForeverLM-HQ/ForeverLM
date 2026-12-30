@@ -662,6 +662,7 @@ extension MCPDataStore {
                 sets = ConceptSets.placing(targetID, at: position - 1, in: sets)
             }
             _ = store.keep(sets, summary: "Saved the set \u{201C}\(sets.first { $0.id == targetID }?.name ?? "")\u{201D}")
+            AppModelBridge.studio?.moveConceptsIntoDecksSoon()
             return .kept(targetID, store.sets, movedFrom: movedFrom)
         }
         await PreferenceStore.flushPendingWrites()
@@ -785,6 +786,7 @@ extension MCPDataStore {
                 }
                 let summary = note.flatMap { Self.trimmedOrNil($0) } ?? outcome.log.joined(separator: "; ")
                 let edit = preview ? nil : store.keep(outcome.sets, summary: String(summary.prefix(300)))
+                if !preview { AppModelBridge.studio?.moveConceptsIntoDecksSoon() }
                 return .done(ConceptWebEditSummary(outcome: outcome, before: before, editID: edit?.id))
             } catch let refusal as ConceptWebEdit.Refusal {
                 return .refused(refusal.message)

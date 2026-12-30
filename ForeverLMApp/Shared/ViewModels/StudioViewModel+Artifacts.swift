@@ -17,6 +17,7 @@ extension StudioViewModel {
         await refreshArtifactWalkthroughIDs()
         await refreshArtifactTeamIDs()
         hasLoadedArtifactsOnce = true
+        moveConceptsIntoDecksSoon()
     }
 
     /// Reads the slides again, for a tool that just saved some and puts them on

@@ -22,6 +22,9 @@ struct Slide: Identifiable, Equatable, Sendable {
     var sourceIDs: [String]
     let createdAt: Date
     var updatedAt: Date
+    /// A concept card in a deck: its page has words beside its picture, links to
+    /// other cards and a quiz, so it is shown as a card is (`ConceptViewer`).
+    var isCard = false
 
     static let kindName = "Slide"
     static let symbolName = "rectangle.on.rectangle"
@@ -37,6 +40,21 @@ struct Slide: Identifiable, Equatable, Sendable {
         updatedAt = record.updatedAt
     }
 
+    /// A concept card as a deck holds it, its record unchanged: its links, its
+    /// sources and what was graded go by its id (product owner, 2026-12-30:
+    /// "concepts and slides also have to be merged"). Nil for one that is
+    /// hidden, in Trash, a team's or a draft.
+    init?(card record: ArtifactRecord) {
+        guard record.kind == .animation, record.archivedAt == nil, !record.isHidden, record.teamID == nil,
+              !TeamContentIdentity.isDraftArtifactID(record.id) else { return nil }
+        id = record.id
+        title = record.title
+        sourceIDs = record.sourceIDs
+        createdAt = record.createdAt
+        updatedAt = record.updatedAt
+        isCard = true
+    }
+
     /// The record its page is opened by, as a site's page is.
     var record: ArtifactRecord {
         ArtifactRecord(
@@ -47,7 +65,7 @@ struct Slide: Identifiable, Equatable, Sendable {
     }
 
     /// Its card on a canvas.
-    var ref: String { KnowledgeMap.slideRef(id) }
+    var ref: String { isCard ? KnowledgeMap.ItemRef(kind: .doc, id: id).description : KnowledgeMap.slideRef(id) }
 }
 
 /// A slide's page, `index.html`: a whole page with one marked element, which is

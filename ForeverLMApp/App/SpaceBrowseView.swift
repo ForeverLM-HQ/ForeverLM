@@ -492,7 +492,8 @@ struct SpaceBrowseView: View {
         let all = destination == .chats
             ? SpaceCatalog.chatItems(vm: vm)
             : SpaceCatalog.items(vm: vm, images: listsImages ? images : [])
-        let inPlace = all.filter { lists($0) }
+        let inDecks = destination == .slides ? vm.slideIDsInDecks : []
+        let inPlace = all.filter { lists($0) && !inDecks.contains($0.id.lowercased()) }
         // Read once for the whole list: the notebook filter asks for every
         // notebook's id, and asking per item rebuilt the notebook list for
         // each row on every redraw.
@@ -755,9 +756,17 @@ struct SpaceBrowseView: View {
                     SpaceListPage(list: list, query: searchText)
                         .padding(.top, 16)
                 } else if destination == .slides {
-                    if !shown.isEmpty {
-                        grid(runs, headings: sections != nil, order: drawn, selected: selected)
+                    let decks = shown.filter { $0.kind == .slideDeck }
+                    let stories = shown.filter { $0.kind != .slideDeck }
+                    if !decks.isEmpty {
+                        grid([SpaceCollectionSection(collection: nil, items: decks)], headings: false, order: drawn, selected: selected)
                             .padding(.top, 18)
+                    }
+                    if !stories.isEmpty {
+                        SlideDeckHeading(title: "Stories")
+                            .padding(.top, 20)
+                        grid([SpaceCollectionSection(collection: nil, items: stories)], headings: false, order: drawn, selected: selected)
+                            .padding(.top, 8)
                     }
                     // A talk's or a PDF's slides are that source's own; one
                     // place lists them all (product owner, 2026-12-30).
@@ -969,7 +978,8 @@ struct SpaceBrowseView: View {
         case .notebooks: return item.kind == .notebook
         case .chats: return item.kind == .chat
         case .pages: return item.kind == .page || item.kind == .reading
-        case .slides: return item.kind == .slideDeck
+        // A story is a deck of its own; a card is listed until it is in one.
+        case .slides: return item.kind == .slideDeck || item.kind == .animation
         case .sites: return item.kind == .site
         case .animations: return item.kind == .animation
         case .canvases: return item.kind == .canvas

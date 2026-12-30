@@ -25,6 +25,7 @@ struct LibraryDeckPage: View {
     @State private var card: LibraryDeckCard?
     @State private var dropAt: LibraryDeckDrop?
     @State private var renaming: LibraryDeck?
+    @State private var review: ConceptReview?
     @FocusState private var keysFocused: Bool
 
     private static let listWidth: CGFloat = 232
@@ -42,7 +43,7 @@ struct LibraryDeckPage: View {
     private static var leftAt: [String: String] = [:]
 
     var body: some View {
-        let rows = LibraryDeckRow.rows(vm.slides(ofDeck: deck))
+        let rows = LibraryDeckRow.rows(vm.slides(ofDeck: deck), names: deck.names)
         let index = rows.firstIndex { $0.id == shownID } ?? 0
         VStack(spacing: 0) {
             header(rows, index: index)
@@ -86,6 +87,7 @@ struct LibraryDeckPage: View {
         .onChange(of: paneTabIsShown) { _, isShown in keysFocused = isShown }
         .onChange(of: shownID) { _, shown in Self.leftAt[deck.id] = shown }
         .libraryDeckRenameAlert($renaming)
+        .sheet(item: $review) { ConceptReviewSheet(review: $0) }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("space.deck.\(deck.id)")
     }
@@ -109,6 +111,7 @@ struct LibraryDeckPage: View {
             .fixedSize(horizontal: false, vertical: true)
             .accessibilityIdentifier("space.deck.menu")
             Spacer(minLength: StudioDesign.Spacing.medium)
+            if rows.contains(where: \.slide.isCard) { reviewMenu(rows) }
             if !rows.isEmpty {
                 StudioChromeIconButton(systemImage: "chevron.up", label: "Previous Slide") { step(-1, in: rows) }
                     .disabled(index == 0)
@@ -123,6 +126,21 @@ struct LibraryDeckPage: View {
         }
         .padding(.horizontal, StudioDesign.Spacing.medium)
         .padding(.vertical, StudioDesign.Spacing.small)
+    }
+
+    /// The two ways to be tested on the cards of a deck, in its order.
+    private func reviewMenu(_ rows: [LibraryDeckRow]) -> some View {
+        let cards = rows.filter(\.slide.isCard).map {
+            ConceptReview.Card(id: $0.slide.id, title: $0.slide.title.isEmpty ? Slide.kindName : $0.slide.title)
+        }
+        return Menu("Review") {
+            Button("Picture It First") { review = ConceptReview(cards: cards, mode: .recall, heading: deck.name) }
+            Button("Quiz") { review = ConceptReview(cards: cards, mode: .quiz, heading: deck.name) }
+        }
+        .menuStyle(.button)
+        .buttonStyle(.hoverWash)
+        .fixedSize()
+        .accessibilityIdentifier("space.deck.review")
     }
 
     private var trashBanner: some View {
@@ -150,7 +168,19 @@ struct LibraryDeckPage: View {
             ScrollView {
                 LazyVStack(spacing: 2) {
                     ForEach(LibraryDeckRow.visible(rows, opened: opened)) { row in
-                        listRow(row, isShown: row.id == shown)
+                        VStack(alignment: .leading, spacing: 0) {
+                            if let name = row.name {
+                                Text(name)
+                                    .font(.caption.weight(.medium))
+                                    .foregroundStyle(.secondary)
+                                    .lineLimit(2)
+                                    .padding(.leading, Self.foldWidth + Self.indent(level: row.level))
+                                    .padding(.top, StudioDesign.Spacing.small)
+                                    .accessibilityAddTraits(.isHeader)
+                            }
+                            listRow(row, isShown: row.id == shown)
+                        }
+                        .id(row.id)
                     }
                 }
                 .padding(.vertical, StudioDesign.Spacing.small)
@@ -203,14 +233,49 @@ struct LibraryDeckPage: View {
             rowID: row.id, holdsOpenSlides: row.holdsSlides && opened.contains(row.id),
             isAllowed: !deck.isTrashed, height: Self.rowHeight(level: row.level), drop: $dropAt, move: { move($0, to: $1) }
         ))
-        .id(row.id)
     }
 
     // MARK: The slide
 
+    @ViewBuilder
     private func stage(_ rows: [LibraryDeckRow], index: Int) -> some View {
         let row = rows[index]
-        return ZStack {
+        if row.slide.isCard, let card = vm.artifacts.first(where: { $0.id == row.slide.id }) {
+            conceptCard(card, row: row, in: rows)
+        } else {
+            slideStage(row, in: rows)
+        }
+    }
+
+    /// A concept card is shown as it always was: its page with its words, its
+    /// links and its sources, and the controls that come up at its foot.
+    private func conceptCard(_ card: ArtifactRecord, row: LibraryDeckRow, in rows: [LibraryDeckRow]) -> some View {
+        ConceptViewer(
+            card: card,
+            listed: rows.map(\.slide.id),
+            showsPlace: false,
+            show: { id in
+                if rows.contains(where: { $0.id == id.lowercased() }) {
+                    openAncestors(of: id.lowercased(), in: rows)
+                    shownID = id.lowercased()
+                } else {
+                    vm.revealArtifact(id, in: windowState)
+                }
+            },
+            showAll: showDecks,
+            trash: vm.isActiveLibraryReadOnly ? nil : {
+                step(row.id == rows.last?.id ? -1 : 1, in: rows)
+                Task { await vm.moveArtifactToTrash(card.id) }
+            },
+            cardMenu: { slideMenu(row.id) },
+            listMenu: { EmptyView() }
+        )
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .accessibilityIdentifier("space.deck.card")
+    }
+
+    private func slideStage(_ row: LibraryDeckRow, in rows: [LibraryDeckRow]) -> some View {
+        ZStack {
             LibraryDeckStage(
                 address: card?.figure?.liveAddress,
                 title: row.slide.title,
@@ -252,7 +317,8 @@ struct LibraryDeckPage: View {
 
     @ViewBuilder
     private func slideMenu(_ slideID: String) -> some View {
-        KnowledgeMapAddToCanvasMenu(refs: [KnowledgeMap.slideRef(slideID)])
+        let isCard = !vm.slides.contains { $0.id.lowercased() == slideID }
+        KnowledgeMapAddToCanvasMenu(refs: [isCard ? KnowledgeMap.ItemRef(kind: .doc, id: slideID).description : KnowledgeMap.slideRef(slideID)])
         if !deck.isTrashed {
             Divider()
             Button("Move Up", systemImage: "arrow.up") { move(slideID, .up) }
@@ -322,12 +388,15 @@ struct LibraryDeckRow: Identifiable, Equatable {
     let slide: Slide
     let level: Int
     let holdsSlides: Bool
+    /// What the slides from here on are about (`LibraryDeck.names`).
+    var name: String?
 
-    static func rows(_ slides: [(slide: Slide, level: Int)]) -> [LibraryDeckRow] {
+    static func rows(_ slides: [(slide: Slide, level: Int)], names: [String: String] = [:]) -> [LibraryDeckRow] {
         slides.enumerated().map { offset, entry in
             LibraryDeckRow(
                 id: entry.slide.id.lowercased(), slide: entry.slide, level: entry.level,
-                holdsSlides: offset + 1 < slides.count && slides[offset + 1].level > entry.level
+                holdsSlides: offset + 1 < slides.count && slides[offset + 1].level > entry.level,
+                name: names[entry.slide.id.lowercased()]
             )
         }
     }
@@ -371,9 +440,18 @@ struct LibraryDeckCard: Equatable {
                 .appendingPathComponent(slide.id, isDirectory: true)
                 .appendingPathComponent(KnowledgeStore.localSiteFolderName, isDirectory: true)
             guard let html = FileManager.default.contents(atPath: folder.appendingPathComponent(SiteFilePath.entryFile).path)
-                .flatMap({ String(data: $0, encoding: .utf8) }),
-                let mark = try? SlidePage.slide(inHTML: html) else { return nil }
-            var card = KnowledgeMapFigureCard(slide, mark: mark)
+                .flatMap({ String(data: $0, encoding: .utf8) }) else { return nil }
+            var card: KnowledgeMapFigureCard
+            if slide.isCard {
+                card = KnowledgeMapFigureCard(
+                    artifactID: slide.id, siteID: slide.id.lowercased(), siteTitle: Slide.kindName,
+                    revision: Int(slide.updatedAt.timeIntervalSince1970), page: SiteFilePath.entryFile,
+                    figureID: KnowledgeMap.wholePageFigureID, question: slide.title, recalls: false
+                )
+            } else {
+                guard let mark = try? SlidePage.slide(inHTML: html) else { return nil }
+                card = KnowledgeMapFigureCard(slide, mark: mark)
+            }
             card.contentStamp = SiteRecallFigures.contentStamps(inSite: folder, pages: [SiteFilePath.entryFile])[SiteFilePath.entryFile]
             return card
         }.value

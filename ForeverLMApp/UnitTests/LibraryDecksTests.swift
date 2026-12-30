@@ -33,6 +33,81 @@ struct LibraryDecksTests {
         #expect(LibraryDecks(rows: [LibraryDecks.key(deckID: "deck-1"): value, "map.layout.x": value]).all == [made])
     }
 
+    @Test("The names of runs are kept with the slides that begin them, and go with them")
+    func names() {
+        var made = deck([("a", 0), ("b", 1)])
+        #expect(!LibraryDecks.rowValue(made).contains("names"))
+        made.names = ["b": "Why it matters", "gone": "Nothing"]
+        #expect(LibraryDecks.deck(id: "deck-1", rowValue: LibraryDecks.rowValue(made))?.names == ["b": "Why it matters"])
+    }
+
+    // MARK: Concept cards into decks
+
+    private func card(_ id: String, source: String? = nil, at: Double = 0) -> ConceptDeckMove.Card {
+        .init(id: id, title: id, source: source, createdAt: Date(timeIntervalSince1970: at))
+    }
+
+    private func moved(
+        _ sets: [ConceptSet], _ cards: [ConceptDeckMove.Card],
+        after earlier: (decks: LibraryDecks, moved: ConceptDeckMove.Moved) = (LibraryDecks(), .init())
+    ) -> (decks: LibraryDecks, moved: ConceptDeckMove.Moved) {
+        let made = ConceptDeckMove.decks(
+            sets: sets, cards: cards, moved: earlier.moved, decks: earlier.decks,
+            sourceTitle: { "About " + $0 }, now: Date(timeIntervalSince1970: 9)
+        )
+        return (made.changed.reduce(earlier.decks) { $0.setting($1, for: $1.id) }, made.moved)
+    }
+
+    @Test("A web becomes a deck: each set under the card it opens from, once, with its name; other cards by source")
+    func conceptWeb() {
+        let sets = [
+            ConceptSet(id: "set-top", name: "Aging", cardIDs: ["A", "b"], position: 1),
+            ConceptSet(id: "set-x", name: "Causes", cardIDs: ["c", "d"], position: 2, opensFrom: ["a", "b"]),
+            ConceptSet(id: "set-y", name: "Tests", cardIDs: ["e"], position: 3, opensFrom: ["a"]),
+        ]
+        let cards = [card("A", at: 3), card("b", at: 7), card("c"), card("d"), card("e"), card("f", source: "s"), card("g"), card("h", source: "s")]
+        let first = moved(sets, cards)
+        let web = first.decks.deck("deck-set-top")
+        #expect(outline(web) == "a >c >d >e b")
+        #expect(web?.name == "Aging")
+        #expect(web?.names == ["c": "Causes", "e": "Tests"])
+        #expect(web?.createdAt == Date(timeIntervalSince1970: 7))
+        let single = first.decks.deck(ConceptDeckMove.singleDeckID)
+        #expect(outline(single) == "f h g")
+        #expect(single?.names == ["f": "About s"])
+        #expect(first.moved.sets.count + first.moved.single.count == cards.count)
+        #expect(first.decks.all.count == 2)
+        // Nothing left to do, and the row that says so is no deck.
+        let again = moved(sets, cards, after: first)
+        #expect(again.decks == first.decks && again.moved == first.moved)
+        #expect(ConceptDeckMove.Moved(rowValue: first.moved.rowValue) == first.moved)
+        #expect(LibraryDecks(rows: [ConceptDeckMove.Moved.key: first.moved.rowValue]).all.isEmpty)
+    }
+
+    @Test("What the learner did to a deck stays; a card made since goes in beside its own, also one that was on its own")
+    func conceptCardsLater() {
+        var sets = [ConceptSet(id: "set-t", name: "T", cardIDs: ["a", "b"], position: 1)]
+        var state = moved(sets, [card("a"), card("b"), card("x")])
+        var changed = state.decks.deck("deck-set-t")
+        changed?.remove(["b"])
+        changed?.name = "Mine"
+        state.decks = state.decks.setting(changed, for: "deck-set-t")
+        sets[0].cardIDs = ["a", "x", "b", "c"]
+        let later = moved(sets, [card("a"), card("b"), card("c"), card("x")], after: state)
+        #expect(outline(later.decks.deck("deck-set-t")) == "a x c")
+        #expect(later.decks.deck("deck-set-t")?.name == "Mine")
+        #expect(later.decks.deck(ConceptDeckMove.singleDeckID)?.entries.isEmpty == true)
+        // A deck deleted forever does not come back, and nothing new goes into one in Trash.
+        let gone = moved(sets, [card("a"), card("b"), card("c"), card("x")], after: (later.decks.setting(nil, for: "deck-set-t"), later.moved))
+        #expect(gone.decks.deck("deck-set-t") == nil)
+        var trashed = later.decks.deck("deck-set-t")
+        trashed?.trashedAt = Date(timeIntervalSince1970: 1)
+        sets[0].cardIDs.append("n")
+        let new = moved(sets, [card("a"), card("b"), card("c"), card("x"), card("n")], after: (later.decks.setting(trashed, for: "deck-set-t"), later.moved))
+        #expect(new.decks.deck("deck-set-t") == trashed)
+        #expect(outline(new.decks.deck("deck-set-t-2")) == "n")
+    }
+
     @Test("Each slide is in a deck once, and none is more than one level under the slide before it")
     func settled() {
         #expect(outline(deck([("A", 3), ("b", 4), ("a", 0), ("c", 1)])) == "a >b >c")
