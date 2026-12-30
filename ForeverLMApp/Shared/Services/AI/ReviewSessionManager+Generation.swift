@@ -103,7 +103,7 @@ extension ReviewSessionManager {
                 }
                 return AppToolResult(text: text, isError: false)
             } catch {
-                // Stop, or a queued message sent now: the turn ends at the
+                // Stop: the turn ends at the
                 // next round, and the row reads as stopped, not as a grade
                 // its model could not give.
                 if AITransientErrorClassifier.isCancellation(error) {
@@ -267,7 +267,7 @@ extension ReviewSessionManager {
     /// (already appended and persisted) is queued and answered in a follow-up
     /// turn as soon as the running one finishes — sending mid-generation never
     /// silently drops a message. Messages the learner sent while this turn ran
-    /// wait in `queuedFollowUps` and are admitted one per turn here, in order,
+    /// and did not read (`joinSentFollowUps`) are admitted one per turn here, in order,
     /// for as long as each turn ends well; a failed turn leaves them waiting
     /// under its Retry rather than sending them into the same failure.
     func generateQuestion(isFirst: Bool) async {
@@ -1667,6 +1667,12 @@ extension ReviewSessionManager {
             if result.toolCalls.contains(where: { $0.name == Self.loadAppToolsName }) {
                 tools = nativeToolSpecs(webSearch: webSearch)
                 toolCharacters = Self.projectedToolCharacterCount(of: tools)
+            }
+            // What the learner sent while this step ran goes in with its results.
+            let joined = isFirst ? [] : await joinSentFollowUps(config: config, imagesReadable: imagesReadable)
+            if !joined.isEmpty {
+                await hydrateVideoMomentFrames()
+                turns.append(contentsOf: joined.map { Self.userTurn(content: $0, imagesReadable: imagesReadable) })
             }
         }
     }

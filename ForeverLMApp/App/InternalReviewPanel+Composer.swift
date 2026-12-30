@@ -49,20 +49,8 @@ extension InternalReviewPanelContent {
                 }
                 .transition(.edgeSlide(.bottom))
             }
-            // Messages sent while a reply is being written wait above the
-            // composer, as Codex's queue does, until the turn ends and they go.
-            if !manager.queuedFollowUps.isEmpty {
-                ReviewChatQueuedMessages(
-                    items: manager.queuedFollowUps,
-                    edit: { item in returnQueuedFollowUpToComposer(item) },
-                    delete: { item in deleteQueuedFollowUp(item) },
-                    sendNow: { item in Task { await manager.sendQueuedFollowUpNow(item.id) } }
-                )
-                .transition(.edgeSlide(.bottom))
-            }
             composerStack
         }
-        .animation(.easeOut(duration: 0.15), value: manager.queuedFollowUps.map(\.id))
         .animation(.easeOut(duration: 0.15), value: manager.pendingLocalApproval?.id)
     }
 
@@ -224,11 +212,8 @@ extension InternalReviewPanelContent {
                     // send/stop control lives in every other chat composer.
                     if manager.canStopGeneration {
                         Button {
-                            // Stop is "not that reply", not "not my next
-                            // message": what was waiting goes back to the
-                            // composer, to send again with one Return or to
-                            // rewrite.
-                            returnQueuedFollowUpsToComposer()
+                            // Stop is "not that reply": a message sent
+                            // while it was written is asked next.
                             manager.stopGeneration()
                         } label: {
                             // Codex's Stop: a square on the same dark circle

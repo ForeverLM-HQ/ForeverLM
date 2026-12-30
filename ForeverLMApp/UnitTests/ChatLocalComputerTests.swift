@@ -174,6 +174,25 @@ struct ChatLocalComputerTests {
         #expect(runner.ran.isEmpty)
     }
 
+    @Test("A message sent while a card waits answers it: nothing runs, and the chat is told to read the message")
+    @MainActor
+    func sentMessageAnswersTheCard() async {
+        let runner = StubRunner()
+        let chat = manager(runner)
+        chat.configureNavigationStateForTesting(sessionID: "chat", generationInFlight: false)
+        chat.chatMessages = [.init(role: .user, content: "find the paper")]
+        let task = Task { await chat.runLocalComputerTool(name: ChatLocalComputer.shellTool, arguments: shellArguments) }
+        _ = await waitForCard(chat)
+        chat.enqueueFollowUp("i want to touch on those")
+        let result = await task.value
+        #expect(result.isError)
+        #expect(result.text.contains("sent a message"))
+        #expect(!result.text.contains("declined"))
+        #expect(runner.ran.isEmpty)
+        #expect(chat.pendingLocalApproval == nil)
+        #expect(chat.queuedFollowUps.map(\.text) == ["i want to touch on those"])
+    }
+
     @Test("Allow for this chat stops asking for that kind only")
     @MainActor
     func allowForChatCoversOneKind() async throws {
