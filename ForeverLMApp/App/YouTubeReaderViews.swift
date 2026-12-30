@@ -408,7 +408,7 @@ struct YouTubeVideoReaderView: View {
         .onChange(of: vm.readerPoppedOut) { _, _ in
             updateDockedReaderImmersiveState()
         }
-        .task(id: article.id) {
+        .task(id: "\(article.id)#\(vm.citedPapersRevision)") {
             citedPapers = await vm.loadCitedPapers(forSourceID: article.id)
         }
         .task(id: article.id) {

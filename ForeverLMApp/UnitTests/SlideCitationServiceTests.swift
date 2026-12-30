@@ -939,6 +939,20 @@ struct SlideCitationWebFallbackTests {
         #expect(paper.authors == "Arnold; Finley")
     }
 
+    @Test("A preprint, which Crossref gives no journal, agrees with its server's name")
+    func preprintServer() throws {
+        let record = try #require(SlideCitationService.parseCrossrefItem([
+            "DOI": "10.1101/2023.01.01.000001", "title": ["Fusion"], "issued": ["date-parts": [[2023]]],
+            "author": [["family": "Holt"]],
+        ]))
+        func agrees(_ journal: String) -> Bool {
+            SlideCitationService.attributionAgrees(
+                read: VideoCitedPaper(sourceID: "", title: "", authors: "Holt", year: "2023", journal: journal), record: record
+            )
+        }
+        #expect(agrees("BioRxiv") && !agrees("Nature"))
+    }
+
     @Test("Skips a Crossref record with no title")
     func skipsTitlelessWork() throws {
         let object = try JSONSerialization.jsonObject(with: Data(#"{"DOI": "10.1/x"}"#.utf8))

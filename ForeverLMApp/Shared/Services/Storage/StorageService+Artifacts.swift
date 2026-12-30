@@ -207,7 +207,8 @@ extension StorageService {
         linkedNotebookIDs: [String] = [],
         kind: ArtifactKind? = nil,
         sourceIDs: [String] = [],
-        versionReason: SiteVersionReason = .edit
+        versionReason: SiteVersionReason = .edit,
+        keepsVersion: Bool = true
     ) throws -> ArtifactRecord {
         let title = rawTitle.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !title.isEmpty else { throw ArtifactError.invalidTitle }
@@ -258,7 +259,7 @@ extension StorageService {
         // (`SiteVersionHistory`), unless the save changes none of them.
         let byPath: (SiteFile, SiteFile) -> Bool = { $0.path < $1.path }
         var keptVersion: SiteVersion?
-        if !isNew, let siteDirectory = store.localSiteDirectoryURL(artifact.id),
+        if !isNew, keepsVersion, let siteDirectory = store.localSiteDirectoryURL(artifact.id),
            let stored = try? store.localSiteFiles(artifact.id),
            stored.sorted(by: byPath) != files.sorted(by: byPath) {
             keptVersion = store.siteVersionHistory?.keep(
@@ -306,6 +307,20 @@ extension StorageService {
             .appendingPathComponent(Self.artifactDocumentName)
         let text = (try? String(contentsOf: document, encoding: .utf8)) ?? record.title
         _ = try saveLocalSite(artifactID: slideID, title: record.title, files: files, textCopy: text)
+    }
+
+    /// Puts the links to its papers into a slide's page, unless the page was written
+    /// on since it was read as `old`. Returns when the slide was changed. No version
+    /// is kept: the links are all that is new, and a deck has a picture to every slide.
+    func replaceSlidePage(slideID: String, from old: Data, to new: Data) throws -> Date? {
+        let store = try notebookFilesKnowledgeStore()
+        guard let record = try store.loadArtifact(slideID), var files = try store.localSiteFiles(slideID),
+              let index = files.firstIndex(where: { $0.path == SiteFilePath.entryFile }), files[index].data == old else { return nil }
+        files[index] = SiteFile(path: SiteFilePath.entryFile, data: new)
+        let document = try artifactDirectoryURL(artifactID: slideID, createIfNeeded: false)
+            .appendingPathComponent(Self.artifactDocumentName)
+        let text = (try? String(contentsOf: document, encoding: .utf8)) ?? record.title
+        return try saveLocalSite(artifactID: slideID, title: record.title, files: files, textCopy: text, keepsVersion: false).updatedAt
     }
 
     func localSiteFilePaths(artifactID: String) throws -> [String]? {

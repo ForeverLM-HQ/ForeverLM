@@ -32,6 +32,9 @@ struct LibraryDeckPage: View {
     @State private var renaming: LibraryDeck?
     @State private var review: ConceptReview?
     @State private var linkingTalk: SlideTalkAsk?
+    /// The papers its slides print, once its pages were read.
+    @State private var papers: [DeckPaper] = []
+    @State private var showsPapers = false
     @FocusState private var keysFocused: Bool
 
     private static let listWidth: CGFloat = 232
@@ -102,6 +105,13 @@ struct LibraryDeckPage: View {
             guard let slide = rows.first(where: { $0.id == shown })?.slide else { return }
             LibraryDeckPictures.logger.info("SLIDE_CHOSEN picture=\(LibraryDeckPictures.known(slide), privacy: .public)")
         }
+        .task(id: rows.map { LibraryDeckCard.Key($0.slide) }) {
+            // The slide shown goes first.
+            try? await Task.sleep(for: .milliseconds(500))
+            guard !Task.isCancelled else { return }
+            let read = await Self.papers(of: rows.map(\.slide))
+            if !Task.isCancelled { papers = read }
+        }
         .libraryDeckRenameAlert($renaming)
         .sheet(item: $review) { ConceptReviewSheet(review: $0) }
         .sheet(item: $linkingTalk) { SlideTalkSheet(ask: $0) }
@@ -144,6 +154,11 @@ struct LibraryDeckPage: View {
                     .help(vm.slideTalkTitle(talk) ?? talk.absoluteString)
                     .accessibilityIdentifier("space.deck.talk")
             }
+            if !papers.isEmpty, !deck.isOneSlide {
+                StudioChromeIconButton(systemImage: "doc.text", label: "Papers in This Deck") { showsPapers = true }
+                    .popover(isPresented: $showsPapers, arrowEdge: .bottom) { papersList(rows) }
+                    .accessibilityIdentifier("space.deck.papers")
+            }
             if rows.contains(where: \.slide.isCard) { reviewMenu(rows) }
             if !rows.isEmpty, !deck.isOneSlide {
                 StudioChromeIconButton(systemImage: "chevron.up", label: "Previous Slide") { step(-1, in: rows) }
@@ -159,6 +174,57 @@ struct LibraryDeckPage: View {
         }
         .padding(.horizontal, StudioDesign.Spacing.medium)
         .padding(.vertical, StudioDesign.Spacing.small)
+    }
+
+    /// Every paper the deck's slides print, in the order they come up.
+    private func papersList(_ rows: [LibraryDeckRow]) -> some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: StudioDesign.Spacing.xSmall) {
+                Text(papers.count == 1 ? "1 paper" : "\(papers.count) papers")
+                    .font(.headline)
+                    .padding(.bottom, StudioDesign.Spacing.xSmall)
+                    .accessibilityAddTraits(.isHeader)
+                ForEach(papers) { paper in
+                    HStack(alignment: .firstTextBaseline, spacing: StudioDesign.Spacing.medium) {
+                        Button {
+                            showsPapers = false
+                            SlideLinkOpening.open(paper.url, beside: .artifacts, vm: vm, in: windowState ?? vm.activeWindowState)
+                        } label: {
+                            Text(paper.title)
+                                .multilineTextAlignment(.leading)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                        }
+                        .buttonStyle(.hoverWash)
+                        Button("Slide \(paper.number)") {
+                            showsPapers = false
+                            openAncestors(of: paper.slideID, in: rows)
+                            show(paper.slideID)
+                        }
+                        .buttonStyle(.hoverWash)
+                        .font(.callout.monospacedDigit())
+                        .foregroundStyle(.secondary)
+                        .fixedSize()
+                    }
+                }
+            }
+            .padding(StudioDesign.Spacing.large)
+        }
+        .frame(width: 440)
+        .frame(maxHeight: 480)
+    }
+
+    private static func papers(of slides: [Slide]) async -> [DeckPaper] {
+        let ids = slides.map(\.id)
+        return await Task.detached(priority: .utility) {
+            let root = URL(fileURLWithPath: StorageService.libraryRootPath, isDirectory: true).appendingPathComponent("Artifacts", isDirectory: true)
+            return DeckPaper.papers(on: ids.map { id in
+                let page = root.appendingPathComponent(id, isDirectory: true)
+                    .appendingPathComponent(KnowledgeStore.localSiteFolderName, isDirectory: true)
+                    .appendingPathComponent(SiteFilePath.entryFile)
+                let html = FileManager.default.contents(atPath: page.path).flatMap { String(data: $0, encoding: .utf8) } ?? ""
+                return (slideID: id.lowercased(), html: html)
+            })
+        }.value
     }
 
     /// The two ways to be tested on the cards of a deck, in its order.

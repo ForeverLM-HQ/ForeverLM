@@ -43,6 +43,8 @@ struct SlideDeckBrowser: View {
     @Environment(\.studioPaneTabIsShown) private var paneTabIsShown
     @State private var index: Int
     @State private var spoken: [Int: String] = [:]
+    /// The papers printed on the slide shown, by its picture.
+    @State private var papers: (path: String, areas: [SlidePaperArea]) = ("", [])
     @FocusState private var keysFocused: Bool
 
     private static let stripThumbWidth: CGFloat = 128
@@ -84,7 +86,8 @@ struct SlideDeckBrowser: View {
             VStack(spacing: 0) {
                 controls
                 if let slide {
-                    SlideDeckImage(slide: slide, maxPixel: 1_920)
+                    SlideDeckImage(slide: slide, maxPixel: 1_920, papers: papers.path == slide.imagePath ? papers.areas : [], openPaper: open)
+                        .accessibilityElement(children: .contain)
                         .accessibilityLabel("Slide \(shownIndex + 1) of \(slides.count)")
                         .contextMenu {
                             Button("Copy Slide") { copy(slide) }
@@ -116,6 +119,11 @@ struct SlideDeckBrowser: View {
         .onAppear { if paneTabIsShown { keysFocused = true } }
         // Kept behind another tab (`StudioKeptPaneTabs`) it lets go of the keyboard.
         .onChange(of: paneTabIsShown) { _, isShown in keysFocused = isShown }
+        .task(id: slide?.imagePath) {
+            guard let slide else { return }
+            let areas = await SlidePaperLinker.shared.areas(onPictureAt: slide.imagePath)
+            if !Task.isCancelled { papers = (slide.imagePath, areas) }
+        }
         .task(id: transcript.count) {
             let slides = slides
             let transcript = transcript
@@ -252,6 +260,12 @@ struct SlideDeckBrowser: View {
         }
     }
 
+    /// In the Reader when the paper is in the library, else on the web.
+    private func open(_ paper: SlidePaperLink) {
+        guard let url = paper.url else { return }
+        SlideLinkOpening.open(url, beside: .library, vm: vm, in: windowState ?? vm.activeWindowState)
+    }
+
     private func copy(_ slide: YouTubeSlideFrameContext) {
         let path = slide.imagePath
         Task {
@@ -269,6 +283,9 @@ struct SlideDeckBrowser: View {
 struct SlideDeckImage: View {
     let slide: YouTubeSlideFrameContext
     let maxPixel: CGFloat
+    /// The papers printed on it, each a link in its place.
+    var papers: [SlidePaperArea] = []
+    var openPaper: (SlidePaperLink) -> Void = { _ in }
 
     @State private var image: NSImage?
     @State private var isMissing = false
@@ -280,6 +297,15 @@ struct SlideDeckImage: View {
                     .resizable()
                     .interpolation(.high)
                     .aspectRatio(contentMode: .fit)
+                    .overlay {
+                        GeometryReader { geo in
+                            ForEach(Array(papers.enumerated()), id: \.offset) { _, paper in
+                                SlidePaperButton(paper: paper.link) { openPaper(paper.link) }
+                                    .frame(width: paper.box.width * geo.size.width, height: paper.box.height * geo.size.height)
+                                    .position(x: paper.box.midX * geo.size.width, y: paper.box.midY * geo.size.height)
+                            }
+                        }
+                    }
             } else {
                 Rectangle()
                     .fill(Color.secondary.opacity(0.08))
@@ -313,5 +339,29 @@ struct SlideDeckImage: View {
         guard !Task.isCancelled, path == slide.imagePath else { return }
         image = loaded
         isMissing = loaded == nil
+    }
+}
+
+/// The link over a paper's line on a slide: a line under it, as on a slide of
+/// the library (`SlidePaperBlock`), and a wash under the pointer.
+private struct SlidePaperButton: View {
+    let paper: SlidePaperLink
+    let open: () -> Void
+
+    @State private var isHovered = false
+    private static let color = Color(red: 47 / 255, green: 142 / 255, blue: 244 / 255)
+
+    var body: some View {
+        Button(action: open) {
+            Rectangle()
+                .fill(Self.color.opacity(isHovered ? 0.16 : 0))
+                .overlay(alignment: .bottom) { Self.color.frame(height: 1.5) }
+                .padding(4)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .padding(-4)
+        .onHover { isHovered = $0 }
+        .accessibilityLabel("Open paper: \(paper.title)")
     }
 }
