@@ -57,7 +57,7 @@ struct SlideDeckCuttingTests {
         #expect(SlideDeckCutting.quad(fromLine: "Cut: 1,2 3,4 5,6 7,8") == nil)
     }
 
-    @Test("New frames: the slide is cut out, people and repeats go")
+    @Test("New frames: the slide is cut out, people and repeats are hidden")
     func newFrames() throws {
         let folder = Self.temporaryFolder()
         defer { try? FileManager.default.removeItem(at: folder) }
@@ -66,14 +66,17 @@ struct SlideDeckCuttingTests {
             #expect(count == 4)
             return [.whole, .notSlide, .cut(Self.corner), .whole]
         }
-        #expect(slides.map(\.index) == [1, 3])
+        #expect(slides.filter(\.isShown).map(\.index) == [1, 3])
+        let parsed = YouTubeSlideContentParser.parse(SlideFrameExtraction.formatSlideMarkdown(slides))
+        #expect(parsed.displaySlides.map(\.index) == [1, 3])
+        #expect(parsed.slides.count == 4)
         #expect(slides.first?.windows == [SlideTimeWindow(start: 0, end: 60), SlideTimeWindow(start: 180, end: 240)])
-        #expect(slides.last?.cut == Self.corner)
+        #expect(slides[2].cut == Self.corner)
 
         let files = FileManager.default
         #expect(files.fileExists(atPath: frames[0].localImagePath))
-        #expect(!files.fileExists(atPath: frames[1].localImagePath))
-        #expect(!files.fileExists(atPath: frames[3].localImagePath))
+        // Left out, not thrown away.
+        #expect(files.fileExists(atPath: frames[1].localImagePath))
         // The whole frame of a cut slide is kept, and cutting again starts from it.
         #expect(files.fileExists(atPath: SlideDeckCutting.wholeFrameURL(for: URL(fileURLWithPath: frames[2].localImagePath)).path))
         _ = SlideDeckCutting.cutFrames(at: [frames[2].localImagePath]) { _, frame in
