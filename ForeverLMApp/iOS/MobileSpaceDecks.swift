@@ -288,6 +288,18 @@ struct MobileSlidePage: UIViewRepresentable {
       return { x: r.left + window.scrollX, y: r.top + window.scrollY, w: r.width, h: r.height };
     })()
     """
+    /// Lays any page out as wide as its web view, as a Mac does. Without a viewport of its own a page
+    /// gets 980 points here, blown up to fill the view, so the slide is not where the page says.
+    private static let wide = """
+    (function () {
+      var all = document.querySelectorAll('meta[name="viewport" i]');
+      for (var i = 0; i < all.length; i++) all[i].remove();
+      var meta = document.createElement('meta');
+      meta.name = 'viewport';
+      meta.content = 'width=device-width, initial-scale=1';
+      (document.head || document.documentElement).appendChild(meta);
+    })();
+    """
     /// Says where the slide is once the page has loaded, and again when it moves or grows.
     private static let script = """
     (function () {
@@ -313,6 +325,14 @@ struct MobileSlidePage: UIViewRepresentable {
         return rect.width >= 20 && rect.height >= 20 ? rect : nil
     }
 
+    /// Sets a web view's configuration up to lay a slide's page out as the Mac does.
+    static func prepare(_ configuration: WKWebViewConfiguration) {
+        MobileLocalSiteSchemeHandler.install(on: configuration)
+        configuration.userContentController.addUserScript(
+            WKUserScript(source: wide, injectionTime: .atDocumentEnd, forMainFrameOnly: true, in: world)
+        )
+    }
+
     func makeCoordinator() -> Coordinator { Coordinator(self) }
 
     func makeUIView(context: Context) -> Stage {
@@ -321,7 +341,7 @@ struct MobileSlidePage: UIViewRepresentable {
         configuration.preferences.javaScriptCanOpenWindowsAutomatically = false
         configuration.allowsInlineMediaPlayback = true
         configuration.mediaTypesRequiringUserActionForPlayback = .audio
-        MobileLocalSiteSchemeHandler.install(on: configuration)
+        Self.prepare(configuration)
         configuration.userContentController.addUserScript(
             WKUserScript(source: Self.script, injectionTime: .atDocumentEnd, forMainFrameOnly: true, in: Self.world)
         )
@@ -368,6 +388,20 @@ struct MobileSlidePage: UIViewRepresentable {
             guard loaded != address, let stage else { return }
             loaded = address
             stage.webView.load(URLRequest(url: address))
+        }
+
+        /// The page says where its slide is by itself; this asks one that has not.
+        func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+            guard stage?.isShown == false else { return }
+            Task { [weak self] in
+                let slide = await MobileSlidePage.frame(in: webView)
+                if self?.stage?.isShown == false { self?.show(slide) }
+            }
+        }
+
+        /// The system took the page's process, to save memory.
+        func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
+            webView.reload()
         }
 
         /// A page that marks no slide is shown from its top.

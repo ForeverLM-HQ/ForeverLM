@@ -700,9 +700,11 @@ final class MobileConceptThumbnails {
         configuration.websiteDataStore = .nonPersistent()
         configuration.preferences.javaScriptCanOpenWindowsAutomatically = false
         configuration.mediaTypesRequiringUserActionForPlayback = .all
-        MobileLocalSiteSchemeHandler.install(on: configuration)
+        if isSlide { MobileSlidePage.prepare(configuration) } else { MobileLocalSiteSchemeHandler.install(on: configuration) }
         let webView = WKWebView(frame: CGRect(origin: .zero, size: isSlide ? MobileSlidePage.layout : layout), configuration: configuration)
         webView.isUserInteractionEnabled = false
+        // The window's safe area would push the slide down.
+        if isSlide { webView.scrollView.contentInsetAdjustmentBehavior = .never }
         webView.accessibilityElementsHidden = true
         let load = PageLoad()
         webView.navigationDelegate = load
