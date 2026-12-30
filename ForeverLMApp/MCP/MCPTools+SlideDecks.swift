@@ -429,7 +429,7 @@ enum ChatSlides {
             if let deck = put(new, inDeckOf: chatID, studio: studio) {
                 await PreferenceStore.flushPendingWrites()
                 answer["deck"] = ["deck_id": deck.id, "name": deck.name, "slide_count": studio.slides(ofDeck: deck).count] as [String: Any]
-                let said = (answer["message"] as? String ?? "").replacingOccurrences(of: MCPToolRegistry.savedNowhere, with: "")
+                let said = (answer["message"] as? String ?? "").replacingOccurrences(of: MCPDataStore.savedNowhere, with: "")
                 answer["message"] = said + " In the deck ‘\(deck.name)’, under Slides in the learner's Space. If that name does not say what the slides are about, rename it with save_slide_deck."
             }
         }
