@@ -313,14 +313,17 @@ extension StorageService {
     /// on since it was read as `old`. Returns when the slide was changed. No version
     /// is kept: the links are all that is new, and a deck has a picture to every slide.
     func replaceSlidePage(slideID: String, from old: Data, to new: Data) throws -> Date? {
-        let store = try notebookFilesKnowledgeStore()
-        guard let record = try store.loadArtifact(slideID), var files = try store.localSiteFiles(slideID),
-              let index = files.firstIndex(where: { $0.path == SiteFilePath.entryFile }), files[index].data == old else { return nil }
-        files[index] = SiteFile(path: SiteFilePath.entryFile, data: new)
-        let document = try artifactDirectoryURL(artifactID: slideID, createIfNeeded: false)
-            .appendingPathComponent(Self.artifactDocumentName)
-        let text = (try? String(contentsOf: document, encoding: .utf8)) ?? record.title
-        return try saveLocalSite(artifactID: slideID, title: record.title, files: files, textCopy: text, keepsVersion: false).updatedAt
+        // A slide's picture is read and written with it, for hundreds of slides in a row.
+        try autoreleasepool {
+            let store = try notebookFilesKnowledgeStore()
+            guard let record = try store.loadArtifact(slideID), var files = try store.localSiteFiles(slideID),
+                  let index = files.firstIndex(where: { $0.path == SiteFilePath.entryFile }), files[index].data == old else { return nil }
+            files[index] = SiteFile(path: SiteFilePath.entryFile, data: new)
+            let document = try artifactDirectoryURL(artifactID: slideID, createIfNeeded: false)
+                .appendingPathComponent(Self.artifactDocumentName)
+            let text = (try? String(contentsOf: document, encoding: .utf8)) ?? record.title
+            return try saveLocalSite(artifactID: slideID, title: record.title, files: files, textCopy: text, keepsVersion: false).updatedAt
+        }
     }
 
     func localSiteFilePaths(artifactID: String) throws -> [String]? {
