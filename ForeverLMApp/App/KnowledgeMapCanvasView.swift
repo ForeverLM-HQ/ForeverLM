@@ -191,10 +191,11 @@ struct KnowledgeMapCanvasView: NSViewRepresentable {
         // MARK: Agents (KnowledgeMapCanvasView+Agents.swift)
         var pushedAgents: [CanvasAgentPresence] = []
         var observingAgents = false
-        /// When pictures last went to the page, and whether slides are being
-        /// photographed for it: what a picture of the canvas waits for.
+        /// When pictures last went to the page, and whether slides' pictures
+        /// are being read or photographed for it: what a picture of the canvas
+        /// waits for.
         private(set) var lastPicturesAt: ContinuousClock.Instant?
-        var isPhotographing: Bool { photographing }
+        var isMakingPictures: Bool { photographing || readsUnderWay > 0 }
 
         init(
             model: KnowledgeMapModel,
@@ -308,7 +309,7 @@ struct KnowledgeMapCanvasView: NSViewRepresentable {
                 for (ref, origin) in pending {
                     if Task.isCancelled { return }
                     guard let image = await SourceArtwork.thumbnail(for: origin, maxPixelSize: 192),
-                          let dataURL = SourceArtwork.jpegDataURL(from: image) else { continue }
+                          let dataURL = await SourceArtwork.encodedDataURL(from: image) else { continue }
                     batch[ref] = dataURL
                     if batch.count >= 24 {
                         self?.pushArtwork(batch)
@@ -352,8 +353,7 @@ struct KnowledgeMapCanvasView: NSViewRepresentable {
                 for item in pending {
                     if Task.isCancelled { return }
                     guard let image = await SourceArtwork.thumbnail(for: item.origin, maxPixelSize: Self.pictureSize),
-                          let dataURL = (covers.contains(item.ref) ? SourceArtwork.transparentDataURL(from: image) : nil)
-                              ?? SourceArtwork.jpegDataURL(from: image, quality: 0.9) else { continue }
+                          let dataURL = await SourceArtwork.encodedDataURL(from: image, quality: 0.9, transparent: covers.contains(item.ref)) else { continue }
                     batch[item.ref] = dataURL
                     if batch.count >= 4 {
                         self?.pushThumbnails(batch)
@@ -373,10 +373,15 @@ struct KnowledgeMapCanvasView: NSViewRepresentable {
         private var sentFigures: [String: String] = [:]
         private var pagesToPhotograph: [[KnowledgeMapFigureCard]] = []
         private var photographing = false
+        /// How many rounds of `sendFigurePictures` are reading kept pictures.
+        private var readsUnderWay = 0
         /// How many pages are photographed at once, as many as cards' pages.
         private static let figurePagesAtOnce = 3
         /// How many kept pictures are sent at once.
         private static let figuresAtOnce = 8
+        /// How often, at most, the cards are built again for the shapes of
+        /// kept pictures while those are being sent.
+        private static let shapesEvery: Duration = .seconds(1)
 
         private func sendFigurePictures() {
             // Another member's figure comes with its picture: its site is not on this Mac.
@@ -387,25 +392,28 @@ struct KnowledgeMapCanvasView: NSViewRepresentable {
                 .sorted { ($0.artifactID, $0.page, $0.figureID) < ($1.artifactID, $1.page, $1.figureID) }
             guard !pending.isEmpty else { return }
             for figure in pending { sentFigures[figure.ref] = KnowledgeMapFigurePictures.cacheKey(figure) }
+            readsUnderWay += 1
             Task { [weak self] in
-                // A save can overtake any yield, including the first disk
+                // A save can overtake any wait, including the first disk
                 // lookup. Both cached and freshly taken pictures must match.
                 var wanted: [KnowledgeMapFigureCard] = []
+                var shapesAt = ContinuousClock.now
                 for start in stride(from: 0, to: pending.count, by: Self.figuresAtOnce) {
-                    guard let self, !Task.isCancelled else { return }
-                    var pictures: [String: NSImage] = [:]
-                    let batch = pending[start..<min(start + Self.figuresAtOnce, pending.count)]
-                    for figure in batch where self.isCurrentFigure(figure) {
-                        if let picture = KnowledgeMapFigurePictures.shared.readyPicture(for: figure) {
-                            pictures[figure.ref] = picture
-                        } else {
-                            wanted.append(figure)
-                        }
-                    }
-                    self.model.noteFigureAspects(self.push(pictures))
-                    await Task.yield()
+                    guard let self else { return }
+                    let batch = pending[start..<min(start + Self.figuresAtOnce, pending.count)].filter { self.isCurrentFigure($0) }
+                    let ready = await KnowledgeMapFigurePictures.shared.readyPictures(for: batch)
+                    let current = batch.filter { self.isCurrentFigure($0) }
+                    wanted += current.filter { ready[$0.ref] == nil }
+                    let pictures = ready.filter { ref, _ in current.contains { $0.ref == ref } }
+                    let rebuilds = ContinuousClock.now - shapesAt > Self.shapesEvery
+                    if rebuilds { shapesAt = .now }
+                    self.model.noteFigureAspects(pictures.mapValues(\.aspect), rebuilds: rebuilds)
+                    await self.push(pictures)
                 }
-                self?.queuePhotographs(wanted)
+                guard let self else { return }
+                self.readsUnderWay -= 1
+                self.model.noteFigureAspects([:])
+                self.queuePhotographs(wanted)
             }
         }
 
@@ -445,8 +453,10 @@ struct KnowledgeMapCanvasView: NSViewRepresentable {
             let wanted = group.filter { isCurrentFigure($0) }
             guard !wanted.isEmpty else { return }
             let pictures = await KnowledgeMapFigurePictures.shared.pictures(for: wanted)
+            let encoded = await KnowledgeMapFigurePictures.encoded(pictures)
             let current = wanted.filter { isCurrentFigure($0) }
-            var aspects = push(pictures.filter { ref, _ in current.contains { $0.ref == ref } })
+            let shown = encoded.filter { ref, _ in current.contains { $0.ref == ref } }
+            var aspects = shown.mapValues(\.aspect)
             for figure in current where pictures[figure.ref] == nil {
                 if KnowledgeMapFigurePictures.shared.isMissing(figure) {
                     aspects[figure.ref] = 0
@@ -457,22 +467,28 @@ struct KnowledgeMapCanvasView: NSViewRepresentable {
                 }
             }
             model.noteFigureAspects(aspects)
+            await push(shown)
         }
 
-        private func push(_ pictures: [String: NSImage]) -> [String: Double] {
-            guard !pictures.isEmpty else { return [:] }
+        /// Gives the page `pictures`, and waits until it has them, so that
+        /// thousands do not pile up in front of it.
+        private func push(_ pictures: [String: KnowledgeMapFigurePicture]) async {
+            guard !pictures.isEmpty else { return }
             // The width its page laid it out at: its live view lays the page
             // out as wide, so it reflows as photographed.
-            call("setLiveWidths", json(pictures.mapValues { Double($0.size.width) }))
-            let batch = pictures.compactMapValues { SourceArtwork.jpegDataURL(from: $0, quality: 0.9) }
-            if !batch.isEmpty {
-                let versions = batch.keys.reduce(into: [String: String]()) { result, ref in
-                    result[ref] = model.figureCards[ref]?.liveAddress
-                }
-                call("setThumbnails", json(batch), json(versions))
-                givePictures(batch)
+            call("setLiveWidths", json(pictures.mapValues(\.width)))
+            let batch = pictures.compactMapValues(\.dataURL)
+            guard !batch.isEmpty else { return }
+            let versions = batch.keys.reduce(into: [String: String]()) { result, ref in
+                result[ref] = model.figureCards[ref]?.liveAddress
             }
-            return pictures.mapValues { KnowledgeMapFigurePictures.aspect(of: $0) ?? 0 }
+            // Written by hand: a data URL made here is base64, with nothing
+            // to escape, and the encoder reads each of its letters.
+            let images = batch.map { ref, dataURL in json(ref) + ":\"" + dataURL + "\"" }.joined(separator: ",")
+            givePictures(batch)
+            await withCheckedContinuation { continuation in
+                run("setThumbnails", ["{" + images + "}", json(versions)]) { continuation.resume() }
+            }
         }
 
         /// Each clip's picture, drawn from its page region once and kept by
@@ -633,9 +649,16 @@ struct KnowledgeMapCanvasView: NSViewRepresentable {
         }
 
         func call(_ method: String, _ arguments: String...) {
+            run(method, arguments)
+        }
+
+        /// `done` is called once the page has run it, or cannot.
+        private func run(_ method: String, _ arguments: [String], done: @escaping @MainActor () -> Void = {}) {
+            guard let webView else { return done() }
             if method == "setThumbnails" { lastPicturesAt = .now }
             let script = "window.knowledgeMap && window.knowledgeMap.\(method)(\(arguments.joined(separator: ",")));"
-            webView?.evaluateJavaScript(script) { [weak self] _, error in
+            webView.evaluateJavaScript(script) { [weak self] _, error in
+                Task { @MainActor in done() }
                 if let error {
                     Task { @MainActor in self?.model.rendererError = "The Canvas could not draw: \(error.localizedDescription)" }
                 }

@@ -568,6 +568,29 @@ extension ArtifactPagePhotographer {
     }
 }
 
+/// A figure's photograph as the Canvas's page is given it.
+struct KnowledgeMapFigurePicture: Sendable {
+    /// Nil when it could not be encoded.
+    var dataURL: String?
+    /// The width its page laid it out at, in points.
+    var width: Double
+    /// Its width over its height; 0 for a picture of no size.
+    var aspect: Double
+
+    init(dataURL: String?, size: CGSize) {
+        self.dataURL = dataURL
+        width = Double(size.width)
+        aspect = size.width > 0 && size.height > 0 ? Double(size.width / size.height) : 0
+    }
+
+    /// A photograph kept as a JPEG file: its own bytes, not decoded and
+    /// encoded again. Nil when they are no picture.
+    init?(jpeg: Data) {
+        guard let image = NSImage(data: jpeg) else { return nil }
+        self.init(dataURL: SourceArtwork.jpegDataURL(of: jpeg), size: image.size)
+    }
+}
+
 /// The photographs of site figures the Canvas draws as cards
 /// (`KnowledgeMapFigureCard`): each made once per version of its page and
 /// kept in `ThumbnailDiskCache`, so a canvas reopened draws its figures from
@@ -591,13 +614,39 @@ final class KnowledgeMapFigurePictures {
         "site-figure:\(figure.story == true ? "v3" : figure.recalls ? "v1" : "v2"):\(figure.artifactID):\(figure.version):\(figure.page)#\(figure.figureID)"
     }
 
-    /// The photograph of `figure` as its page is now, when it was made before.
-    func readyPicture(for figure: KnowledgeMapFigureCard) -> NSImage? {
-        let key = Self.cacheKey(figure)
-        if let image = images[key] { return image }
-        guard let image = ThumbnailDiskCache.shared.cachedImage(for: key) else { return nil }
-        images[key] = image
-        return image
+    /// The photograph of each figure of `figures` as its page is now, by ref,
+    /// for those made before. Read off the main actor and not kept in memory:
+    /// a canvas can hold thousands.
+    func readyPictures(for figures: [KnowledgeMapFigureCard]) async -> [String: KnowledgeMapFigurePicture] {
+        var taken: [String: NSImage] = [:]
+        var files: [String: URL] = [:]
+        for figure in figures {
+            let key = Self.cacheKey(figure)
+            if let image = images[key] {
+                taken[figure.ref] = image
+            } else {
+                files[figure.ref] = ThumbnailDiskCache.shared.cacheFileURL(for: key)
+            }
+        }
+        let kept = await Task.detached(priority: .userInitiated) { [files] in
+            files.compactMapValues { url in
+                (try? Data(contentsOf: url)).flatMap(KnowledgeMapFigurePicture.init(jpeg:))
+            }
+        }.value
+        guard !taken.isEmpty else { return kept }
+        return await Self.encoded(taken).merging(kept) { first, _ in first }
+    }
+
+    /// `images` as the Canvas's page is given them, encoded off the main actor.
+    static func encoded(_ images: [String: NSImage]) async -> [String: KnowledgeMapFigurePicture] {
+        var pictures: [String: KnowledgeMapFigurePicture] = [:]
+        for (ref, image) in images {
+            pictures[ref] = KnowledgeMapFigurePicture(
+                dataURL: await SourceArtwork.encodedDataURL(from: image, quality: 0.9),
+                size: image.size
+            )
+        }
+        return pictures
     }
 
     /// Whether `figure` was looked for on its page and is not there.
