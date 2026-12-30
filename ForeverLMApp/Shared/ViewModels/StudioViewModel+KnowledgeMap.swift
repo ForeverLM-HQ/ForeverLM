@@ -356,6 +356,34 @@ extension StudioViewModel {
         await putStorySlide(artifactID: artifactID, cardID: cardID, on: knowledgeMap(in: window))
     }
 
+    /// The same beside a slide already there: at its right, or, where that slide is nested, nested
+    /// under the same one. One edit, which Undo takes back.
+    func putStorySlide(artifactID: String, cardID: String, beside other: String, onCanvas canvasID: String, in windowState: StudioWindowState?) async {
+        guard listsCanvases, !isActiveLibraryReadOnly else { return }
+        let window = windowState ?? activeWindowState
+        openCanvas(canvasID, in: window)
+        let map = knowledgeMap(in: window)
+        guard let spot = map.layout.placements[other] else {
+            await putStorySlide(artifactID: artifactID, cardID: cardID, on: map)
+            return
+        }
+        let ref = KnowledgeMap.figureRef(artifactID: artifactID, page: SiteFilePath.entryFile, figureID: cardID)
+        await refreshKnowledgeMapContent(for: map)
+        let above = spot.box.flatMap { map.layout.regions[$0]?.slide }
+        let nests = !map.isReadOnly && map.layout.placements[ref] == nil && map.nodesByRef[ref] != nil
+        let joins = map.isEditGroupOpen
+        if !joins { map.beginEditGroup() }
+        defer { if !joins { map.endEditGroup() } }
+        if nests, let above { _ = map.putSlides([ref], under: above) }
+        let width = map.cardWidth(of: other)
+        let slides = knowledgeMapFigures(ofSite: artifactID, on: map).filter { $0.story == true }
+        guard let slide = slides.first(where: { $0.figureID == cardID }) else {
+            showToast("That slide is not in your library on this Mac")
+            return
+        }
+        putSlides([slide], of: slides, on: map, at: KnowledgeMapArranging.Spot(x: spot.x + width * 1.5 + 60, y: spot.y + map.cardHeight(of: other) / 2), deeper: true)
+    }
+
     private func putSlides(
         _ tops: [KnowledgeMapFigureCard], of slides: [KnowledgeMapFigureCard], on map: KnowledgeMapModel,
         at point: KnowledgeMapArranging.Spot?, deeper: Bool

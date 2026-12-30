@@ -127,7 +127,7 @@ struct ProfBriefingTests {
             let day = now.addingTimeInterval(offset)
             let manager = ReviewSessionManager(storage: StorageService(storeRoot: root))
             var briefing = Prof.Briefing(day: day)
-            briefing.cardsToday = 1
+            briefing.explain = [.init(id: "old", title: "Old paper", note: "worth revisiting")]
             await manager.startProf(briefing: briefing)
             manager.showNewestInProf(items, now: now)
             #expect(manager.chatMessages.contains { $0.content.contains("foreverlm://source/new") } == follows)
@@ -168,7 +168,8 @@ struct ProfBriefingTests {
         _ = try await webView.evaluateJavaScript("window.setMarkdown(\(encoded));")
         #expect(recorder.prompts.isEmpty)
         let sections = try await webView.evaluateJavaScript("document.querySelectorAll('.prof-section').length") as? Int
-        #expect(sections == 2)
+        // The cards due are not in it.
+        #expect(sections == 1)
         let rest = try await webView.evaluateJavaScript("document.querySelectorAll('.prof-section details li').length") as? Int
         #expect(rest == 2)
         let links = try await webView.evaluateJavaScript("Array.from(document.querySelectorAll('a[href^=\"foreverlm://source/\"]')).map(a => a.getAttribute('href'))") as? [String]

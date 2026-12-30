@@ -97,14 +97,39 @@ extension StudioViewModel {
             guard let review = await slideReview(due) else { return nil }
             return SlideSittingView.Review(map: review.deck.map, pictures: review.pictures, items: review.items, placeID: review.placeID, host: review.host)
         }
-        guard let card = artifacts.first(where: { $0.id == due.artifactID }), let siteID = LinkedPage.localSiteID(fromURLString: card.linkedURL),
+        guard let card = artifacts.first(where: { $0.id == due.artifactID }), let site = await conceptStorySite(of: card) else { return nil }
+        let host = slideReviewHost(card: card)
+        return .story(site, items: due.figureIDs.compactMap { SlideReview.Item(scheduleID: $0, in: site.map) }, host: host)
+    }
+
+    /// The story a concept card's files hold; nil for a card that is a page.
+    func conceptStorySite(of card: ArtifactRecord) async -> ConceptStorySite? {
+        guard let siteID = LinkedPage.localSiteID(fromURLString: card.linkedURL),
               let address = card.linkedURL.flatMap(URL.init(string:)) else { return nil }
         let folder = LocalSiteSchemeHandler.siteDirectory(
             artifactID: siteID, contentRoot: URL(fileURLWithPath: StorageService.libraryRootPath, isDirectory: true)
         )
-        guard let site = await ConceptStorySite.read(cardID: card.id, address: address, directory: folder, revision: "\(card.updatedAt.timeIntervalSince1970)") else { return nil }
-        let host = slideReviewHost(card: card)
-        return .story(site, items: due.figureIDs.compactMap { SlideReview.Item(scheduleID: $0, in: site.map) }, host: host)
+        return await ConceptStorySite.read(cardID: card.id, address: address, directory: folder, revision: "\(card.updatedAt.timeIntervalSince1970)")
+    }
+
+    /// Prof's morning over the window: the new slides, then those to explain. No card follows.
+    func startProfMorning(stories: [ConceptStorySite], asked: (story: String, card: String)?, due: [SiteRecallDue], onEnd: @escaping () -> Void) {
+        let stops = due.map { due in
+            SlideSittingView.Stop(count: due.figureIDs.count) { [weak self] in await self?.sittingReview(due) }
+        }
+        CanvasSheetPresenter.present(self, size: Self.slideSheetSize) { [weak self] close in
+            let end = {
+                close()
+                onEnd()
+            }
+            ProfMorningSitting(stories: stories, asked: asked, explains: !stops.isEmpty, openLink: { link in
+                end()
+                self?.openStoryLink(link)
+            }, end: end) {
+                SlideSittingView(stops: stops, cardsFollow: false) { _ in end() }
+                    .modifier(SlideSittingClock(storage: self?.storage))
+            }
+        }
     }
 
     private func slideReview(_ due: SiteRecallDue) async -> KnowledgeMapSlideReview? {
