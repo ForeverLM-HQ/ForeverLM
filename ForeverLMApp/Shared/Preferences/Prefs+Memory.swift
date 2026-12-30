@@ -28,7 +28,9 @@ extension Prefs {
         static let profNightly = AccountKey<Bool>("learning.prof.nightly", default: true)
         /// Whether Prof drafts cards at night from what came into the library
         /// (product owner, 2026-12-06: "Prof drafts cards"), into To Check.
-        static let profDraftsCards = AccountKey<Bool>("learning.prof.draftCards", default: true)
+        /// Off unless asked for: the morning is slides (2026-12-30: "less
+        /// cards, more slides").
+        static let profDraftsCards = AccountKey<Bool>("learning.prof.draftCards", default: false)
         static let quizStyle = AccountKey<String?>("memory.quiz_style")
         /// How the learner likes visual explainers, in words an assistant
         /// learned from their thumbs, notes and the changes they asked for
@@ -71,6 +73,9 @@ extension Prefs {
         static let autoDraftFailures = DeviceKey<[String: Any]?>("memory.autoDraft.failures.v1", coding: .dictionary, reason: "device-local retry backoff for background card drafting")
         static let autoDraftLastRun = DeviceKey<Data?>("memory.autoDraft.lastRun.v1", reason: "this device's last background card drafting run")
         static let draftNudgePutOffOn = DeviceKey<String?>("memory.draftNudge.putOffOn.v1", reason: "the day this Mac's Cards to check card was put off")
+        /// Prof's one slide for a canvas: the day this Mac answered it, and
+        /// the slides turned down (`ProfMorning.Answered`).
+        static let profMorningSuggestion = DeviceKey<String?>("learning.prof.morningSuggestion.v1", reason: "which of Prof's slides for a canvas were answered on this Mac")
         static let draftBannerLedger = DeviceKey<Data?>("memory.draftBanner.ledger.v1", reason: "which sources this Mac's morning cards banner has told, and the banner it has queued with this Mac's notification centre")
         /// Which sources the model could not turn into ideas, and when. Cache: a
         /// failure remembered here only stops this device re-billing the same
@@ -108,6 +113,7 @@ extension Prefs {
             autoDraftFailures.erased,
             autoDraftLastRun.erased,
             draftNudgePutOffOn.erased,
+            profMorningSuggestion.erased,
             draftBannerLedger.erased,
             ideaExtractionFailures.erased,
             reviewLayout.erased,

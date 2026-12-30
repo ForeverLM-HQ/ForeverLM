@@ -73,7 +73,7 @@ private struct LearningChatSkillsSection: View {
                         .accessibilityIdentifier("settings.skills.profNightly")
                 }
                 SettingsLayout.rowDivider
-                SettingsRow("Prof drafts cards at night", detail: "From what came into your library, the sources your Goals draw on first, on your Card Drafting model. They wait in To Check for the morning.") {
+                SettingsRow("Prof drafts cards at night", detail: "Off unless you turn it on: Prof\u{2019}s morning is slides. From what came into your library, the sources your Goals draw on first, on your Card Drafting model. They wait in To Check for the morning.") {
                     Toggle("Prof drafts cards at night", isOn: $profDraftsCards)
                         .labelsHidden()
                         .toggleStyle(.switch)

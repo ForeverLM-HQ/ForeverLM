@@ -5597,7 +5597,7 @@
     "readOnlyHint" : true
   },
   {
-    "description" : "Prof's morning, for running it in this client on this client's own model and credits instead of ForeverLM's AI: `instructions` (what ForeverLM's own Prof is told, its teaching method and the learner's saved learning style, after what differs out here; follow them), `briefing` (today's roundup as Prof posts it: what came in, the day to plan from the quarter's objectives, this week's deliverables and today's calendar, what is worth explaining, chats left open, the Board, the cards due and to check), `briefing_for_you` (the same with the ids the tools take), `draft_now` (this week's sources still without cards, the ones serving a Goal first, to draft here and save with save_card_drafts), `quiz_style`, and `in_app_spend` (whether the app's own 3:00 drafting and note are on). Call it when the learner says good morning, asks for Prof or their morning, or wants to plan the day and do the review together. Reads only.",
+    "description" : "Prof's morning, for running it in this client on this client's own model and credits instead of ForeverLM's AI: `instructions` (what ForeverLM's own Prof is told, its teaching method and the learner's saved learning style, after what differs out here; follow them), `briefing` (today's roundup as Prof posts it: what came in, the day to plan from the quarter's objectives, this week's deliverables and today's calendar, what is worth explaining, chats left open, the Board), `briefing_for_you` (the same with the ids the tools take), `draft_now` (this week's sources still without cards, the ones serving a Goal first, to draft here only when the learner asks for cards, and save with save_card_drafts), `quiz_style`, and `in_app_spend` (whether the app's own 3:00 drafting and note are on). Call it when the learner says good morning, asks for Prof or their morning, or wants to plan the day and do the review together. Reads only.",
     "inputSchema" : {
       "properties" : {
 
@@ -12055,7 +12055,7 @@
           "type" : "boolean"
         },
         "prof_drafts_cards" : {
-          "description" : "Prof drafts cards at night from what came into the library in the last week with no card yet, the sources an open Goal draws on first, at most five a night, on the Card Drafting model and within the daily background AI limit. They wait in To Check, and the morning's roundup in Prof's thread goes through them. On by default. Follows your account.",
+          "description" : "Prof drafts cards at night from what came into the library in the last week with no card yet, the sources an open Goal draws on first, at most five a night, on the Card Drafting model and within the daily background AI limit. They wait in To Check, and Prof goes through them when the learner asks. Off by default: Prof's morning is slides. Follows your account.",
           "type" : "boolean"
         },
         "prof_nightly" : {

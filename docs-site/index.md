@@ -57,7 +57,7 @@ Your knowledge base lives in your private iCloud container. ForeverLM servers do
 - [In-App Chat](/in-app-chat): review sources inside ForeverLM with your configured API provider
 - [Drag & Drop](/drag-and-drop): drag your sources into Claude, ChatGPT, Gemini, Grok, or Edison Scientific — no setup needed
 - [Connect an AI Assistant](/setup-mcp): optional persistent connection for full-library access
-- [Connect an AI assistant](/setup-mcp): add ForeverLM as a custom connector in Claude, ChatGPT, Grok, Meta Muse, or any assistant that adds remote MCP servers
-- [Official ChatGPT plugin status](/setup-mcp#official-extensions): version 1.0.2 is submitted to OpenAI and is in review; use custom MCP setup until publication
+- [Connect an AI assistant](/setup-mcp): add ForeverLM as a custom connector in Claude, Grok, Meta Muse, or any assistant that adds remote MCP servers
+- [ForeverLM for ChatGPT and Codex](https://chatgpt.com/plugins/plugin_asdk_app_6af0e5a1a6f48191b17c000e9b4af354) by Aurify Technologies
 - [Grok custom connector](/setup-mcp#grok-custom-connector): add ForeverLM at grok.com/connectors; it is not in the Grok catalog yet
 - [Learning with MCP](/learning-with-mcp): how to use AI for review and Socratic dialogue

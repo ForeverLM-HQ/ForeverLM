@@ -62,8 +62,8 @@ Your knowledge base lives in your private iCloud container. ForeverLM servers do
 - [In-App Chat](/in-app-chat): review sources inside ForeverLM with your configured API provider
 - [Drag & Drop](/drag-and-drop): drag your sources into Claude, ChatGPT, Gemini, Grok, or Edison Scientific — no setup needed
 - [Connect an AI Assistant](/setup-mcp): optional persistent connection for full-library access
-- [Connect an AI assistant](/setup-mcp): add ForeverLM as a custom connector in Claude, ChatGPT, Grok, Meta Muse, or any assistant that adds remote MCP servers
-- [Official ChatGPT plugin status](/setup-mcp#official-extensions): version 1.0.2 is submitted to OpenAI and is in review; use custom MCP setup until publication
+- [Connect an AI assistant](/setup-mcp): add ForeverLM as a custom connector in Claude, Grok, Meta Muse, or any assistant that adds remote MCP servers
+- [ForeverLM for ChatGPT and Codex](https://chatgpt.com/plugins/plugin_asdk_app_6af0e5a1a6f48191b17c000e9b4af354) by Aurify Technologies
 - [Grok custom connector](/setup-mcp#grok-custom-connector): add ForeverLM at grok.com/connectors; it is not in the Grok catalog yet
 - [Learning with MCP](/learning-with-mcp): how to use AI for review and Socratic dialogue
 
@@ -152,7 +152,7 @@ Without that access, you can still add sources by pasting URLs, dropping PDFs, o
 
 Select sources in the Library and [drag them into Claude, ChatGPT, Gemini, Grok, or Edison Scientific](/drag-and-drop) — no setup required.
 
-For a persistent connection where your AI can search your full library without dragging, you can optionally [connect an AI assistant](/setup-mcp). Claude users can [add ForeverLM as a custom plugin](/setup-mcp#claude-custom-connector); it is not in the Claude Directory yet. The [official ChatGPT plugin](/setup-mcp#official-extensions) is being corrected and resubmitted after OpenAI's reviewers could not complete sign-in; custom MCP setup remains available until it is public. Grok users can [add ForeverLM as a custom plugin](/setup-mcp#grok-custom-connector) at grok.com/connectors; it is not in the Grok catalog yet. For always-on access, open Web Studio, choose **MCP** in Chat, and authorize the separate hosted connection. After **MCP ✓** appears, the Mac app and Web Studio can both stay closed.
+For a persistent connection where your AI can search your full library without dragging, you can optionally [connect an AI assistant](/setup-mcp). Claude users can [add ForeverLM as a custom plugin](/setup-mcp#claude-custom-connector); it is not in the Claude Directory yet. For ChatGPT and Codex, use the [official ForeverLM plugin](https://chatgpt.com/plugins/plugin_asdk_app_6af0e5a1a6f48191b17c000e9b4af354). Grok users can [add ForeverLM as a custom plugin](/setup-mcp#grok-custom-connector) at grok.com/connectors; it is not in the Grok catalog yet. For always-on access, open Web Studio, choose **MCP** in Chat, and authorize the separate hosted connection. After **MCP ✓** appears, the Mac app and Web Studio can both stay closed.
 
 You can also use [in-app Chat](/in-app-chat) when you want to stay inside ForeverLM. It uses your configured API provider, saves review sessions, and links completed reviews back to sources.
 
@@ -2099,12 +2099,19 @@ The Chat panel lets you review sources inside ForeverLM instead of opening Claud
 
 Open Prof from its row under **New chat** in Home's sidebar on the Mac, or from the menu on the iPhone. It never opens by itself.
 
-Reading Prof’s briefing does not require an API key; a key is needed when you ask for a model reply. Prof’s daily briefing uses compact cards for new papers, today’s calendar, and what is worth explaining. A paper’s title opens that exact source in the Reader. **Explain**, **Plan today**, **Review cards**, and **Check new cards** prepare a message in the composer; edit it or send it to continue. **Newest in your library** always comes first and lists the last eight things you added, newest first; it updates while the page is open, and a book counts once. Longer lists have **Show More**. The Mac and web share these widgets; iPhone briefings keep the same paper links and actions in the message.
+Today's page starts with three things to do, all of them slides:
 
+- **New overnight** (or **New slides**): what came into your library this week and you have not looked through, one slide a source with deeper slides under it. **Flip Through** opens them one after another; a click on one opens at it.
+- **Explain back**: today's slides to explain in your own words, new ones and ones you are about to forget, the same ones as in [Memory](#memory-review). **Explain** starts.
+- **Bigger picture** (on the Mac): one new slide that has much in common with a slide on one of your canvases. **Put on** the canvas sets it down beside that slide, and Undo takes it back. **Not Now** leaves it. There is at most one suggestion a day, and nothing goes on a canvas by itself.
+
+**Start My Morning** goes through the new slides and then the explaining. **Plan Today** prepares a message about your plan and calendar.
+
+**Note and Chat** shows the day's briefing, the overnight note and your conversation; **Morning** goes back. Reading them does not require an API key; a key is needed when you ask for a model reply. In the briefing a paper’s title opens that exact source in the Reader. **Explain** and **Plan today** prepare a message in the composer; edit it or send it to continue. **Newest in your library** always comes first and lists the last eight things you added, newest first; it updates while the page is open, and a book counts once. Longer lists have **Show More**.
 
 Prof is your standing conversation on Mac and iPhone. Opening it again keeps the same messages and review progress. Its overnight briefing stays available even before you have replied.
 
-**Review cards** goes through today's cards one at a time, and each starts from something to look at. Prof shows the card's picture, or a figure from the card's source that sets the question without giving the answer away, and asks you to answer in your own words. Your first answer is the one that is recorded, as **Remembered** or **Forgot**. After a miss Prof does not tell you the answer: it asks a narrower question about the part of the picture that settles it, a second one if needed, and only then tells you. A card you missed that had no picture of its answer gets one, kept on the card for next time: the source's own figure when there is one, otherwise a new drawing on your image model (at most three a review, and Prof says when it is drawing). Before the review ends the cards you missed come back once from another angle, unrecorded, and Prof closes with a short map of what today covered and how it went. Say "just tell me" for a straight answer to one question, or "harder" and "easier" to change the level.
+Ask Prof to review your cards and it goes through today's one at a time, and each starts from something to look at. Prof shows the card's picture, or a figure from the card's source that sets the question without giving the answer away, and asks you to answer in your own words. Your first answer is the one that is recorded, as **Remembered** or **Forgot**. After a miss Prof does not tell you the answer: it asks a narrower question about the part of the picture that settles it, a second one if needed, and only then tells you. A card you missed that had no picture of its answer gets one, kept on the card for next time: the source's own figure when there is one, otherwise a new drawing on your image model (at most three a review, and Prof says when it is drawing). Before the review ends the cards you missed come back once from another angle, unrecorded, and Prof closes with a short map of what today covered and how it went. Say "just tell me" for a straight answer to one question, or "harder" and "easier" to change the level.
 
 Outside the review, Prof teaches the same way: a picture first, your explanation before its own, then one question at a time at the biggest gap. **Settings → Learning → Chat skills → Prof's tutoring method** switches its lessons to the Jane Street Socratic tutor, which adds a diagnostic and a skill map; the card review stays as described here either way.
 
@@ -2126,7 +2133,7 @@ In a [notebook](/studio#inside-a-notebook), the chat reads the sources ticked in
 
 On the Mac, any chat can take you somewhere: "open this notebook", "show me that paper" or "go to my Bioelectricity notebook" opens it in the window, as clicking it would. Chat says it opened, made or changed something only when it actually did.
 
-You never have to wait for a reply to finish before saying the next thing. A message sent while the tutor is still writing waits in a queue above the composer, one line each, and goes the moment the reply ends, as in Codex. Each queued message has **Send now** (the ↑: the reply stops where it is, keeping what it said, and this message is asked next), **Edit** (back into the composer) and **Delete**. **Stop** ends the reply and returns anything waiting to the composer. In Web Studio a queued message waits under the reply, with a × that hands it back.
+You never have to wait for a reply to finish before saying the next thing. A message sent while the chat is still working shows in the conversation at once, like any other. The chat reads it as soon as the step it is on is done (a search, a file, a command) and goes on with it in mind; if it is already writing its answer, your message is answered right after. A quiz, a review, a walkthrough and a side question answer one message at a time, so there it is always answered next. If a command is waiting for your **Allow**, sending a message instead means the command doesn't run. **Stop** ends the reply, and a message you sent during it is answered next.
 
 ## The composer and the transcript
 
@@ -3873,11 +3880,9 @@ Always-on MCP keeps a revocable iCloud session and an account-scoped cache of sy
 ## Official extensions
 
 - **Claude:** ForeverLM works today as a [custom Claude connector](#claude-custom-connector) on web, desktop, and mobile, and as a [Claude Code plugin](#claude-code-plugin) from its public marketplace. It is **not** in the [Claude Directory](https://claude.ai/directory) or the Claude plugin directory yet; both submissions are in progress. Use the setups below until the listings exist.
-- **ChatGPT and Codex** share one [Plugins Directory](https://chatgpt.com/plugins). ForeverLM is awaiting approval and publication. Use the custom setup below for now.
+- **ChatGPT and Codex** share the [official ForeverLM plugin](https://chatgpt.com/plugins/plugin_asdk_app_6af0e5a1a6f48191b17c000e9b4af354) by Aurify Technologies.
 - **Grok:** ForeverLM works today as a [custom Grok connector](#grok-custom-connector) on web, iOS, and Android. It is **not** listed in the [Grok connector catalog](https://grok.com/connectors) yet. Use the custom setup below until a catalog tile exists.
 - **Antigravity:** ForeverLM is packaged as an official Antigravity plugin bundling the remote Streamable HTTP MCP server, eight study skills, and agent rules. It is submitted to the [Antigravity Marketplace](https://antigravity.google/docs/plugins/marketplace) (`antigravity-plugins-partners/plugin/foreverlm`). Use the setup below to install the plugin or connect directly.
-
-Until the ChatGPT plugin is public, use the custom setup below. ForeverLM will replace that primary action with OpenAI's canonical listing link after publication; no draft or guessed link is used.
 
 Until ForeverLM appears in the Grok catalog, use the custom Grok connector below. ForeverLM will replace that primary action with the live grok.com/connectors listing after xAI publishes it; no draft or guessed catalog URL is used.
 
@@ -3910,13 +3915,15 @@ claude plugin install foreverlm@foreverlm
 
 Then run `/mcp` in Claude Code, choose **foreverlm**, and complete Sign in with Apple. The plugin bundles the remote MCP server and eight skills: a paper-library migration that moves a [Zotero, Paperpile or Mendeley library](/papers#coming-from-a-reference-manager) into ForeverLM once; a chat export that brings a conversation held with another assistant into ForeverLM as a chat, with the Markdown it produced saved as Pages and its citations linked to your Sources (not from Claude, where ForeverLM does not offer the import); an AI cost review that reads your AI usage ledger, names the tasks and models behind the spend, and proposes cheaper model settings from the [MCP tools](/mcp-tools#settings) that it applies only once you approve them; a walkthrough writer that explains a paper, book chapter or article the way a good textbook does, one point at a time with short questions after the points they test, and saves it as the source's walkthrough; an explainer builder that designs a page of prose and working figures with you and saves it as a site; a figure coverage check that goes through your papers, finds the ones whose text refers to Extended Data or supplementary figures their PDF does not carry, and offers to replace a copy with the journal's full article PDF once you approve; the day's concept cards, one idea as one picture for each new source, whose links open the sources in your library; and Prof's morning, which runs ForeverLM's learning assistant in Claude on your own plan. Once ForeverLM is published in the Claude plugin directory, `/plugin` will offer it without adding the marketplace.
 
-## ChatGPT custom setup
+## ChatGPT and Codex {#chatgpt-custom-setup}
 
-1. In Web Studio, choose **MCP** in Chat and authorize always-on iCloud access. **MCP ✓** confirms it is ready.
-2. Open [ChatGPT Plugins](https://chatgpt.com/plugins) and search for **ForeverLM**. Use the existing plugin for your library, concept cards and reviews.
-3. Only if ForeverLM is missing, choose **+ → Add custom MCP server**. Name it **ForeverLM**, enter `https://plugin.foreverlm.com/mcp`, choose **OAuth** and review the permissions before creating it.
-4. Choose **Connect** and sign in with the same Apple Account you use for ForeverLM.
-5. In a new chat, select **ForeverLM** and ask it to list your notebooks. Keep ForeverLM open and connected on your Mac for tools that need the desktop app.
+1. Open [ForeverLM by Aurify Technologies](https://chatgpt.com/plugins/plugin_asdk_app_6af0e5a1a6f48191b17c000e9b4af354). If you see **Open plugin**, you’re already connected.
+2. Choose **Connect**, then **Continue with Apple**. Use the same Apple Account you use for ForeverLM.
+3. In a new chat, select **ForeverLM** and ask it to list your notebooks.
+
+For access when your Mac is asleep, [connect iCloud](https://app.foreverlm.com/mcp-connect.html). Keep ForeverLM open on your Mac for [desktop-only tools](/mcp-tools#hosted-and-active-mac-execution).
+
+If ForeverLM appears twice, open **Details** for each entry. The official plugin says **By Aurify Technologies**. A **Workspace plugin** is a separate connection. Check that the official plugin lists your notebooks before disconnecting a custom one.
 
 If tools are missing, reconnect the existing plugin and ask your workspace admin to refresh its tools. Availability depends on your [ChatGPT plan and workspace permissions](https://help.openai.com/en/articles/12584461-connecting-custom-mcp-servers-in-chatgpt).
 
@@ -7226,6 +7233,18 @@ ForeverLM follows [semantic versioning](https://semver.org) against its public s
 - **Links in a page on the iPhone are the app's blue**, not the web's old default.
 - **iPhone Home follows the text size you set in iOS.** Its menu, suggestions and composer stayed one size under Larger Text.
 - **iPhone Home in dark mode shows its edges:** the menu slides out from under a visible sheet, and the composer and round buttons are raised from the black. The composer grows up to five lines for a long question; Return starts a new line.
+
+## 1.7.35 (build 435) — 2026-12-30
+
+**Highlights:**
+- **Follow-ups in Chat go straight through,** and Chat reads them after the step it is on.
+- **Prof's morning is slides:** what came in, a few to explain back, and one for a canvas.
+- **Prof no longer drafts cards at night** unless you turn it on.
+
+- **Follow-ups in Chat go straight through.** A message sent while Chat is still working shows in the conversation at once, as any sent message, where it used to wait in a line above the box with buttons to send, edit or delete it. Chat reads it as soon as the step it is on is done and carries on with it in mind, keeping what it had already found; if it is already writing its answer, yours comes right after. A command waiting for **Allow** no longer holds your message up: it doesn't run, and Chat reads what you wrote. **Stop** ends the reply and your message is answered next. On the iPhone, a message sent during a reply looks sent too, and is answered when the reply ends.
+- **Prof's morning is slides.** Today's page in Prof shows what came into your library as slides, one a source with deeper slides under it, a few slides to explain back in your own words, and one new slide that could go beside one on a canvas of yours. **Start My Morning** takes you through the slides and then the explaining, or start either by itself. **Put on** your canvas sets the slide down beside the one it goes with, and **Undo** takes it back; **Not Now** leaves it, and nothing goes on a canvas by itself. The card counts are gone. The briefing, the overnight note and your conversation are under **Note and Chat**. The iPhone has the same page without the canvas part.
+- **Prof no longer drafts cards at night** unless you turn on **Settings → Learning → Chat skills → Prof drafts cards at night**.
+- **The model menu opens at the right height.** It could open a little too high above the chat box.
 
 ## 1.7.34 (build 434) — 2026-12-30
 

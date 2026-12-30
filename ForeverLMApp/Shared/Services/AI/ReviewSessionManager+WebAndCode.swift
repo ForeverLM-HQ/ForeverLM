@@ -50,7 +50,12 @@ extension ReviewSessionManager {
             if let approval, !ChatLocalComputer.skipsApprovals, localApprovalGrants[key]?.contains(kind) != true {
                 switch await awaitLocalApproval(approval) {
                 case .deny:
-                    return AppToolResult(text: ChatLocalComputer.declinedMessage(kind), isError: true)
+                    return AppToolResult(
+                        text: nextFollowUpCanJoinTurn
+                            ? ChatLocalComputer.supersededMessage(kind)
+                            : ChatLocalComputer.declinedMessage(kind),
+                        isError: true
+                    )
                 case .allowForChat:
                     localApprovalGrants[key, default: []].insert(kind)
                 case .allowOnce:
@@ -84,7 +89,8 @@ extension ReviewSessionManager {
     /// Shows the card and waits for the learner's answer. Stopping the reply
     /// answers Deny, so a stopped chat never leaves a change waiting.
     private func awaitLocalApproval(_ approval: ChatLocalComputer.Approval) async -> ChatLocalComputer.ApprovalAnswer {
-        if Task.isCancelled { return .deny }
+        // A message the learner has sent is read first (`enqueueFollowUp`).
+        if Task.isCancelled || nextFollowUpCanJoinTurn { return .deny }
         return await withTaskCancellationHandler {
             await withCheckedContinuation { (continuation: CheckedContinuation<ChatLocalComputer.ApprovalAnswer, Never>) in
                 localApprovalContinuation?.resume(returning: .deny)

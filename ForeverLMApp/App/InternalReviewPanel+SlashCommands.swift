@@ -725,13 +725,6 @@ extension InternalReviewPanelContent {
         }
     }
 
-    /// Delete on a queued message: it is not sent, and nothing of it is kept.
-    @MainActor
-    func deleteQueuedFollowUp(_ item: ReviewSessionManager.QueuedFollowUp) {
-        manager.removeQueuedFollowUp(item.id)
-        queuedReaderSelections.removeValue(forKey: item.id)
-    }
-
     /// One queued message back into the composer: its words join the draft on
     /// their own line and its passage becomes the pending selection again.
     @MainActor

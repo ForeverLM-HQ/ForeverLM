@@ -581,6 +581,12 @@ enum ChatLocalComputer {
         path == home ? "~" : path.hasPrefix(home + "/") ? "~" + path.dropFirst(home.count) : path
     }
 
+    /// The learner sent a message instead of answering the card.
+    static func supersededMessage(_ kind: ApprovalKind) -> String {
+        let what = kind == .fileChange ? "file change was not made" : "command did not run"
+        return "This \(what): the learner sent a message instead of answering. Read that message first, and ask for this again only if it is still needed."
+    }
+
     static func declinedMessage(_ kind: ApprovalKind) -> String {
         switch kind {
         case .fileChange:

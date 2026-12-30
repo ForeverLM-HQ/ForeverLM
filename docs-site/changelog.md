@@ -49,6 +49,18 @@ ForeverLM follows [semantic versioning](https://semver.org) against its public s
 - **iPhone Home follows the text size you set in iOS.** Its menu, suggestions and composer stayed one size under Larger Text.
 - **iPhone Home in dark mode shows its edges:** the menu slides out from under a visible sheet, and the composer and round buttons are raised from the black. The composer grows up to five lines for a long question; Return starts a new line.
 
+## 1.7.35 (build 435) — 2026-12-30
+
+**Highlights:**
+- **Follow-ups in Chat go straight through,** and Chat reads them after the step it is on.
+- **Prof's morning is slides:** what came in, a few to explain back, and one for a canvas.
+- **Prof no longer drafts cards at night** unless you turn it on.
+
+- **Follow-ups in Chat go straight through.** A message sent while Chat is still working shows in the conversation at once, as any sent message, where it used to wait in a line above the box with buttons to send, edit or delete it. Chat reads it as soon as the step it is on is done and carries on with it in mind, keeping what it had already found; if it is already writing its answer, yours comes right after. A command waiting for **Allow** no longer holds your message up: it doesn't run, and Chat reads what you wrote. **Stop** ends the reply and your message is answered next. On the iPhone, a message sent during a reply looks sent too, and is answered when the reply ends.
+- **Prof's morning is slides.** Today's page in Prof shows what came into your library as slides, one a source with deeper slides under it, a few slides to explain back in your own words, and one new slide that could go beside one on a canvas of yours. **Start My Morning** takes you through the slides and then the explaining, or start either by itself. **Put on** your canvas sets the slide down beside the one it goes with, and **Undo** takes it back; **Not Now** leaves it, and nothing goes on a canvas by itself. The card counts are gone. The briefing, the overnight note and your conversation are under **Note and Chat**. The iPhone has the same page without the canvas part.
+- **Prof no longer drafts cards at night** unless you turn on **Settings → Learning → Chat skills → Prof drafts cards at night**.
+- **The model menu opens at the right height.** It could open a little too high above the chat box.
+
 ## 1.7.34 (build 434) — 2026-12-30
 
 **Highlights:**

@@ -649,9 +649,9 @@ extension InternalReviewPanelContent {
         // and the turn sends as image parts; the tray empties here.
         let content = manager.outgoingMessageContent(text: messageText)
         if manager.queuesSendsNow {
-            // A reply is still being written: the message waits under it and
-            // goes the moment the turn ends, the way a follow-up typed into
-            // Claude mid-answer does. Nothing here blocks the learner.
+            // A reply is still being written: the message shows in the
+            // transcript at once and the turn reads it after the step it is
+            // on (`joinSentFollowUps`). Nothing here blocks the learner.
             if let queued = manager.enqueueFollowUp(content, contextualContent: messageContext, docAnchor: docAnchor),
                let selection {
                 queuedReaderSelections[queued.id] = selection
