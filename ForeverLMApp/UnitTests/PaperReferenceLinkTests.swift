@@ -48,6 +48,53 @@ struct PaperReferenceParserTests {
         """
     }
 
+    @Test("A list set as \"Holt,Z. et al. (2004)\", with no space after the comma, is read")
+    func namesGluedToInitials() {
+        let entries = PaperReferenceParser.entries(inPaperText: """
+        REFERENCES
+        Alder,M. et al. (2000) Moss ontology: a tool for naming mosses.
+        Nat. Example., 25, 25\u{2013}29.
+        Birch,C.D. et al. (2007) Exploring hedges and networks. Nat. Rev.
+        Example., 8, 437\u{2013}449.
+        Carrow,G. and Fenn,R. (1983) Statistical Hedges. Mallow Press, Norden, CA,
+        USA.
+        Elm,S. (1998a) Algorithms for sorting leaves. Example
+        J. Comput., 20, 270\u{2013}281.
+        Elm,S. (1998b) How many leaves? Which method? J. Example, 41, 578\u{2013}588.
+        Holt,Z. et al. (2004) A robust toolkit for the study of moss. Example, 16, 487\u{2013}496.
+        """)
+        #expect(entries.map(\.label) == ["Alder 2000", "Birch 2007", "Carrow 1983", "Elm 1998a", "Elm 1998b", "Holt 2004"])
+    }
+
+    @Test("A heading on the running head's line opens the list; \"et al\" and a capital particle open an entry")
+    func headingBesideRunningHead() {
+        let head = "J Example Mosses (2008) 40:59\u{2013}67"
+        let filler = (1...3).map { "\(head)\nBody text of page \($0) says something about mosses (Holt 1999).\nMore of it." }
+        let list = """
+        \(head) References
+        Alder E, Dalton M, Shaw S, Morrow CT, Dimmock S, Shore
+        EA (1991) Example 337:508\u{2013}510
+        Birch HD, Scholte HR (1996) J Example 128:683\u{2013}687
+        Morrow AA et al (1998) J Example Hedges 28:556\u{2013}563
+        Poole J et al (1994) Hum Example Genet 3:1763\u{2013}1769
+        Van den Birk C, De Vale H, Holtrop M (1993) Example Acta 1144:177\u{2013}183
+        Wells DC (1999) Science Example 283:1482\u{2013}1488
+        """
+        let entries = PaperReferenceParser.entries(inPaperText: (filler + [list]).joined(separator: "\u{000C}"))
+        #expect(entries.count == 6)
+        #expect(entries.first?.label == "Alder 1991")
+        #expect(entries.last?.label == "Wells 1999")
+    }
+
+    @Test("No entry is numbered 0: a figure's axis before the list is not its first entry")
+    func noEntryZero() {
+        let text = """
+        0. Untreated mosses, measured in the spring of 2001 on the north side
+        """ + "\n" + numberedPaper()
+        let entries = PaperReferenceParser.entries(inPaperText: text)
+        #expect(entries.map(\.ordinal) == [1, 2, 3, 4])
+    }
+
     @Test("A list numbered in full-width brackets, spaced or not, is read")
     func fullWidthBrackets() {
         let text = """
@@ -1027,14 +1074,15 @@ struct PaperReferenceRequeueTests {
     func requeuesOlderReads() throws {
         let (store, root) = try store("paper-references-requeue")
         defer { try? FileManager.default.removeItem(at: root) }
-        for id in ["empty-old", "empty-new", "listed", "agent"] { try addPaper(store, id, path: "Papers/\(id).pdf") }
+        for id in ["empty-old", "empty-new", "listed", "agent", "listed-recent"] { try addPaper(store, id, path: "Papers/\(id).pdf") }
         try store.savePaperReference(PaperReference(sourceID: "listed", ordinal: 1, label: "1", text: "Smith J. A title. Cell 2019."))
         try store.execForTesting("""
             INSERT INTO paper_reference_reads (source_id, state, enqueued_at, parser_version, entry_count, authored_by) VALUES
                 ('empty-old', 'read', 0, 1, 0, 'app'),
                 ('empty-new', 'read', 0, \(PaperReferenceParser.version), 0, 'app'),
                 ('listed', 'read', 0, 2, 1, 'app'),
-                ('agent', 'read', 0, 1, 0, 'agent');
+                ('agent', 'read', 0, 1, 0, 'agent'),
+                ('listed-recent', 'read', 0, \(PaperReferenceParser.rereadsListsBefore), 1, 'app');
         """)
         #expect(try store.requeueOlderPaperReferenceReads() == 2)
         #expect(Set(try store.paperReferenceReadCandidates(limit: 10).map(\.sourceID)) == ["empty-old", "listed"])

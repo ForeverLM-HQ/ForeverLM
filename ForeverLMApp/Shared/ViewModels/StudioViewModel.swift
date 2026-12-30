@@ -2323,6 +2323,7 @@ class StudioViewModel {
     var youtubeTranscriptFetchInFlight: Set<String> = []
     /// Slides being taken from videos on their own (`captureSlidesAutomatically(for:)`).
     let automaticSlideCapture = AutomaticSlideCapture()
+    let slidePaperPass = SlidePaperPass()
     /// Teachable lecture source IDs whose audio is being downloaded and transcribed.
     var teachableTranscriptFetchInFlight: Set<String> = []
     /// Podcast source IDs currently importing captions from a learner-confirmed
@@ -2607,6 +2608,7 @@ class StudioViewModel {
     let canonicalContentCleanupService: CanonicalContentCleanupService
     let podcastTranscriptCleanupService: PodcastTranscriptCleanupService
     let podcastTranscriptDetruncationService: PodcastTranscriptDetruncationService
+    let podcastSpeakerNamingService: PodcastSpeakerNamingService
     let articleChromeRefilterService: ArticleChromeRefilterService
     /// Schema 144's one pass over the library: each paper's title against the
     /// one its DOI is registered under.
@@ -2669,6 +2671,10 @@ class StudioViewModel {
             aiService: ai
         )
         self.podcastTranscriptDetruncationService = PodcastTranscriptDetruncationService(
+            storage: storageService,
+            aiService: ai
+        )
+        self.podcastSpeakerNamingService = PodcastSpeakerNamingService(
             storage: storageService,
             aiService: ai
         )

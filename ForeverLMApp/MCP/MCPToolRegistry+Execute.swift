@@ -102,6 +102,9 @@ extension MCPToolRegistry {
             if let result = try await store.executeAgentOperationTool(name: name, arguments: arguments) {
                 return result
             }
+            if let result = try await store.executePodcastSpeakerTool(name: name, arguments: arguments) {
+                return result
+            }
             // A source's draft deck of cards to check is the learner's own
             // memory state, never a Doc (list_docs leaves it out): every tool
             // that takes a doc_id refuses one and names the card tools.

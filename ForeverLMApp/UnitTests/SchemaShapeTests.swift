@@ -74,7 +74,7 @@ struct SchemaShapeTests {
         "notebook_resolution", "notebook_states", "notebook_task_links", "notebook_task_lists", "notebook_tasks", "paper_content_preparations",
         "paper_figure_image_sweep_state", "paper_figure_index_queue", "paper_figure_index_state", "paper_figures",
         "paper_reference_reads", "paper_references", "paper_registered_title_queue", "papers",
-        "pending_hidden_sources", "podcast_transcript_audits", "podcast_transcript_cleanup_queue",
+        "pending_hidden_sources", "podcast_speaker_naming_queue", "podcast_transcript_audits", "podcast_transcript_cleanup_queue",
         "podcast_transcript_detruncation_queue", "podcast_transcript_preparations", "podcasts", "practices",
         "reading_states", "research_directions", "review_exchanges", "review_session_history_digests",
         "review_session_sources", "review_sessions", "scheduled_source_goals", "scheduled_sources",

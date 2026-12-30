@@ -190,6 +190,7 @@ extension StudioViewModel {
         } catch {
             logger.error("saveSource failed: \(error.localizedDescription, privacy: .public)")
         }
+        listPapersOfNewTalk(sourceID, content: merged)
         return merged
     }
 

@@ -53,7 +53,11 @@ extension KnowledgeStore {
     // 182: a Board card's links (product owner, 2026-11-28: link a card to "one or more chats …
     // different pages, chats, etc", like a Jira issue's links). `notebook_task_links` (`Task.links`)
     // comes from the shared CREATE TABLE IF NOT EXISTS (`tasksSyncTables`), empty: DDL only.
-    static let schemaVersion: Int32 = 182
+    //
+    // 183: episodes whose speakers are still numbers are looked at again (product owner, 2026-12-30:
+    // "so that it doesn't say speaker 1 or 2"). `podcast_speaker_naming_queue` comes from the shared
+    // CREATE TABLE IF NOT EXISTS, empty: DDL only.
+    static let schemaVersion: Int32 = 183
     static let generation1RemovalSchemaVersion: Int32 = 175
     static let deadObjectsRemovalSchemaVersion: Int32 = 176
     static let boardListsSchemaVersion: Int32 = 177

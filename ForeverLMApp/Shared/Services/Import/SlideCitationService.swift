@@ -1690,6 +1690,67 @@ actor SlideCitationService {
         return attributionMatch(read: paper, locator: locator, pool: complete.works)
     }
 
+    /// What a line on a slide turned out to mean.
+    enum PrintedPaperAnswer: Equatable, Sendable {
+        case paper(ResolvedPaper)
+        /// No paper fits it, or more than one does.
+        case noPaper
+        /// Crossref could not be asked, so nothing is known.
+        case unanswered
+    }
+
+    /// The paper a line such as "Holt et al. Sci Adv 2019" names, for a link that must never
+    /// lead to another one. A record that fits is not enough: every paper of that name in that
+    /// journal around that year is asked for, and the line has to fit one of them alone.
+    static func paper(printedAs printed: PrintedPaper) async -> PrintedPaperAnswer {
+        func withoutPaper() async -> PrintedPaperAnswer {
+            await crossrefWorkList([URLQueryItem(name: "rows", value: "0")]) == nil ? .unanswered : .noPaper
+        }
+        if let doi = printed.doi {
+            if let record = await crossrefRecord(doi: doi) { return .paper(record) }
+            return await withoutPaper()
+        }
+        let journal = SlidePaperText.fullName(ofJournal: printed.journal)
+        let read = VideoCitedPaper(
+            sourceID: "", title: "", authors: printed.authors.joined(separator: "; "), year: printed.year, journal: journal
+        )
+        let locator = BibliographicLocator(volume: printed.volume, pages: nil)
+        guard let surname = firstAuthorSurname(read.authors), let year = Int(printed.year) else { return .noPaper }
+
+        let isPreprint = preprintServers.contains { $0.lowercased() == journal.lowercased() }
+        if let pool = await completeOutput(of: surname, in: isPreprint ? nil : journal, around: year),
+           pool.contains(where: { attributionAgrees(read: read, locator: locator, record: $0) }) {
+            return attributionMatch(read: read, locator: locator, pool: pool).map(PrintedPaperAnswer.paper) ?? .noPaper
+        }
+        // The journal is printed in a form of its own: a record that fits says its full name.
+        guard !isPreprint, let match = await bestVenueAttributionMatch(for: read, locator: locator), let name = match.journal,
+              let pool = await completeOutput(of: surname, in: name, around: year) else { return await withoutPaper() }
+        guard let only = attributionMatch(read: read, locator: locator, pool: pool), only.identityKey == match.identityKey else { return .noPaper }
+        return .paper(only)
+    }
+
+    /// Every work by an author of this name in one journal, or among the preprints, in the
+    /// three years around `year`. Nil when there are too many to see all, or none could be asked.
+    private static func completeOutput(of surname: String, in journal: String?, around year: Int) async -> [ResolvedPaper]? {
+        var filter = "from-pub-date:\(year - 1)-01-01,until-pub-date:\(year + 1)-12-31,"
+        if let journal {
+            let name = journal.replacingOccurrences(of: "&amp;", with: "&")
+            // A comma would end the filter.
+            guard !name.contains(",") else { return nil }
+            filter += "container-title:\(name)"
+        } else {
+            filter += "type:posted-content"
+        }
+        guard let list = await crossrefWorkList([
+            URLQueryItem(name: "query.author", value: surname), URLQueryItem(name: "filter", value: filter),
+            URLQueryItem(name: "rows", value: String(maxAttributionPool)), URLQueryItem(name: "select", value: crossrefWorkFields),
+        ]), list.itemCount >= list.total else { return nil }
+        return list.works
+    }
+
+    /// Crossref gives their preprints no journal.
+    private nonisolated static let preprintServers = ["bioRxiv", "medRxiv"]
+
     /// The largest author output, over an attribution's three-year window, fetched whole to
     /// test an attribution for uniqueness. Crossref's page ceiling.
     static let maxAttributionPool = 1000
@@ -2161,15 +2222,17 @@ actor SlideCitationService {
         // A paged article prints its range; an article-numbered one prints the number instead.
         let firstPage = (item["page"] as? String)?.nilIfBlank.map(BibliographicLocator.firstPage(of:))
             ?? (item["article-number"] as? String)?.nilIfBlank
+        let journal = (item["container-title"] as? [String])?.first
         return ResolvedPaper(
             doi: doi,
             title: title,
-            journal: (item["container-title"] as? [String])?.first,
+            journal: journal,
             year: year.map(String.init),
             authors: authors?.nilIfBlank,
             volume: (item["volume"] as? String)?.nilIfBlank,
             firstPage: firstPage,
-            journalAliases: (item["short-container-title"] as? [String]) ?? []
+            journalAliases: journal == nil && (doi.hasPrefix("10.1101/") || doi.hasPrefix("10.64898/"))
+                ? preprintServers : (item["short-container-title"] as? [String]) ?? []
         )
     }
 

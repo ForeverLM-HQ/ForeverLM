@@ -421,6 +421,22 @@ move it: between two others, or onto one to put it under that one, with
 everything under it. Right-click for the same moves, **Add to Canvas**, and
 **Remove from Deck**, which leaves the slide in your library.
 
+**Export ▸** in a deck's menu saves it as **PowerPoint…**, a file for
+PowerPoint, Keynote or Google Slides in which each slide is a picture, or as
+**HTML Slides…**, one file that opens in any browser and keeps what moves or can
+be clicked. Right-click a slide in the deck to export only that one with the
+slides under it. The slides of a talk or a PDF, under **Talks and PDFs**, have
+**Export ▸** in their right-click menu too.
+
+A paper printed on a slide, such as "Holt et al. Sci Adv 2019", is a link: click
+it to open the paper in the Reader when it is in your library, else on the web.
+ForeverLM finds these by itself when a slide comes in, and goes through the
+slides you already have while your Mac is plugged in. The paper button at the top
+of a deck lists all of its papers, each with the slide it is on. The slides of a
+talk or meeting recording have the links too when you open its slides, and its
+papers are listed under **⋯ › Video** and beside the slide in the transcript. A line that names no journal or year, or that
+fits more than one paper, stays plain text.
+
 Your concept cards are in decks too: a set is a deck, a set that opens from a
 card is under that card with its name over it, and cards in no set are together
 in **Single Slides**. A card in a deck keeps its words, links and sources, and

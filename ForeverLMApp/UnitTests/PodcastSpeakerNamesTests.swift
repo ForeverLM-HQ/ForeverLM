@@ -1,0 +1,134 @@
+import Foundation
+import Testing
+@testable import ForeverLM
+
+/// Names in place of "Speaker 1" (product owner, 2026-12-30): what the reader
+/// shows, which answers are believed, and the second look an episode gets.
+@Suite("Podcast speaker names")
+@MainActor
+struct PodcastSpeakerNamesTests {
+    static let transcript = """
+    [SPEAKER_1]
+    You're listening to Making Sense with Sam Harris. This is the free version of the podcast.
+
+    [SPEAKER_2]
+    I am here with Kevin Roose. Kevin, thanks for joining me.
+
+    [SPEAKER_3]
+    Thank you so much for having me, Sam.
+
+    [SPEAKER_2]
+    Well, you have written the first proper history of this.
+
+    [SPEAKER_3]
+    I have had several fields in my career as a journalist.
+
+    [SPEAKER_1]
+    Members can hear the full conversation by subscribing.
+    """
+
+    private func segment(_ index: Int, _ id: String, _ text: String) -> PodcastTranscriptSegment {
+        PodcastTranscriptSegment(
+            index: index, speakerID: id, speakerLabel: id, startTime: nil, endTime: nil, text: text
+        )
+    }
+
+    @Test("The reader finds stored names although an ad read was taken out")
+    func overridesSurviveRemovedText() {
+        let raw = [
+            segment(0, "SPEAKER_1", "This show is brought to you by a mattress. Welcome back to the show, everyone, today we talk about mitochondria."),
+            segment(1, "SPEAKER_2", "Thank you for having me on, it is a real pleasure to be here."),
+            segment(2, "SPEAKER_3", "Order now and get ten percent off your first mattress."),
+        ]
+        let stored = """
+        [Aastha Jain]
+        Welcome back to the show, everyone, today we talk about mitochondria.
+
+        [SPEAKER_2]
+        Thank you for having me on, it is a real pleasure to be here.
+        """
+        #expect(
+            PodcastSpeakerNameInference.displayNameOverrides(rawSegments: raw, storedTranscript: stored)
+                == ["SPEAKER_1": "Aastha Jain"]
+        )
+    }
+
+    @Test("The bracketed label counts when a turn carries two")
+    func bracketedLabelCounts() {
+        let turns = PodcastSpeakerNameInference.labelledTurns(in: "**Speaker 1:** [SPEAKER_2]\nThat's amazing.\n\n**Speaker 2:** You must be proud.")
+        #expect(turns.map(\.speakerID) == ["SPEAKER_2", "SPEAKER_2"])
+        #expect(turns.map(\.text) == ["That's amazing.", "You must be proud."])
+    }
+
+    @Test("One person may have two numbers, but not the two sides of a conversation")
+    func sharedNames() {
+        let split = ["SPEAKER_1": "Sam Harris", "SPEAKER_2": "Sam Harris", "SPEAKER_3": "Kevin Roose"]
+        #expect(PodcastSpeakerNameInference.withoutMixedUpNames(split, transcript: Self.transcript) == split)
+
+        let talk = (0..<6).map { "[SPEAKER_\($0 % 2 + 1)]\nSentence number \($0) here." }.joined(separator: "\n\n")
+        #expect(PodcastSpeakerNameInference.withoutMixedUpNames(
+            ["SPEAKER_1": "Nick Lane", "SPEAKER_2": "Nick Lane"], transcript: talk
+        ).isEmpty)
+    }
+
+    @Test("Names go in over every turn, once, and two can change places")
+    func namingReplacesLabels() {
+        let doubled = "**Speaker 1:**\n[SPEAKER_1]\nHello.\n\n**Speaker 2:** Hi."
+        #expect(
+            PodcastSpeakerNameInference.naming(["SPEAKER_1": "Ann", "SPEAKER_2": "Bob"], in: doubled)
+                == "[Ann]\nHello.\n\n**Bob:** Hi."
+        )
+        #expect(
+            PodcastSpeakerNameInference.naming(["Ann": "Bob", "Bob": "Ann"], in: "[Ann]\nHello.\n\n[Bob]\nHi.")
+                == "[Bob]\nHello.\n\n[Ann]\nHi."
+        )
+    }
+
+    private func makeStorage() async throws -> (StorageService, URL) {
+        let (storage, root) = try PodcastTranscriptAuditDrainTests.makeStorage("speakers")
+        try await storage.saveSource(PodcastTranscriptAuditDrainTests.episode(id: "agi", trackID: 499))
+        try await storage.saveTranscript("agi", Self.transcript)
+        try await storage.queuePodcastSpeakerNaming(sourceIDs: ["agi"])
+        return (storage, root)
+    }
+
+    private func service(_ storage: StorageService, answers: @escaping @Sendable () throws -> String) -> PodcastSpeakerNamingService {
+        PodcastSpeakerNamingService(
+            storage: storage,
+            aiService: AIService(),
+            runsPaidCleanup: true,
+            config: { AITaskConfig(provider: .openRouter, apiKey: "", model: "test/model") },
+            ask: { _, _, _ in try answers() }
+        )
+    }
+
+    @Test("A queued episode gets its names, and one nobody says is not used")
+    func namesQueuedEpisode() async throws {
+        let (storage, root) = try await makeStorage()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let result = await service(storage) {
+            #"{"SPEAKER_1": "Jane Invented", "SPEAKER_2": "Sam Harris", "SPEAKER_3": "Kevin Roose"}"#
+        }.drain()
+
+        #expect(result.namedSourceIDs == ["agi"])
+        #expect(result.remainingCount == 0)
+        let stored = try #require(try await storage.performStoreWork { try $0.loadSourceContent("agi") })
+        #expect(stored.contains("[Sam Harris]\nI am here with Kevin Roose."))
+        #expect(stored.contains("[Kevin Roose]\nThank you so much"))
+        #expect(PodcastSpeakerNameInference.numberedSpeakers(in: stored) == ["SPEAKER_1"])
+    }
+
+    @Test("An answer that can't be read is tried again later, and the transcript stays")
+    func unreadableAnswerWaits() async throws {
+        let (storage, root) = try await makeStorage()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let result = await service(storage) { "I think this is Sam Harris." }.drain()
+
+        #expect(result.settledCount == 0)
+        #expect(result.errorMessage != nil)
+        #expect(try await storage.performStoreWork { try $0.podcastSpeakerNamingQueueCount() } == 0)
+        let later = Date().addingTimeInterval(2 * 60 * 60)
+        #expect(try await storage.performStoreWork { try $0.podcastSpeakerNamingQueueCount(now: later) } == 1)
+        #expect(try await storage.performStoreWork { try $0.loadSourceContent("agi") } == Self.transcript)
+    }
+}
