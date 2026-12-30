@@ -109,7 +109,7 @@ Then take the review wherever you like:
 
 An answer counts once wherever you give it, so you can start in one place and finish in the other. Your Mac has to be on with ForeverLM open when the task runs: the figures come from the library on your Mac.
 
-For extra practice with a particular picture, open **Concepts** and tap **Quiz** beside its set. Each **Missed**, **Partly** or **Got It** schedules that part of the picture separately. If iPhone shows **Grade not saved**, tap **Retry** before leaving the quiz. Those grades stay private even when you share the picture.
+For extra practice with a particular picture, open its deck in **Slides** and choose **Review** → **Quiz**. Each **Missed**, **Partly** or **Got It** schedules that part of the picture separately. If iPhone shows **Grade not saved**, tap **Retry** before leaving the quiz. Those grades stay private even when you share the picture.
 
 ## Socratic dialogue
 

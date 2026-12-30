@@ -176,7 +176,7 @@ extension StudioViewModel {
             && LinkedPage.localSiteID(fromURLString: record.linkedURL) != nil
     }
 
-    /// A concept card in Concepts, alone, with the rest a key away, in the
+    /// A concept card in the deck that holds it, or alone when none does, in the
     /// window in scope (or the one named): where a card opens by any route
     /// (product owner, 2026-12-20, of a card that opened as a bare page in
     /// the Browser: "is there now a nice interface where i can go through
@@ -188,15 +188,35 @@ extension StudioViewModel {
         beside companion: StudioCenterTab? = nil
     ) {
         let destination = destinationWindowState ?? activeWindowState
-        destination.conceptViewerNextCardID = cardID
-        let place = SpaceDestination.animations
+        let place = placeAsking(forConceptCard: cardID, in: destination)
         if destination.spaceDestinationKey != place.key { destination.spaceDestinationKey = place.key }
-        if let companion {
+        // In its deck it stands beside a chat that is on screen, as a slide does
+        // (`showSlideOrDeck`).
+        let chat: StudioCenterTab? = place.deckID != nil && destination.centerTabGroups.groups.contains { $0.activeTab == .chat } ? .chat : nil
+        if let companion = companion ?? chat {
             revealCenterTab(.artifacts, beside: companion, in: destination)
         } else {
             activateCenterTab(.artifacts, in: destination)
         }
         SpaceRecents.shared.note(.artifact, id: cardID)
+    }
+
+    /// Asks the window for a concept card and says which place shows it: its deck,
+    /// the one on screen first, or `.animations`, which shows a card in no deck.
+    func placeAsking(forConceptCard cardID: String, in destination: StudioWindowState) -> SpaceDestination {
+        let id = cardID.lowercased()
+        if activeTeamID == nil, conceptSlidesByID[id] != nil {
+            let decks = libraryDecks.all.filter { !$0.isTrashed && $0.slideIDs.contains(id) }
+            let onScreen = SpaceDestination(key: destination.spaceDestinationKey).deckID
+            if let deck = decks.first(where: { $0.id == onScreen }) ?? decks.first {
+                destination.conceptViewerNextCardID = nil
+                destination.deckSlideAsk = .init(deckID: deck.id, slideID: id)
+                return .deck(deck.id)
+            }
+        }
+        destination.deckSlideAsk = nil
+        destination.conceptViewerNextCardID = cardID
+        return .animations
     }
 
     /// Opens a page in the Browser pane, in a new tab. The Library profile

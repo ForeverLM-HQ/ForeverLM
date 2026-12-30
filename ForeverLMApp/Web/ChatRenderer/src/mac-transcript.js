@@ -761,7 +761,7 @@ function slideCard(page) {
 /// An animation a reply saved (`save_animation`), playing in a frame from its
 /// library address, which the app serves under the card player's policy:
 /// scripts run, sandboxed, and nothing loads from the network. Under it, its
-/// title with Enlarge (a sheet) and Open (the Animations pane).
+/// title with Enlarge (a sheet) and Open (in Slides).
 function animationCard(page) {
   const card = element("div", "animation-card");
   const frame = document.createElement("iframe");
@@ -784,7 +784,7 @@ function animationCard(page) {
   });
   const open = element("button", "page-card-open", "Open");
   open.type = "button";
-  open.title = `Open ${page.title} in Animations`;
+  open.title = `Open ${page.title} in Slides`;
   open.addEventListener("click", (event) => {
     event.preventDefault();
     sendAction("openPage", null, { pageID: page.id });

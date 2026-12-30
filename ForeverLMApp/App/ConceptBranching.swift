@@ -957,7 +957,7 @@ struct ConceptViewer<CardMenu: View, ListMenu: View>: View {
                 HStack(spacing: 4) {
                     Image(systemName: "chevron.left")
                         .zoomedSystemFont(size: 11, weight: .semibold)
-                    Text("All Cards")
+                    Text("All Slides")
                         .zoomedSystemFont(size: 12, weight: .medium)
                 }
                 .foregroundStyle(.secondary)
@@ -965,7 +965,7 @@ struct ConceptViewer<CardMenu: View, ListMenu: View>: View {
                 .frame(height: ConceptControl.side)
             }
             .buttonStyle(ConceptControl.wash)
-            .help("Back to all concept cards")
+            .help("Back to Slides")
             .accessibilityIdentifier("space.concepts.viewer.all")
             Spacer(minLength: 8)
             if let map {

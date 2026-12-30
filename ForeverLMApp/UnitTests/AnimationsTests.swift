@@ -25,7 +25,7 @@ struct AnimationRecordTests {
         #expect(record(linkedURL: kept, kind: .animation).section == .animations)
         #expect(record(linkedURL: kept, kind: .animation).linkedKind == .foreverlmSite, "on the wire it is still a ForeverLM site")
         #expect(record(linkedURL: kept, kind: .animation).isAnimation)
-        #expect(record(linkedURL: kept, kind: .animation).kindLabel == "Concept")
+        #expect(record(linkedURL: kept, kind: .animation).kindLabel == "Slide")
         #expect(record(linkedURL: kept).kindLabel == "ForeverLM Site")
         #expect(record(linkedURL: nil).kindLabel == nil)
         #expect(ArtifactSection.animations.centerTab == .animations)
@@ -69,7 +69,7 @@ struct AnimationRecordTests {
         let message = LinkedPageError.wrongSection(kind: .codexSite, section: .docs).errorDescription ?? ""
         #expect(message.contains("Link it from Sites, not Pages."))
         let other = LinkedPageError.wrongSection(kind: .googleDoc, section: .animations).errorDescription ?? ""
-        #expect(other.contains("Link it from Pages, not Concepts."))
+        #expect(other.contains("Link it from Pages, not Slides."))
     }
 
     @Test("A lone video gets a player page that names the video and escapes the words around it")

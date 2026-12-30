@@ -70,8 +70,9 @@ actor MobileAnimationSiteStore {
     private static let textCopyFile = ".textcopy"
     /// The card's page as a small picture (`MobileConceptThumbnails`), kept with the files it was
     /// made from, so a changed card, unpacked afresh, has none until a new one is made.
-    nonisolated static func thumbnailFile(artifactID: String) -> URL {
-        siteDirectory(artifactID: artifactID).appendingPathComponent(".thumbnail-120.jpg")
+    /// A slide's has a name of its own: the first ones cut off a slide low on its page.
+    nonisolated static func thumbnailFile(artifactID: String, isSlide: Bool) -> URL {
+        siteDirectory(artifactID: artifactID).appendingPathComponent(isSlide ? ".thumbnail-slide-120.jpg" : ".thumbnail-120.jpg")
     }
     /// The largest package fetched again only to read a card's text copy,
     /// for a card unpacked before the copy was kept.
@@ -673,7 +674,7 @@ final class MobileConceptThumbnails {
         // Also brings the card's files up to its current revision, which drops an older picture.
         guard case .local(let url)? = try? await MobileAnimationSiteStore.shared.page(forArtifactID: cardID, isAnimation: true)
         else { return nil }
-        let file = MobileAnimationSiteStore.thumbnailFile(artifactID: cardID)
+        let file = MobileAnimationSiteStore.thumbnailFile(artifactID: cardID, isSlide: isSlide)
         let held = await Task.detached(priority: .utility) {
             UIImage(contentsOfFile: file.path)?.preparingForDisplay()
         }.value
@@ -714,7 +715,14 @@ final class MobileConceptThumbnails {
         try? await Task.sleep(for: settleDelay)
         let snapshot = WKSnapshotConfiguration()
         snapshot.snapshotWidth = NSNumber(value: Double(pictureWidth))
-        if isSlide, let slide = await MobileSlidePage.frame(in: webView) {
+        if isSlide, var slide = await MobileSlidePage.frame(in: webView) {
+            // One lower on its page is whole only once the page is laid out that tall.
+            let height = MobileSlidePage.pageHeight(for: slide)
+            if height > webView.bounds.height {
+                webView.frame.size.height = height
+                try? await Task.sleep(for: .milliseconds(300))
+                slide = await MobileSlidePage.frame(in: webView) ?? slide
+            }
             snapshot.rect = slide.intersection(webView.bounds)
         }
         return try? await webView.takeSnapshot(configuration: snapshot)

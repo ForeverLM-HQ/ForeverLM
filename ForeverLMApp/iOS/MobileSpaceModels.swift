@@ -214,14 +214,15 @@ enum MobileSpacePlace: Hashable, Sendable {
     case deck(String)
 
     /// The places listed under New page, in the sidebar's order.
-    static let places: [MobileSpacePlace] = [.all, .notebooks, .board, .plan, .pages, .slides, .sites, .animations, .images, .drive]
+    static let places: [MobileSpacePlace] = [.all, .notebooks, .board, .plan, .pages, .slides, .sites, .images, .drive]
 
     /// The place a key names, as the Mac's window remembers one; anything else is All.
     init(key: String) {
         switch key {
         case "notebooks": self = .notebooks
         case "board": self = .board
-        case "animations": self = .animations
+        // Concepts, until 2026-12-30: its cards are in decks of slides.
+        case "animations": self = .slides
         case "images": self = .images
         case "plan": self = .plan
         case "pages": self = .pages
@@ -275,7 +276,7 @@ enum MobileSpacePlace: Hashable, Sendable {
         case .all: return "All"
         case .notebooks: return "Notebooks"
         case .board: return NotebookTaskBoard.notebookTitle
-        case .animations: return "Concepts"
+        case .animations: return "Slides"
         case .images: return "Images"
         case .list: return "Ideas"
         case .slides, .deck: return "Slides"
@@ -320,7 +321,7 @@ enum MobileSpacePlace: Hashable, Sendable {
         switch page.spaceKind {
         case .googleDoc: return .drive
         case .site: return .sites
-        case .animation: return .animations
+        case .animation: return .slides
         case .image: return .images
         case .page, .reading: return .pages
         }
