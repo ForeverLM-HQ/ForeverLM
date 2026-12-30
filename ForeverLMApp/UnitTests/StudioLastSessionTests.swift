@@ -46,6 +46,24 @@ struct StudioLastSessionTests {
         #expect(secondWindow.frame == placed)
     }
 
+    @Test("a window in full screen goes back into it, on its own display only")
+    func fullScreenComesBack() throws {
+        var placement = StudioWindowPlacement(
+            displayUUID: "left", displayID: "1", displayName: "Display", displayIndex: 0,
+            normalizedX: 0, normalizedY: 0, normalizedWidth: 1, normalizedHeight: 1
+        )
+        #expect(!placement.returnsToFullScreen(on: "left"))
+        placement.isFullScreen = true
+        let kept = try JSONDecoder().decode(StudioWindowPlacement.self, from: JSONEncoder().encode(placement))
+        #expect(kept == placement)
+        #expect(kept.returnsToFullScreen(on: "left"))
+        #expect(!kept.returnsToFullScreen(on: "mac"))
+        #expect(!kept.returnsToFullScreen(on: nil))
+        // Kept by a version that did not write it.
+        let older = Data(#"{"displayIndex":0,"normalizedX":0,"normalizedY":0,"normalizedWidth":1,"normalizedHeight":1}"#.utf8)
+        #expect(try JSONDecoder().decode(StudioWindowPlacement.self, from: older).isFullScreen == nil)
+    }
+
     @Test("the last session's windows come back, and one window changes nothing")
     func lastSessionRestoresEveryWindow() {
         let saved = UserDefaults.standard.data(forKey: StudioLastSessionStore.preferenceKey)

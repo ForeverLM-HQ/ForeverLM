@@ -1642,7 +1642,7 @@ final class KnowledgeMapDisplayExtension {
                 pushSecondaryCamera()
             }
             if resumesFullScreen, let window {
-                if !window.styleMask.contains(.fullScreen) { window.toggleFullScreen(nil) }
+                FullScreenReturn.shared.enter(window)
                 resumesFullScreen = false
             }
         } else if canvas === primary {
