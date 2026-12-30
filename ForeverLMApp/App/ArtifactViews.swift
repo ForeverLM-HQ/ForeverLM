@@ -423,7 +423,8 @@ struct ArtifactCanvas: View {
             // A slide or a concept card asked for in this window (`showSlideOrDeck`,
             // `showConceptCard`): the Space turns to its deck, or to the card alone.
             .onChange(of: windowState.deckSlideAsk, initial: true) { _, ask in
-                guard isSpaceCanvas, let ask, !(showsSpaceList && spaceDestination.deckID == ask.deckID) else { return }
+                // A page beside the Space stays where it is: the Space shows the deck.
+                guard isSpaceCanvas, let ask, !windowState.centerTabGroups.groups.contains(where: { $0.activeTab == .artifacts }), !(showsSpaceList && spaceDestination.deckID == ask.deckID) else { return }
                 showSpacePlace(.deck(ask.deckID))
             }
             .onChange(of: windowState.conceptViewerNextCardID, initial: true) { _, cardID in

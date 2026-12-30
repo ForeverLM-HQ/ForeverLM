@@ -92,7 +92,13 @@ enum GeneratedImageActions {
     }
 
     static func dragProvider(_ listing: GeneratedImageStore.Listing) -> NSItemProvider {
-        NSItemProvider(contentsOf: URL(fileURLWithPath: listing.path)) ?? NSItemProvider()
+        // The file for a chat, a canvas or another app; anywhere else in the app
+        // the picture opens.
+        StudioItemDragPayload.carry(
+            .image(listing.imageID),
+            on: NSItemProvider(contentsOf: URL(fileURLWithPath: listing.path)) ?? NSItemProvider(),
+            besideContent: true
+        )
     }
 
     @ViewBuilder

@@ -248,6 +248,7 @@ struct SlideDeckShelfView: View {
             SlideDeckCell(slide: first, title: deck.title, detail: deck.count, hint: "Opens the slides") {
                 vm.task(in: windowState) { await vm.openSlideDeck(deck, in: windowState) }
             }
+            .onDrag { StudioItemDragPayload.carry(vm.dragDestination(of: deck), on: NSItemProvider()) }
             .contextMenu {
                 Button("Open", systemImage: "rectangle.stack") {
                     vm.task(in: windowState) { await vm.openSlideDeck(deck, in: windowState) }
@@ -265,6 +266,7 @@ struct SlideDeckShelfView: View {
         ) {
             vm.task(in: windowState) { await vm.openSlideDeck(deck, at: slide, in: windowState) }
         }
+        .onDrag { StudioItemDragPayload.carry(vm.dragDestination(of: deck, at: slide), on: NSItemProvider()) }
         .contextMenu {
             Button("Open", systemImage: "rectangle.stack") {
                 vm.task(in: windowState) { await vm.openSlideDeck(deck, at: slide, in: windowState) }

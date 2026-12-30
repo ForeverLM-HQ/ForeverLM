@@ -1052,6 +1052,13 @@ struct StudioCenterTabGroupsView<TabContent: View>: View {
                 }
             }
         }
+        // A source, a chat, a page or another thing let go where nothing in the
+        // pane takes it opens there.
+        .onDrop(of: StudioItemDragPayload.types, delegate: StudioPaneItemDropDelegate(
+            paneID: group.id,
+            onTargeted: { targetItem($0, onPaneAt: index) },
+            onDrop: { vm.showDropped(.item($0), inPaneAt: index, in: windowState) }
+        ))
         // A destination dragged from the sidebar onto this pane shows here,
         // in place of what the pane showed. The edge zones above sit over the
         // pane's outer gutters, so a drop there still opens beside. A tab
@@ -1061,6 +1068,8 @@ struct StudioCenterTabGroupsView<TabContent: View>: View {
         // get rid of the dotted one").
         .overlay {
             StudioPaneReplaceDropTarget(
+                paneID: group.id,
+                takesContent: opensDroppedContent(group.activeTab),
                 onTargeted: { fraction in
                     if let tab = draggingTab {
                         let target = fraction.flatMap { ownTabDropTarget(tab, onPaneAt: index, at: $0) }
@@ -1087,7 +1096,7 @@ struct StudioCenterTabGroupsView<TabContent: View>: View {
         }
         // The pane clicked in last is where a sidebar click opens what is not
         // open yet (`StudioCenterTabGroups.activating`).
-        .background(StudioPaneFocusObserver { windowState.focusedGroupID = group.id })
+        .background(StudioPaneFocusObserver(paneID: group.id) { windowState.focusedGroupID = group.id })
     }
 
     /// What `group` mounts, in strip order: the tab in front, and each kept
@@ -1102,6 +1111,30 @@ struct StudioCenterTabGroupsView<TabContent: View>: View {
         let mounted = group.openTabs.filter { $0 == group.activeTab || kept.contains($0) }
         let lingering = (lingeringTabs[group.id] ?? []).filter { !mounted.contains($0) }
         return mounted + StudioCenterTab.allCases.filter { lingering.contains($0) }
+    }
+
+    /// Whether the pane showing `tab` opens a source, a chat or a page dropped
+    /// anywhere on it. A chat takes one into the conversation, a Reader reads
+    /// it, a canvas sets it down and a page links it; the Space's lists,
+    /// Courses, Goals, Ideas and the Library have rows that take one. Those are
+    /// left to `StudioPaneItemDropDelegate`, which comes after them.
+    private func opensDroppedContent(_ tab: StudioCenterTab) -> Bool {
+        switch tab {
+        case .chat, .secondaryChat, .reader, .secondaryReader, .knowledgeMap, .notepad, .library, .courses, .goals, .ideas:
+            return false
+        case .artifacts:
+            return SpaceDestination(key: windowState.spaceDestinationKey).deckID != nil
+        default:
+            return true
+        }
+    }
+
+    private func targetItem(_ isTargeted: Bool, onPaneAt index: Int) {
+        if isTargeted {
+            replaceTarget = index
+        } else if replaceTarget == index {
+            replaceTarget = nil
+        }
     }
 
     private func isEdge(_ target: StudioCenterTabDropTarget?) -> Bool {
@@ -1174,8 +1207,35 @@ struct StudioCenterTabGroupsView<TabContent: View>: View {
             if let originStore = origin.chatStore {
                 receiveChat(from: origin, store: originStore, arrival)
             } else {
-                vm.moveCenterTab(origin.tab, fromGroup: origin.groupID, of: origin.window, arriving: arrival, in: windowState)
+                // The page in front of a Browser, read before its pane goes.
+                let page = browserPage(of: origin)
+                let paneID = vm.moveCenterTab(origin.tab, fromGroup: origin.groupID, of: origin.window, arriving: arrival, in: windowState)
+                if let paneID, let page { showBrowserPage(page, in: paneID) }
             }
+        }
+    }
+
+    /// The page a Browser tab from another window shows, and its profile.
+    private func browserPage(of origin: StudioCenterTabWindowDrag.Origin) -> (url: URL, profileID: UUID)? {
+        let browser: BrowserWorkspace?
+        switch origin.tab {
+        case .browser: browser = BrowserWorkspace.existing(forWindow: origin.window.id)
+        case .secondaryBrowser: browser = BrowserWorkspace.existing(forSidePane: origin.groupID)
+        default: browser = nil
+        }
+        guard let tab = browser?.activeTab, let url = tab.url ?? tab.requestedURL else { return nil }
+        return (url, tab.profileID)
+    }
+
+    /// Opens a page brought from another window in the Browser that came with
+    /// it: in a tab of its own beside this window's, or as a side browser's
+    /// first.
+    private func showBrowserPage(_ page: (url: URL, profileID: UUID), in paneID: UUID) {
+        guard let pane = windowState.centerTabGroups.groups.first(where: { $0.id == paneID }) else { return }
+        if pane.activeTab == .secondaryBrowser {
+            _ = BrowserWorkspace.forSidePane(paneID, inWindow: windowState.id, startingAt: page.url, profileID: page.profileID)
+        } else {
+            vm.browserOpenRequest = BrowserOpenRequest(url: page.url, profileID: page.profileID, windowID: windowState.id)
         }
     }
 
@@ -1406,13 +1466,15 @@ struct StudioCenterTabGroupsView<TabContent: View>: View {
             Color.clear
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .contentShape(Rectangle())
-                .onDrop(of: StudioCenterTabDragPayload.dropTypes, delegate: StudioCenterTabDropDelegate(
+                .onDrop(of: StudioCenterTabDragPayload.dropTypes + StudioItemDragPayload.types, delegate: StudioCenterTabDropDelegate(
                     target: .stripEnd(group: groupIndex),
                     draggingTab: $draggingTab,
                     dropTarget: $dropTarget,
                     arriving: { [windowState] in StudioCenterTabWindowDrag.arriving(in: windowState) },
                     perform: { vm.moveCenterTab($0, fromGroup: draggingFromGroupID, toGroup: groupIndex, at: .max, in: windowState) },
-                    receive: { receiveFromAnotherWindow($0, .strip(group: groupIndex, position: .max)) }
+                    receive: { receiveFromAnotherWindow($0, .strip(group: groupIndex, position: .max)) },
+                    itemTargeted: { targetItem($0, onPaneAt: groupIndex) },
+                    receiveItem: { vm.showDropped(.item($0), inPaneAt: groupIndex, in: windowState) }
                 ))
 
             // No pane × at the end: every tab carries its own, and a lone
@@ -1546,13 +1608,15 @@ struct StudioCenterTabGroupsView<TabContent: View>: View {
             tabWidth: tabWidth,
             tabHeight: tabHeight
         )
-        .onDrop(of: StudioCenterTabDragPayload.dropTypes, delegate: StudioCenterTabDropDelegate(
+        .onDrop(of: StudioCenterTabDragPayload.dropTypes + StudioItemDragPayload.types, delegate: StudioCenterTabDropDelegate(
             target: .tab(group: groupIndex, index: tabIndex),
             draggingTab: $draggingTab,
             dropTarget: $dropTarget,
             arriving: { [windowState] in StudioCenterTabWindowDrag.arriving(in: windowState) },
             perform: { vm.moveCenterTab($0, fromGroup: draggingFromGroupID, toGroup: groupIndex, at: tabIndex, in: windowState) },
-            receive: { receiveFromAnotherWindow($0, .strip(group: groupIndex, position: tabIndex)) }
+            receive: { receiveFromAnotherWindow($0, .strip(group: groupIndex, position: tabIndex)) },
+            itemTargeted: { targetItem($0, onPaneAt: groupIndex) },
+            receiveItem: { vm.showDropped(.item($0), inPaneAt: groupIndex, in: windowState) }
         ))
     }
 
