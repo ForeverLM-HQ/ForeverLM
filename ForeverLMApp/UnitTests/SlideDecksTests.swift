@@ -117,5 +117,55 @@ struct SlideDecksTests {
         let drawn = try #require(DeckSlidePage.drawing(inSite: site))
         #expect(drawn.width == 2240 && drawn.height == 1260)
     }
+
+    /// A valid PDF of one wide page beside an unused stream that makes the file
+    /// larger than `bytes`: a hole, so it takes no room on the disk.
+    private static func largePDF(over bytes: Int) throws -> URL {
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("\(UUID().uuidString).pdf")
+        #expect(FileManager.default.createFile(atPath: url.path, contents: nil))
+        let file = try FileHandle(forWritingTo: url)
+        defer { try? file.close() }
+        var offsets: [UInt64] = []
+        func write(_ text: String) throws { try file.write(contentsOf: Data(text.utf8)) }
+        func object(_ body: String) throws {
+            offsets.append(try file.offset())
+            try write("\(offsets.count) 0 obj\n\(body)")
+        }
+        try write("%PDF-1.4\n")
+        try object("<< /Type /Catalog /Pages 2 0 R >>\nendobj\n")
+        try object("<< /Type /Pages /Kids [3 0 R] /Count 1 >>\nendobj\n")
+        try object("<< /Type /Page /Parent 2 0 R /MediaBox [0 0 960 540] /Contents 4 0 R /Resources << >> >>\nendobj\n")
+        let drawing = "0 0 1 rg 10 10 60 60 re f"
+        try object("<< /Length \(drawing.utf8.count) >>\nstream\n\(drawing)\nendstream\nendobj\n")
+        try object("<< /Length \(bytes) >>\nstream\n")
+        try file.seek(toOffset: try file.offset() + UInt64(bytes))
+        try write("\nendstream\nendobj\n")
+        let table = try file.offset()
+        try write("xref\n0 \(offsets.count + 1)\n0000000000 65535 f \n")
+        for offset in offsets { try write(String(format: "%010llu 00000 n \n", offset)) }
+        try write("trailer\n<< /Size \(offsets.count + 1) /Root 1 0 R >>\nstartxref\n\(table)\n%%EOF\n")
+        return url
+    }
+
+    @Test("A PDF over the limit for files read whole becomes slides; a text file that large is refused")
+    func largeFile() async throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("LargePDF_\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let url = try Self.largePDF(over: MCPDataStore.maxClientFileBytesReadWhole)
+        let text = url.deletingPathExtension().appendingPathExtension("txt")
+        defer { for file in [folder, url, text] { try? FileManager.default.removeItem(at: file) } }
+        let store = MCPDataStore(dbPath: folder.appendingPathComponent("knowledge.db").path)
+
+        let allowed = try store.validateClientProvidedPath(url.path, readWhole: false)
+        let deck = try #require(SlidePDF.deck(at: allowed, sourceID: nil, title: "D", address: nil))
+        #expect(deck.slides.count == 1)
+        #expect(DeckSlidePicture.file(of: deck.slides[0]) != nil)
+        #expect(SourceService.canOpenPDF(at: allowed.path))
+        #expect(store.clientReadableLocalURL(url.path) == allowed.path)
+
+        try FileManager.default.copyItem(at: url, to: text)
+        #expect(store.clientReadableLocalURL(text.path) == nil)
+        await #expect(throws: MCPError.self) { try await store.importLocalFile(filePath: text.path, kind: nil, title: nil, approvedSpendUSD: nil) }
+    }
 }
 #endif

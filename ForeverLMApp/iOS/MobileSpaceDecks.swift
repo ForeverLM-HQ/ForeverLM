@@ -10,14 +10,39 @@ import WebKit
 /// Every deck in use, the newest first.
 struct MobileSpaceDecksScreen: View {
     @Environment(MobileSpaceStore.self) private var store
+    @Environment(\.spaceNavigation) private var navigation
     @State private var query = ""
 
     var body: some View {
         let decks = store.decks.all.filter { !$0.isTrashed }
         let shown = decks.filter { query.isEmpty || $0.name.localizedCaseInsensitiveContains(query) }
-        List(shown) { MobileSpaceDeckRow(deck: $0) }
+        let inDecks = Set(decks.flatMap(\.slideIDs))
+        // A story is a deck of its own; a card is listed here until it is in a deck.
+        let stories = MobileConceptReviewView.cards(in: store.pages, chosen: store.conceptOrder).filter {
+            !inDecks.contains($0.id.lowercased()) && (query.isEmpty || $0.title.localizedCaseInsensitiveContains(query))
+        }
+        List {
+            ForEach(shown) { MobileSpaceDeckRow(deck: $0) }
+            if !stories.isEmpty {
+                Section("Stories") {
+                    ForEach(stories) { story in
+                        Button { navigation.openPage(story.id) } label: {
+                            Label {
+                                Text(story.title).lineLimit(2)
+                            } icon: {
+                                Image(systemName: MobileSpacePlace.slides.symbolName)
+                                    .foregroundStyle(.secondary)
+                            }
+                        }
+                        .tint(.primary)
+                    }
+                }
+            }
+        }
             .overlay {
-                if decks.isEmpty {
+                if !stories.isEmpty {
+                    EmptyView()
+                } else if decks.isEmpty {
                     ContentUnavailableView("No decks yet", systemImage: MobileSpacePlace.slides.symbolName)
                 } else if shown.isEmpty {
                     ContentUnavailableView.search(text: query)
@@ -68,6 +93,7 @@ struct MobileSpaceDeckScreen: View {
     @Environment(\.spaceNavigation) private var navigation
     @Environment(\.openURL) private var openURL
     @State private var showing: MobileDeckShowing?
+    @State private var review: ConceptReview?
 
     /// A slide deeper than this stands as far in as the last level that has room beside its picture.
     private static let deepestIndent = 4
@@ -77,8 +103,22 @@ struct MobileSpaceDeckScreen: View {
         let slides = deck.map { MobileSpaceListing.slides(of: $0, held: store.slides) } ?? []
         List {
             ForEach(Array(slides.enumerated()), id: \.element.slide.id) { index, item in
+                if let name = deck?.names[item.slide.id.lowercased()] {
+                    Text(name)
+                        .font(.footnote.weight(.medium))
+                        .foregroundStyle(.secondary)
+                        .padding(.leading, CGFloat(min(item.level, Self.deepestIndent)) * 16)
+                        .padding(.top, 8)
+                        .listRowSeparator(.hidden)
+                        .accessibilityAddTraits(.isHeader)
+                }
                 Button {
-                    showing = MobileDeckShowing(slides: slides.map(\.slide), index: index)
+                    if item.slide.isCard {
+                        navigation.openPage(item.slide.id)
+                    } else {
+                        let pictures = slides.map(\.slide).filter { !$0.isCard }
+                        showing = MobileDeckShowing(slides: pictures, index: pictures.firstIndex(of: item.slide) ?? 0)
+                    }
                 } label: {
                     HStack(spacing: 12) {
                         MobileSlideThumbnail(slide: item.slide, number: index + 1)
@@ -108,6 +148,22 @@ struct MobileSpaceDeckScreen: View {
         .navigationTitle(deck?.name ?? MobileSpacePlace.slides.title)
         .navigationBarTitleDisplayMode(.inline)
         .refreshable { await store.refresh() }
+        .toolbar {
+            let cards = slides.map(\.slide).filter(\.isCard).map { ConceptReview.Card(id: $0.id, title: $0.title) }
+            if !cards.isEmpty {
+                ToolbarItem(placement: .primaryAction) {
+                    Menu("Review") {
+                        Button("One by One") { review = ConceptReview(cards: cards, mode: .look) }
+                        Button("Picture It First") { review = ConceptReview(cards: cards, mode: .recall) }
+                        Button("Quiz") { review = ConceptReview(cards: cards, mode: .quiz) }
+                    }
+                    .accessibilityIdentifier("space.deck.review")
+                }
+            }
+        }
+        .sheet(item: $review) { pass in
+            MobileConceptReviewView(review: pass, openSource: { navigation.openRoute(.source($0, notebookID: nil)) })
+        }
         .fullScreenCover(item: $showing) { showing in
             MobileDeckPlayer(showing: showing) { url in
                 self.showing = nil
@@ -157,7 +213,7 @@ private struct MobileSlideThumbnail: View {
     }
 
     private func request() {
-        thumbnails.request(cardID: slide.id, revision: slide.revision, number: number, isSlide: true)
+        thumbnails.request(cardID: slide.id, revision: slide.revision, number: number, isSlide: !slide.isCard)
     }
 }
 
