@@ -125,6 +125,14 @@ extension StudioViewModel {
                 }
             }
 
+            // A row that is as it was keeps the strings it had, with the
+            // reload's own record of edits: comparing two libraries, which the
+            // main thread does at each publish, is then quick for every row
+            // but the changed ones.
+            if var held = inMemoryByID[article.id], held == preserved {
+                held.edits = preserved.edits
+                return held
+            }
             return preserved
         }
     }

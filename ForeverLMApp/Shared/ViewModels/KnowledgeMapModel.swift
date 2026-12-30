@@ -54,17 +54,49 @@ enum KnowledgeMapRows {
             rows.append((mapID, text, layout))
             if rows.count > Self.most { rows.removeFirst() }
         }
+
+        /// Every canvas as the list shows it, with the text it was read from.
+        private var listed: [String: (text: String, canvas: KnowledgeMapCanvas)] = [:]
+
+        /// The canvas of a row, read only when the row's text changed.
+        func canvas(of text: String, mapID: String) -> KnowledgeMapCanvas? {
+            lock.lock()
+            let known = listed[mapID], isHeld = rows.contains { $0.mapID == mapID }
+            lock.unlock()
+            if let known, known.text == text { return known.canvas }
+            guard let layout = layout(of: text, mapID: mapID) ?? KnowledgeMapLayout(preferenceValue: text) else { return nil }
+            // One in use is asked for whole next.
+            if isHeld { keep(layout, of: text, mapID: mapID) }
+            let canvas = KnowledgeMapCanvas(id: mapID, layout: layout)
+            lock.lock()
+            listed[mapID] = (text, canvas)
+            lock.unlock()
+            return canvas
+        }
+
+        /// Lets go of the canvases that have no row any more.
+        func listOnly(_ mapIDs: Set<String>) {
+            lock.lock()
+            defer { lock.unlock() }
+            listed = listed.filter { mapIDs.contains($0.key) }
+        }
     }
 
     /// Every canvas the rows hold now. The keys are built at runtime, so one
-    /// scan of the defaults finds them.
+    /// scan of the defaults finds them. Every preference that syncs in asks
+    /// for them all, on the main thread, so a row that did not change is not
+    /// read again: all of them took more than a second.
     static func canvases() -> KnowledgeMapCanvases {
-        let family = Prefs.Families.mapLayout
-        var rows: [String: Any] = [:]
-        for (mapID, value) in family.rows(in: defaults) {
-            if let value { rows[family.name(mapID)] = value }
+        var canvases: [KnowledgeMapCanvas] = []
+        for (mapID, value) in Prefs.Families.mapLayout.rows(in: defaults) where !mapID.isEmpty {
+            if let text = value as? String {
+                if let canvas = LastRead.shared.canvas(of: text, mapID: mapID) { canvases.append(canvas) }
+            } else if let value, let layout = KnowledgeMapLayout(preferenceValue: value) {
+                canvases.append(KnowledgeMapCanvas(id: mapID, layout: layout))
+            }
         }
-        return KnowledgeMapCanvases(rows: rows)
+        LastRead.shared.listOnly(Set(canvases.map(\.id)))
+        return KnowledgeMapCanvases(canvases)
     }
 
     /// Removes a canvas's row: Delete Forever.

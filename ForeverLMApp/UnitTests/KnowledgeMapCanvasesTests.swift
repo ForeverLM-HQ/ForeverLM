@@ -109,6 +109,32 @@ struct KnowledgeMapCanvasRowTests {
         #expect(canvases.mostRecentlyActive?.id == "cnv-made")
     }
 
+    @Test("The canvases read again after a row changed, was added or went are the ones stored now")
+    func readAgain() throws {
+        let suite = "canvases-read-again-\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        func write(_ id: String, _ name: String, at time: Double) {
+            var layout = KnowledgeMapLayout()
+            layout.name = .init(text: name, at: time)
+            layout.created = 1_000
+            defaults.set(layout.preferenceValue, forKey: KnowledgeMap.layoutPreferenceKey(mapID: id))
+        }
+        KnowledgeMapRows.$overrideDefaults.withValue(KnowledgeMapRows.DefaultsOverride(defaults: defaults)) {
+            func names() -> [String: String] { KnowledgeMapRows.canvases().byID.mapValues(\.name) }
+            write("cnv-a", "First", at: 1_000)
+            write("cnv-b", "Second", at: 1_000)
+            #expect(names() == ["cnv-a": "First", "cnv-b": "Second"])
+            #expect(names() == ["cnv-a": "First", "cnv-b": "Second"], "nothing changed")
+            write("cnv-a", "Renamed", at: 2_000)
+            write("cnv-c", "Third", at: 2_000)
+            defaults.removeObject(forKey: KnowledgeMap.layoutPreferenceKey(mapID: "cnv-b"))
+            #expect(names() == ["cnv-a": "Renamed", "cnv-c": "Third"])
+            defaults.set("not json", forKey: KnowledgeMap.layoutPreferenceKey(mapID: "cnv-c"))
+            #expect(names() == ["cnv-a": "Renamed"])
+        }
+    }
+
     @Test("A launch opens the canvas this Mac had open while it is in use, else the one last active, else the first")
     func initialCanvas() {
         var made = KnowledgeMapLayout()
