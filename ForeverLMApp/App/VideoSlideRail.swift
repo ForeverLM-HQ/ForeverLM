@@ -10,6 +10,8 @@ struct VideoSlideRail: View {
     let playFrom: (Double) -> Void
     /// Opens the slides large at one of them.
     let browse: (YouTubeSlideFrameContext) -> Void
+    /// Reads one of them for the papers it cites; nil while another is read.
+    var findPapers: ((YouTubeSlideFrameContext) -> Void)?
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var currentID: Int?
@@ -90,6 +92,8 @@ struct VideoSlideRail: View {
         .help(slide.timeSeconds.map { "Play from \(YouTubeTranscriptTime.display($0))" } ?? "")
         .contextMenu {
             Button("Browse Slides from Here") { browse(slide) }
+            Button("Find Papers on This Slide") { findPapers?(slide) }
+                .disabled(findPapers == nil)
         }
         .accessibilityLabel("Slide \(number) of \(slides.count)")
         .accessibilityValue(slide.timeSeconds.map(YouTubeTranscriptTime.display) ?? "")

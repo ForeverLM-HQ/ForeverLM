@@ -510,6 +510,9 @@ struct NativeTranscriptReaderView: View {
     /// Extracted slide frames shown beside the segments they belong to,
     /// Matuschak-style. Empty for sources without slides (podcasts, meetings).
     var slideFrames: [YouTubeSlideFrameContext] = []
+    /// False where the slides stand beside the video already: only the papers they cite
+    /// are listed here then.
+    var showsSlidePictures = true
     /// Slide being read for cited papers right now, so only its thumb shows progress.
     var scanningSlideID: Int?
     /// "Find papers on this slide", offered from each slide thumb's context menu.
@@ -633,8 +636,11 @@ struct NativeTranscriptReaderView: View {
     }
 
     /// Slides grouped under the last segment that starts at or before them.
-    private func slidesBySegment(timings: [(start: Double, end: Double)]) -> [Int: [YouTubeSlideFrameContext]] {
-        TranscriptSlideAnchoring.group(slides: slideFrames, timings: timings)
+    private func slidesBySegment(
+        timings: [(start: Double, end: Double)], papers: [Int: [VideoCitedPaper]]
+    ) -> [Int: [YouTubeSlideFrameContext]] {
+        let slides = showsSlidePictures ? slideFrames : slideFrames.filter { papers[$0.index]?.isEmpty == false }
+        return TranscriptSlideAnchoring.group(slides: slides, timings: timings)
     }
 
     /// Width for a citation card standing beside an inline slide frame, or nil when the
@@ -673,13 +679,11 @@ struct NativeTranscriptReaderView: View {
         GeometryReader { geo in
             ScrollViewReader { proxy in
                 let timings = segmentTimings
-                let rowSlides = slidesBySegment(timings: timings)
+                let slidePapers = VideoCitedPaperWindow.bySlide(papers: citedPapers, slides: slideFrames)
+                let rowSlides = slidesBySegment(timings: timings, papers: slidePapers)
                 let showsGutter = !rowSlides.isEmpty && geo.size.width >= Self.slideGutterMinPaneWidth
                 // Walks the segments, so it is resolved once here rather than per row.
                 let showsSpeakerNames = self.showsSpeakerNames
-                // Resolved once per pass and threaded down, rather than recomputed by every
-                // row: this body re-runs on each playback tick.
-                let slidePapers = VideoCitedPaperWindow.bySlide(papers: citedPapers, slides: slideFrames)
                 // Nil in the gutter layout, where 200pt of margin has no room beside a frame.
                 let inlinePapersWidth = showsGutter ? nil : Self.inlineSidePapersWidth(
                     textColumnWidth: textColumnWidth(
@@ -1121,8 +1125,10 @@ struct NativeTranscriptReaderView: View {
                 .frame(maxWidth: Self.inlineSlideWidth, alignment: .leading)
         case let .besideInline(papersWidth):
             HStack(alignment: .top, spacing: Self.inlineSlideSpacing) {
-                slideFrame(slide)
-                    .frame(width: Self.inlineSlideWidth)
+                if showsSlidePictures {
+                    slideFrame(slide)
+                        .frame(width: Self.inlineSlideWidth)
+                }
                 if !papers.isEmpty {
                     citationCard(papers)
                         .frame(width: papersWidth)
@@ -1138,7 +1144,7 @@ struct NativeTranscriptReaderView: View {
         // Tighter than the 8pt this stack sits in, so the card below reads as belonging to the
         // frame above it rather than to the transcript paragraph that follows.
         VStack(alignment: .leading, spacing: 6) {
-            slideFrame(slide)
+            if showsSlidePictures { slideFrame(slide) }
             // Explicitly conditional so a slide with no papers leaves the margin exactly as
             // it was, with no stack spacing held open under the frame.
             if !papers.isEmpty {
