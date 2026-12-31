@@ -147,6 +147,22 @@ struct PodcastSpeakerNamesTests {
             == ["SPEAKER_1": "Peter Attia"])
     }
 
+    @Test("A number doesn't get the name of somebody it talks to")
+    func namesAlreadyThereAreNotMerged() {
+        let turns = (0..<4).map { "[Peter Attia]\nAnswer \($0).\n\n[SPEAKER_2]\nQuestion \($0)." }.joined(separator: "\n\n")
+        let mixed = "[SPEAKER_2]\nHey, everyone, I'm your host, Peter Attia. Welcome.\n\n" + turns
+        for answer in [["SPEAKER_2": "Nick Stenson"], ["SPEAKER_2": "Peter Attia"], [:]] {
+            #expect(PodcastSpeakerNameInference.borneOut(
+                answer, title: "Nick Stenson asks", showName: "The Drive", transcript: mixed
+            ).isEmpty)
+        }
+        // A recorded opening under a number of its own is still the host's.
+        let opening = "[SPEAKER_3]\nHey, everyone, I'm your host, Peter Attia. Welcome.\n\n" + turns
+        #expect(PodcastSpeakerNameInference.borneOut(
+            [:], title: "AMA", showName: "The Drive", transcript: opening
+        ) == ["SPEAKER_3": "Peter Attia"])
+    }
+
     @Test("A private feed's subscriber isn't one of its speakers")
     func subscriberIsNoSpeaker() {
         let feed = "The Drive - Private Subscriber Feed (🔓 for Robin Vale)"
