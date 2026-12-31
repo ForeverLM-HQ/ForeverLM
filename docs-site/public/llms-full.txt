@@ -7254,9 +7254,13 @@ ForeverLM follows [semantic versioning](https://semver.org) against its public s
 
 ## Unreleased
 
+<<<<<<< ours
 - **Back shows what you saw before.** Go back from a source and the one you left is as you left it: the same slide, scroll, zoom and find. The arrows at the top of the window do the same for places in the Space, courses, plugins, pages and canvases, and a link followed inside a paper or a book goes back to the line you came from.
 - **ForeverLM opens where you were.** After an update or any restart, every window shows what it showed before: the slide of a talk, the place in a paper, page or list, the deck, the course, the canvas and the part of it you were looking at, and the panes beside it with their widths.
 - **Add to Chat on any text you select.** On the Mac, words selected under a talk's slide, on a card, in a panel or on a web page now show **Add to Chat** beside them, as papers and chats already did. From a slide, the chat is also told the talk, the slide and its time, and **Side chat** asks about the words on the spot. **⇧⌘K** does the same from the keyboard. On the iPhone and iPad, selected text in a PDF offers **Chat** beside Highlight.
+=======
+- **Add to Chat on any text you select.** On the Mac, words selected under a talk's slide, on a card, in a panel or on a web page now show **Add to Chat** beside them, as papers and chats already did. Under a slide, a selection can run over several points. From a slide, the chat is also told the talk, the slide and its time, and **Side chat** asks about the words on the spot. **⇧⌘K** does the same from the keyboard. On the iPhone and iPad, selected text in a PDF offers **Chat** beside Highlight.
+>>>>>>> theirs
 - **A slide that builds up is one slide.** When a speaker adds to a slide step by step, a talk's slides now hold only the last step, with everything on it, for as long as all the steps were on screen. Talks already in your library are gone through by themselves while the Mac is plugged in. Quiz scores and links you had on a step move to the slide that stays.
 - **A talk's slide can fill the whole display.** **Full Screen** above the slides, or a double-click on the slide, shows it with nothing around it. The arrow keys, Space or a click go to the next one, and Escape brings you back.
 - **A talk's slides stand in one place.** With the slides beside the video, the transcript no longer shows them a second time; the papers they cite stay there. Turn the column off (**⋯ › Video**) and the slides are in the transcript again. Right-click a slide beside the video to find the papers on it.
