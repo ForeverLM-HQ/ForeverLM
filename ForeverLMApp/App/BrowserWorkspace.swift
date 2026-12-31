@@ -339,6 +339,20 @@ final class BrowserWorkspace {
         bySidePane[paneID]?.workspace
     }
 
+    /// The side browser of `pane` goes to `newPane` with its tabs; one already
+    /// there gets its tabs beside its own.
+    static func moveSidePane(from pane: UUID, to newPane: UUID) {
+        guard pane != newPane, let moved = bySidePane.removeValue(forKey: pane) else { return }
+        guard let there = bySidePane[newPane]?.workspace else {
+            bySidePane[newPane] = moved
+            return
+        }
+        let front = moved.workspace.activeTab?.id
+        for tab in moved.workspace.tabs {
+            there.openTab(url: tab.url ?? tab.requestedURL, profileID: tab.profileID, activate: tab.id == front)
+        }
+    }
+
     /// Lets go of `windowID`'s side browsers whose panes are gone, and with
     /// them their web views.
     static func releaseSidePanes(inWindow windowID: UUID, keeping live: Set<UUID>) {

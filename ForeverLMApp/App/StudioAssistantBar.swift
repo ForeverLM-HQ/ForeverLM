@@ -783,6 +783,23 @@ final class StudioComparisonChatStores {
         })
     }
 
+    /// The side chat of `pane` goes to `newPane` with its store, live. A side
+    /// chat already there gets it as another chat tab.
+    func move(from pane: UUID, to newPane: UUID) {
+        guard pane != newPane, let moved = byPane.removeValue(forKey: pane) else { return }
+        guard let there = byPane[newPane], there.activeSessionID != nil || !there.chatTabs.isEmpty else {
+            byPane[newPane] = moved
+            return
+        }
+        guard let sessionID = moved.requestedSessionID ?? moved.activeSessionID else { return }
+        there.addChatTab()
+        if let manager = moved.handOverChat(sessionID) {
+            there.takeHandedOverChat(manager)
+        } else {
+            there.requestOpen(sessionID: sessionID)
+        }
+    }
+
     /// Lets go of the stores of panes that are gone, but not of one still
     /// answering: moving a pane away is never Stop.
     func prune(keepingPanes live: Set<UUID>) {

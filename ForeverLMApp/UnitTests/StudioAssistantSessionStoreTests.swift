@@ -1096,6 +1096,54 @@ struct StudioSideChatSplitTests {
         #expect(window.readerArticleID == "talk-zeta")
     }
 
+    @Test("a paper's tab dragged to the side, or back onto the strip, still shows the paper")
+    func draggedPaperTabKeepsItsPaper() throws {
+        let restore = Self.capturedLayout()
+        defer { restore() }
+        let vm = makeViewModel()
+        let window = vm.activeWindowState
+        vm.centerTabGroups = StudioCenterTabGroups(groups: [
+            .init(tabs: [.artifacts, .reader, .chat], activeTab: .reader, openTabs: [.reader]),
+        ])
+        window.readerArticleID = "talk-zeta"
+        let talk = try #require(vm.centerTabGroups.groups.first).id
+        vm.showInNewReaderTab("paper-zeta", inPane: talk, in: window)
+
+        vm.placeCenterTabAtEdge(.secondaryReader, fromGroup: talk, leading: false, in: window)
+        #expect(vm.centerTabGroups.groups.map(\.activeTab) == [.reader, .secondaryReader])
+        let side = try #require(vm.centerTabGroups.groups.last).id
+        #expect(side != talk)
+        #expect(window.sideReaderSources == [side: "paper-zeta"])
+        #expect(window.readerArticleID == "talk-zeta")
+
+        // Back onto the talk's strip.
+        vm.moveCenterTab(.secondaryReader, fromGroup: side, toGroup: 0, at: .max, in: window)
+        #expect(vm.centerTabGroups.groups.count == 1)
+        #expect(window.sideReaderSources == [talk: "paper-zeta"])
+
+        // Split Right, from its menu.
+        vm.splitCenterTab(.secondaryReader, fromGroup: talk, towardRight: true, in: window)
+        let split = try #require(vm.centerTabGroups.groups.last).id
+        #expect(window.sideReaderSources == [split: "paper-zeta"])
+
+        // Onto a pane with a side reader of its own: that one's source is a ‹ away.
+        vm.showInNewReaderTab("paper-eta", inPane: talk, in: window)
+        vm.moveCenterTab(.secondaryReader, fromGroup: talk, toGroup: 1, at: .max, in: window)
+        #expect(window.sideReaderSources == [split: "paper-eta"])
+        #expect(window.navigateSideReaderBack(inPane: split) { _ in true })
+        #expect(window.sideReaderSources == [split: "paper-zeta"])
+    }
+
+    @Test("a side chat moved to another pane keeps its store")
+    func movedSideChatKeepsItsStore() {
+        let chats = StudioComparisonChatStores()
+        let pane = UUID(), newPane = UUID()
+        let store = chats.store(forPane: pane)
+        chats.move(from: pane, to: newPane)
+        #expect(chats.store(forPane: newPane) === store)
+        #expect(chats.paneCountForTesting == 1)
+    }
+
     @Test("the Browser splits into a side browser that knows the pane it came from")
     func browserSplitsIntoSideBrowser() {
         let restore = Self.capturedLayout()
