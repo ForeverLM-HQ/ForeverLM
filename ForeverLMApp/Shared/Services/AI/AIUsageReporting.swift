@@ -968,6 +968,7 @@ enum AIUsageTaskLabel {
         case "slide_frame_classification": return "Deduplicate Slides"
         case "paper_figure_understanding": return "Understand Paper Figures"
         case "source_classification": return "Classify Source"
+        case "talk_points": return "Write Talks as Points"
         case "topic_summarization": return "Merge Notebook Notes"
         case "transcript_formatting": return "Format Transcript"
         case "voice_agent": return "Run Voice Agent"

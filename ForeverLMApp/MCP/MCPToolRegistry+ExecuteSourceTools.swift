@@ -95,6 +95,9 @@ extension MCPToolRegistry {
             if let points = arguments["points"] as? String {
                 return try await store.saveTalkPoints(sourceID: arguments["source_id"] as? String ?? "", points: points)
             }
+            if arguments["write_points"] as? Bool == true {
+                return try await store.writeTalkPoints(sourceID: arguments["source_id"] as? String ?? "")
+            }
             let judged = arguments["find_slides"] as? Bool ?? false
             let joinsSteps = arguments["join_steps"] as? Bool ?? false
             if arguments["cuts"] != nil || judged || joinsSteps {

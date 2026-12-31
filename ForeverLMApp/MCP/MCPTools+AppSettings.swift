@@ -406,6 +406,21 @@ extension MCPDataStore {
                 write: { PaperReferenceModelReading.setEnabled(try AppSettingEntry.bool($0, "papers.read_unlinked_references_with_ai")) }
             ),
             AppSettingEntry(
+                id: "talks.write_points",
+                pane: "Background › Talks",
+                title: "Write what was said as points",
+                detail: "Whether this Mac has OpenRouter's free models write what was said in every YouTube talk with slides as nested points, which its slides then show in place of the raw transcript: the talks in the library, newest first, and each new one. It costs nothing and never uses a paid model, takes at most 600 of the free requests a day and goes on the next day. The providers of free models may keep and train on what they are sent, so meetings are never sent. Off by default. extract_video_slides with write_points does one talk whatever this says.",
+                reach: .thisMac,
+                kind: .boolean,
+                preferenceKeys: [Prefs.Readers.writesTalkPoints.name],
+                read: { Preferences.value(Prefs.Readers.writesTalkPoints) },
+                write: {
+                    let on = try AppSettingEntry.bool($0, "talks.write_points")
+                    Preferences.set(on, for: Prefs.Readers.writesTalkPoints)
+                    if on { AppModelBridge.studio?.writeTalkPointsSoon() }
+                }
+            ),
+            AppSettingEntry(
                 id: "mcp.show_status_light",
                 pane: "MCP",
                 title: "Show the MCP status light in the account button",

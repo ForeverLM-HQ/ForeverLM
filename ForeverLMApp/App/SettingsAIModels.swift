@@ -69,6 +69,7 @@ struct ChatModelsSettingsDetailView: View {
                 if pane == .background {
                     SettingsMemoryReviewSection()
                     SettingsPapersSection()
+                    SettingsTalksSection()
                 }
             }
             .padding(24)
