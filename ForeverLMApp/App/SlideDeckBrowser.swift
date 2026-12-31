@@ -359,7 +359,7 @@ struct SlideDeckBrowser: View {
     @ViewBuilder
     private func words(for slide: YouTubeSlideFrameContext) -> some View {
         if isQuiz, uncovered != slide.index {
-            Button("Show What Was Said") { uncovered = slide.index }
+            Button("Show Transcript") { uncovered = slide.index }
                 .buttonStyle(.hoverWash)
                 .foregroundStyle(.secondary)
                 .padding(.vertical, StudioDesign.Spacing.medium)

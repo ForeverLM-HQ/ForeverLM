@@ -49,7 +49,8 @@ struct LibraryDeckPage: View {
     /// Under this the slide needs the whole pane.
     private static let widthForList: CGFloat = 640
     private static let foldWidth: CGFloat = 20
-    private static let rowPadding: CGFloat = 3
+    /// Room for the open slide's ring, so a row scrolled to the edge shows it whole.
+    private static let rowPadding: CGFloat = 5
     /// Deep in a book the picture still has most of the list's width.
     private static func indent(level: Int) -> CGFloat { CGFloat(min(level, 6)) * 12 }
     /// A row's height, which a drop reads its place from.
@@ -319,7 +320,7 @@ struct LibraryDeckPage: View {
     private func list(_ rows: [LibraryDeckRow], shown: String) -> some View {
         ScrollViewReader { proxy in
             ScrollView {
-                LazyVStack(spacing: 2) {
+                LazyVStack(spacing: 0) {
                     ForEach(LibraryDeckRow.visible(rows, opened: opened)) { row in
                         VStack(alignment: .leading, spacing: 0) {
                             if let name = row.name {
@@ -366,10 +367,7 @@ struct LibraryDeckPage: View {
             .accessibilityHidden(!row.holdsSlides)
             // A tap, not a Button: a Button can keep the press the drag needs.
             LibraryDeckThumb(slide: row.slide)
-                .overlay {
-                    RoundedRectangle(cornerRadius: 6, style: .continuous)
-                        .strokeBorder(Color.primary.opacity(isShown ? 0.85 : 0.15), lineWidth: isShown ? 2 : 1)
-                }
+                .slideThumbMark(isCurrent: isShown)
                 .contentShape(Rectangle())
                 .onTapGesture { show(row.id) }
                 .accessibilityElement()

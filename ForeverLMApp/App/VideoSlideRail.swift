@@ -98,7 +98,7 @@ struct VideoSlideRail: View {
 }
 
 extension View {
-    /// A small slide in a column or strip. The current one has a thick ring in the accent
+    /// A small slide in a column, a strip or a deck's list. The current one has a thick ring in the accent
     /// colour around it, a gap apart, so it shows on white, dark and blue slides alike
     /// (product owner, 2026-12-31: "make it clearer in the carousel which slide is selected").
     /// The ring takes 5 of the 8 points between two slides and moves nothing.
