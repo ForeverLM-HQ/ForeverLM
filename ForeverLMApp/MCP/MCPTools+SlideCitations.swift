@@ -774,6 +774,35 @@ extension MCPDataStore {
         try await AppModelBridge.requireStudio().saveTalkPoints(points, of: sourceID)
     }
 
+    /// `extract_video_slides` with `retake`: the pictures of a captured deck taken again, each
+    /// when its slide is finished.
+    func retakeVideoSlides(sourceID rawSourceID: String) async throws -> String {
+        guard let id = try await notebookFileStorage.resolveSourceID(forLinkToken: rawSourceID) else {
+            throw MCPError.notFound("No source has source_id \(rawSourceID).")
+        }
+        let slides = try await Self.retakeSlides(of: id)
+        var message = slides.replaced.isEmpty
+            ? "Every slide it could compare was finished already."
+            : "\(slides.replaced.count) slide(s) now have a more complete picture. Look at them with show_source_image."
+        if !slides.different.isEmpty {
+            message += " Those in different_slides keep their picture: at the end of their time on screen something on them is gone, or the video shows another slide. Look at one with show_source_image and at."
+        }
+        if !slides.missed.isEmpty { message += " No frame could be taken for missed_slides; call this again to try them." }
+        return try jsonString([
+            "source_id": id,
+            "replaced_slides": slides.replaced,
+            "unchanged_slides": slides.unchanged,
+            "different_slides": slides.different,
+            "missed_slides": slides.missed,
+            "message": message,
+        ] as [String: Any])
+    }
+
+    @MainActor
+    private static func retakeSlides(of sourceID: String) async throws -> StudioViewModel.RetakenSlides {
+        try await AppModelBridge.requireStudio().retakeSlides(of: sourceID)
+    }
+
     /// `extract_video_slides` with `cuts`: the slides of a captured deck cut out as someone
     /// who looked at its frames says.
     func cutVideoSlides(sourceID rawSourceID: String, cuts: Any?, judged: Bool, joinsSteps: Bool = false) async throws -> String {

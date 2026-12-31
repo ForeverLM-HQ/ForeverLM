@@ -603,8 +603,12 @@ moves or can be clicked on a slide works there. The arrow keys, **Page Up** and
 **Page Down**, **Home** and **End** go through the whole deck, and the arrow
 beside a small slide shows or hides the slides under it. Drag a small slide to
 move it: between two others, or onto one to put it under that one, with
-everything under it. Right-click for the same moves, **Add to Canvas**, and
-**Remove from Deck**, which leaves the slide in your library.
+everything under it. Right-click for the same moves and **Add to Canvas**.
+
+Press **Delete** to take the open slide out of the deck, or right-click ▸
+**Remove from Deck**. **⌘Z** puts it back where it was. Slides under it stay in
+the deck and move up a level, and the slide itself stays in your library and on
+the canvases it is on.
 
 **Export ▸** in a deck's menu saves it as **PowerPoint…**, a file for
 PowerPoint, Keynote or Google Slides in which each slide is a picture, or as
@@ -4882,7 +4886,7 @@ it.
 
 | Tool | Parameters | Description |
 |---|---|---|
-| `extract_video_slides` | `source_id`, `cuts?`, `find_slides?`, `join_steps?`, `points?`, `write_points?` | Capture a video's slide frames so they can be shown and read. The Mac app takes a talk's slides by itself; use this when they are not there yet, or for a video it skipped. `cuts` cuts the slides of a captured video out by eye: the corners of the slide for a range of slides, or that they are whole, or show no slide; `show_source_image` with `whole` and `sheet` shows the frames, 20 at a time. `find_slides` makes a first go at it by itself. `points` writes what was said in the talk as nested points with their times, which its slides then show; the transcript stays as it is. `join_steps`, or `one_slide` in `cuts`, keeps only the last step of a slide that builds up. `write_points` has OpenRouter's free models write the points of a YouTube talk; the setting `talks.write_points` does that for every talk. No model call otherwise. |
+| `extract_video_slides` | `source_id`, `cuts?`, `find_slides?`, `join_steps?`, `points?`, `retake?`, `write_points?` | Capture a video's slide frames so they can be shown and read. The Mac app takes a talk's slides by itself; use this when they are not there yet, or for a video it skipped. `cuts` cuts the slides of a captured video out by eye: the corners of the slide for a range of slides, or that they are whole, or show no slide; `show_source_image` with `whole` and `sheet` shows the frames, 20 at a time. `find_slides` makes a first go at it by itself. `points` writes what was said in the talk as nested points with their times, which its slides then show; the transcript stays as it is. `join_steps`, or `one_slide` in `cuts`, keeps only the last step of a slide that builds up. `retake` takes the pictures of a YouTube talk's slides again, each just before its slide leaves the screen, and keeps those that show more; numbers, cuts and quiz schedules stay. `write_points` has OpenRouter's free models write the points of a YouTube talk; the setting `talks.write_points` does that for every talk. No model call otherwise. |
 | `scan_video_for_cited_papers` | `source_id`, `force?`, `all_slides?`, `approved_spend_usd?` | Read a video's distinct captured slides for the papers they cite, capturing the slides first when needed. Independent slides are read concurrently. The default pass reads at most 40 and reports how many were skipped; `all_slides` reads the complete deck. A video already scanned is not scanned again unless `force`, which keeps every earlier decision. |
 | `scan_meeting_for_mentioned_papers` | `source_id`, `force?`, `approved_spend_usd?` | Read a meeting's whole transcript and notes for papers someone named, transcribing a recording-only meeting on the Mac first. |
 | `scan_article_for_linked_sources` | `source_id`, `force?`, `approved_spend_usd?` | Read a web article's saved page for the sources its links point at (articles, papers, videos, podcast episodes), each with a line on what the article says about it. The links are read off the page; a model only judges which of them are sources. |
@@ -7262,10 +7266,7 @@ ForeverLM follows [semantic versioning](https://semver.org) against its public s
 
 ## Unreleased
 
-- **The open slide stands out in a deck's list.** On the Mac, the small slide on the left that is open has a blue ring around it, as beside a talk's video.
-- **A paper's tab dragged to the side keeps its paper.** A paper opened from a talk's slide stands in a tab beside the talk; dragged to the right for a side-by-side view, it showed an empty **Second reader**. It now shows the paper there, and so does **Split Right**. A second chat or a second browser moved between panes also keeps its conversation or its tabs.
-- **Show Transcript in a quiz on slides.** The button that uncovers the words under a slide you are asked about says what it shows.
-- **A slide's sources are one short line each.** The small window behind the Sources icon had a paragraph under every source. It now lists only the links, on the slides you already have too.
+- **Delete a slide from a deck with the Delete key.** On the Mac, press **Delete** and the open slide leaves its deck; **⌘Z** puts it back where it was, also after **Remove from Deck**. Slides under it stay and move up a level.
 - **The ForeverLM logo is on the opening screen of the iPhone and iPad app.** The screen shown while the app starts now names the logo itself instead of the app icon, which iOS may not draw there.
 - **On the iPhone, buttons stay visible under a red screen filter.** With the red Color Filter some people read with at night, blue and green buttons went black on a dark screen. The player's controls are now white on dark and black on light, the app's blue is a pale blue in Dark Mode, and main buttons carry dark text on it. Marks for done, warnings and recording changed shade the same way.
 - **Your decks of slides are on the iPhone and iPad.** **Slides** in the Space lists them. Open a deck for its slides in order, each under the one it goes deeper into, tap one, and swipe through the rest, one slide at a time and nothing over it. Turn the phone on its side for a larger one, or enlarge it with two fingers.
@@ -7308,6 +7309,28 @@ ForeverLM follows [semantic versioning](https://semver.org) against its public s
 - **Links in a page on the iPhone are the app's blue**, not the web's old default.
 - **iPhone Home follows the text size you set in iOS.** Its menu, suggestions and composer stayed one size under Larger Text.
 - **iPhone Home in dark mode shows its edges:** the menu slides out from under a visible sheet, and the composer and round buttons are raised from the black. The composer grows up to five lines for a long question; Return starts a new line.
+
+## 1.7.53 (build 453) — 2026-12-31
+
+**Highlights:**
+- **A talk's slides are followed to their end**, so what the speaker adds in the last seconds is on the picture too.
+- **Slides taken earlier can be taken again.** Ask Claude, or any connected app, to retake the slides of a YouTube talk.
+
+- **What a speaker adds to a slide last is caught too.** A chart or a label that was up for only a few seconds before the next slide could still be missing from the slide's picture. ForeverLM now follows each slide until it leaves the screen. This is for talks whose slides are taken from now on.
+- **The slides of a talk you already have can be taken again, finished.** Ask Claude, or any app connected to ForeverLM, to retake the slides of a talk. Each picture that was taken halfway is replaced by one with everything the speaker added. The slides keep their numbers, their place in your decks and canvases, and their review dates. This is for YouTube talks, one at a time; nothing is replaced unless you ask.
+
+## 1.7.52 (build 452) — 2026-12-31
+
+**Highlights:**
+- **A paper's tab dragged to the side keeps its paper.** It showed an empty reader before. A second chat or browser moved between panes keeps what it shows too.
+- **The open slide has a blue ring** in a deck's list on the left.
+- **A slide's sources are one short line each**, on the slides you already have too.
+- **Show Transcript** is the new name of the button under a slide you are quizzed on.
+
+- **The open slide stands out in a deck's list.** On the Mac, the small slide on the left that is open has a blue ring around it, as beside a talk's video.
+- **A paper's tab dragged to the side keeps its paper.** A paper opened from a talk's slide stands in a tab beside the talk; dragged to the right for a side-by-side view, it showed an empty **Second reader**. It now shows the paper there, and so does **Split Right**. A second chat or a second browser moved between panes also keeps its conversation or its tabs.
+- **Show Transcript in a quiz on slides.** The button that uncovers the words under a slide you are asked about says what it shows.
+- **A slide's sources are one short line each.** The small window behind the Sources icon had a paragraph under every source. It now lists only the links, on the slides you already have too.
 
 ## 1.7.51 (build 451) — 2026-12-31
 

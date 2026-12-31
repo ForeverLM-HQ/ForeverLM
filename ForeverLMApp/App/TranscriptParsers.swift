@@ -526,6 +526,9 @@ struct YouTubeSlideFrameContext: Equatable, Identifiable, Sendable {
     let isNonSlide: Bool
     /// The part of the video's frame the picture is (`SlideDeckCutting`); nil for all of it.
     let cut: SlideCutout.Quad?
+    /// The second of the video the picture shows, where that is not the one in its file name:
+    /// it was taken again (`StudioViewModel.retakeSlides(of:)`).
+    let takenSeconds: Int?
 
     init(
         index: Int,
@@ -534,7 +537,8 @@ struct YouTubeSlideFrameContext: Equatable, Identifiable, Sendable {
         imagePath: String,
         recognizedText: String,
         isNonSlide: Bool = false,
-        cut: SlideCutout.Quad? = nil
+        cut: SlideCutout.Quad? = nil,
+        takenSeconds: Int? = nil
     ) {
         self.index = index
         self.timeSeconds = timeSeconds
@@ -543,6 +547,7 @@ struct YouTubeSlideFrameContext: Equatable, Identifiable, Sendable {
         self.recognizedText = recognizedText
         self.isNonSlide = isNonSlide
         self.cut = cut
+        self.takenSeconds = takenSeconds
     }
 
     var id: Int { index }
@@ -660,7 +665,8 @@ enum YouTubeSlideContentParser {
                 imagePath: imagePath,
                 recognizedText: recognizedText,
                 isNonSlide: isNonSlide,
-                cut: lines.lazy.compactMap(SlideDeckCutting.quad(fromLine:)).first
+                cut: lines.lazy.compactMap(SlideDeckCutting.quad(fromLine:)).first,
+                takenSeconds: lines.lazy.compactMap(SlideDeckCutting.takenSeconds(fromLine:)).first
             )
         }
     }

@@ -17,6 +17,7 @@ struct LibraryDeckPage: View {
     @Environment(StudioWindowState.self) private var windowState: StudioWindowState?
     @Environment(\.studioPaneTabIsShown) private var paneTabIsShown
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.undoManager) private var undoManager
     let deck: LibraryDeck
     /// Back to the Slides place.
     let showDecks: () -> Void
@@ -105,6 +106,8 @@ struct LibraryDeckPage: View {
         .onKeyPress(keys: [.rightArrow, .downArrow, .pageDown, .space]) { _ in key(1, in: rows) }
         .onKeyPress(.home) { key(-rows.count, in: rows) }
         .onKeyPress(.end) { key(rows.count, in: rows) }
+        // Never for a deck kept behind another tab.
+        .onDeleteCommand(perform: deleteCommand(rows))
         .onAppear {
             let asked = takeAskedSlide()
             shownID = asked?.slideID ?? Self.leftAt[deck.id] ?? resumedSlide(in: rows) ?? rows.first?.id
@@ -436,6 +439,7 @@ struct LibraryDeckPage: View {
                     case "ArrowLeft", "ArrowUp", "PageUp": step(-1, in: rows)
                     case "Home": step(-rows.count, in: rows)
                     case "End": step(rows.count, in: rows)
+                    case "Backspace", "Delete": if canRemoveSlides { removeByKey(rows) }
                     default: step(1, in: rows)
                     }
                 },
@@ -554,12 +558,31 @@ struct LibraryDeckPage: View {
         }
     }
 
+    private var canRemoveSlides: Bool { !deck.isTrashed && !deck.isOneSlide }
+
+    private func deleteCommand(_ rows: [LibraryDeckRow]) -> (() -> Void)? {
+        guard canRemoveSlides, paneTabIsShown else { return nil }
+        return { removeByKey(rows) }
+    }
+
+    /// Delete takes the open slide out (product owner, 2026-12-31: "let me hit
+    /// backspace on a slide to delete it"), one for each press: held down it
+    /// would empty the deck.
+    private func removeByKey(_ rows: [LibraryDeckRow]) {
+        if let event = NSApp.currentEvent, event.type == .keyDown, event.isARepeat { return }
+        guard !notesFocused, !rows.isEmpty else { return }
+        remove(rows.first { $0.id == shownID }?.id ?? rows[0].id)
+    }
+
+    /// Out of the deck, with ⌘Z to put it back. What was under it stays, a
+    /// level up, and so does the slide itself, in the library and on canvases.
     private func remove(_ slideID: String) {
         let rows = LibraryDeckRow.rows(vm.slides(ofDeck: deck))
         if shownID == slideID, let at = rows.firstIndex(where: { $0.id == slideID }) {
             shownID = (rows.indices.contains(at + 1) ? rows[at + 1] : rows.indices.contains(at - 1) ? rows[at - 1] : nil)?.id
+            openAncestors(of: shownID, in: rows)
         }
-        vm.updateLibraryDeck(deck.id) { $0.remove([slideID]) }
+        vm.removeSlide(slideID, fromDeck: deck.id, undo: undoManager, in: windowState)
     }
 
     private func move(_ slideID: String, _ step: LibraryDeck.Step) {
@@ -571,6 +594,26 @@ struct LibraryDeckPage: View {
     private func move(_ slideID: String, to place: LibraryDeck.Place) {
         vm.updateLibraryDeck(deck.id) { $0.insert($0.block(of: slideID), at: place) }
         openAncestors(of: slideID, in: LibraryDeckRow.rows(vm.slides(ofDeck: vm.libraryDecks.deck(deck.id) ?? deck)))
+    }
+}
+
+extension StudioViewModel {
+    /// Takes a slide out of a deck; `undo` puts it back, and shows it in `window`.
+    func removeSlide(_ slideID: String, fromDeck deckID: String, undo: UndoManager?, in window: StudioWindowState?) {
+        refreshLibraryDecksFromRows()
+        guard let before = libraryDecks.deck(deckID), before.index(of: slideID) != nil else { return }
+        updateLibraryDeck(deckID) { $0.remove([slideID]) }
+        undo?.registerUndo(withTarget: self) { [weak undo, weak window] vm in
+            MainActor.assumeIsolated {
+                vm.updateLibraryDeck(deckID) { $0.putBack(slideID, from: before) }
+                if let window { vm.showSlide(slideID, inDeck: deckID, in: window) }
+                // ⇧⌘Z takes it out again.
+                undo?.registerUndo(withTarget: vm) { [weak undo, weak window] vm in
+                    MainActor.assumeIsolated { vm.removeSlide(slideID, fromDeck: deckID, undo: undo, in: window) }
+                }
+            }
+        }
+        undo?.setActionName("Remove Slide")
     }
 }
 

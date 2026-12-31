@@ -127,6 +127,8 @@ actor YouTubeSlideExtractionService {
     /// (`SlideFrameExtraction.captureLeadSeconds`) that a loose tolerance stays on the slide,
     /// while letting the decoder settle for a nearby keyframe instead of decoding forward.
     private static let slideSeekToleranceSeconds: Double = 1
+    /// Tighter where a slide is looked at every `SlideFrameExtraction.endingStepSeconds`.
+    private static let endingToleranceSeconds: Double = 0.5
     private static let maxStoryboardSheets = 28
     private let logger = Logger(subsystem: "com.foreverlm", category: "YouTubeSlides")
     private let session: URLSession
@@ -206,7 +208,8 @@ actor YouTubeSlideExtractionService {
                 at: wanted,
                 videoID: videoID,
                 playerJSON: playerJSON,
-                toleranceSeconds: Self.slideSeekToleranceSeconds
+                toleranceSeconds: Self.slideSeekToleranceSeconds,
+                stream: captured.segmentedStream
             )
             captured.images.merge(new.images) { own, _ in own }
             captured.segmentedKeys.formUnion(new.segmentedKeys)
@@ -234,13 +237,17 @@ actor YouTubeSlideExtractionService {
             }
         }
         _ = await capture(times.filter { captured.images[SlideFrameExtraction.frameTimeKey($0)] == nil })
+        let tileIntervalSeconds = level.intervalMilliseconds.map { Double($0) / 1_000 }
+        let finished = await finished(
+            SlideFrameExtraction.endings(of: runs, at: moments, scans: scans, interval: tileIntervalSeconds, videoSeconds: videoSeconds),
+            of: captured, videoID: videoID, playerJSON: playerJSON
+        )
 
         var collector = SlideFrameExtraction.SlideCollector(
             directory: try SlideFrameExtraction.prepareOutputDirectory(sourceID: sourceID)
         )
         var speakerCount = 0
 
-        let tileIntervalSeconds = level.intervalMilliseconds.map { Double($0) / 1_000 }
         for (run, moment) in zip(runs, moments) {
             // Where this run's slide is on screen, dated at the midpoint between the last tile
             // of one slide and the first tile of the next — the best single estimate of the
@@ -259,7 +266,8 @@ actor YouTubeSlideExtractionService {
                 continue
             }
 
-            try collector.add(image, timeSeconds: moment, window: window)
+            let done = moment.flatMap { finished[SlideFrameExtraction.frameTimeKey($0)] }
+            try collector.add(done?.image ?? image, timeSeconds: done?.seconds ?? moment, window: window)
         }
 
         let frames = collector.frames
@@ -310,7 +318,8 @@ actor YouTubeSlideExtractionService {
             toleranceSeconds: Self.slideSeekToleranceSeconds
         )
         var images = captured.images
-        let unreached = frames.filter { images[SlideFrameExtraction.frameTimeKey($0.seconds)] == nil }
+        // A small tile is no replacement for the picture this Mac still has.
+        let unreached = frames.filter { !$0.isOutdated && images[SlideFrameExtraction.frameTimeKey($0.seconds)] == nil }
         if !unreached.isEmpty,
            let spec = Self.storyboardSpec(from: playerJSON),
            let level = Self.bestStoryboardLevel(from: Self.parseStoryboardSpec(spec)),
@@ -342,6 +351,52 @@ actor YouTubeSlideExtractionService {
         }
         logger.info("Restored \(written) of \(frames.count) missing slide frame(s) of \(videoID); from \(captured.segmentedLabel): \(captured.segmentedKeys.count), from \(captured.progressiveLabel): \(captured.images.count - captured.segmentedKeys.count), not reached in either stream: \(unreached.count)")
         return written
+    }
+
+    /// The frames of a stored deck's `slides` at the end of each time they were on screen
+    /// (`SlideFrameExtraction.retakes(of:interval:videoSeconds:)`). Only frames of the
+    /// video itself: a time neither stream gives is left out.
+    func retakes(of slides: [YouTubeSlideFrameContext], videoURL: String) async throws -> [SlideFrameExtraction.Retake] {
+        guard let videoID = YouTubeTranscriptService.extractVideoId(from: videoURL) else {
+            throw SlideExtractionError.invalidURL
+        }
+        let playerJSON = try await fetchPlayerJSON(videoID: videoID, client: Self.androidClient)
+        guard let spec = Self.storyboardSpec(from: playerJSON),
+              let interval = Self.bestStoryboardLevel(from: Self.parseStoryboardSpec(spec))?.intervalMilliseconds, interval > 0 else {
+            throw SlideExtractionError.noStoryboardAvailable
+        }
+        let wanted = SlideFrameExtraction.retakes(
+            of: slides, interval: Double(interval) / 1_000, videoSeconds: Self.durationSeconds(from: playerJSON))
+        let captured = await captureVideoFrames(
+            at: wanted.map(\.ending.seconds),
+            videoID: videoID,
+            playerJSON: playerJSON,
+            toleranceSeconds: Self.slideSeekToleranceSeconds
+        )
+        guard !captured.images.isEmpty else { throw SlideExtractionError.noVideoStream }
+        let finished = await finished(wanted.map(\.ending), of: captured, videoID: videoID, playerJSON: playerJSON)
+        logger.info("Took \(captured.images.count) of \(wanted.count) frame(s) of \(videoID, privacy: .public) again, \(finished.count) of them later than first tried; from \(captured.segmentedLabel): \(captured.segmentedKeys.count)")
+        return wanted.compactMap { slide in
+            let key = SlideFrameExtraction.frameTimeKey(slide.ending.seconds)
+            guard let frame = finished[key] ?? captured.images[key].map({ (slide.ending.seconds, $0) }) else { return nil }
+            return SlideFrameExtraction.Retake(imagePath: slide.imagePath, seconds: frame.seconds, image: frame.image)
+        }
+    }
+
+    /// The slides that have more on them after their picture in `captured` was taken
+    /// (`SlideFrameExtraction.finished(_:from:capture:)`).
+    private func finished(
+        _ endings: [SlideFrameExtraction.SlideEnding], of captured: CapturedVideoFrames, videoID: String, playerJSON: [String: Any]
+    ) async -> [Int64: (seconds: Double, image: CGImage)] {
+        await SlideFrameExtraction.finished(endings, from: captured.images) { times in
+            await captureVideoFrames(
+                at: times,
+                videoID: videoID,
+                playerJSON: playerJSON,
+                toleranceSeconds: Self.endingToleranceSeconds,
+                stream: captured.segmentedStream
+            ).images
+        }
     }
 
     /// The frame on screen `seconds` into a YouTube video, read through the
@@ -614,17 +669,21 @@ actor YouTubeSlideExtractionService {
     /// (360p) takes whatever it did not give, so a refused or unreachable adaptive stream costs
     /// resolution, never a frame. A time neither gives is left out for the caller's storyboard
     /// fallback. Why the adaptive stream fell short is logged, never passed over in silence.
+    /// `known` is the adaptive stream an earlier call found.
     private func captureVideoFrames(
         at timesSeconds: [Double],
         videoID: String,
         playerJSON: [String: Any],
-        toleranceSeconds: Double
+        toleranceSeconds: Double,
+        stream known: VideoFrameStream? = nil
     ) async -> CapturedVideoFrames {
         var captured = CapturedVideoFrames()
         captured.progressiveStream = Self.bestProgressiveFrameStream(from: Self.parseVideoFrameStreams(playerJSON))
         guard !timesSeconds.isEmpty else { return captured }
 
-        if let stream = await segmentedStream(videoID: videoID, playerJSON: playerJSON),
+        var adaptive = known
+        if adaptive == nil { adaptive = await segmentedStream(videoID: videoID, playerJSON: playerJSON) }
+        if let stream = adaptive,
            let initRange = stream.initRange,
            let indexRange = stream.indexRange {
             captured.segmentedStream = stream

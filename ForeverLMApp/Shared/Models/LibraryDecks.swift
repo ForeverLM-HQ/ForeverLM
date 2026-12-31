@@ -202,6 +202,30 @@ struct LibraryDeck: Identifiable, Equatable, Hashable, Sendable {
         }
     }
 
+    /// Puts a slide taken out back where it was in `before`, with what was
+    /// under it. In a deck changed since, it goes after the slide it followed.
+    mutating func putBack(_ slideID: String, from before: LibraryDeck) {
+        guard index(of: slideID) == nil, let was = before.index(of: slideID) else { return }
+        var without = before
+        without.remove([slideID])
+        guard without.entries != entries else {
+            entries = before.entries
+            return
+        }
+        let slide = before.entries[was]
+        var at = 0
+        for earlier in before.entries[..<was].reversed() {
+            guard let index = index(of: earlier.slideID) else { continue }
+            at = index + 1
+            break
+        }
+        // Not between a slide and what is under it.
+        while at < entries.count, entries[at].level > slide.level { at += 1 }
+        var now = entries
+        now.insert(slide, at: at)
+        entries = Self.settled(now)
+    }
+
     enum Step: Equatable, Sendable { case up, down, deeper, out }
 
     /// Where a step takes the slide at `index`: past the slide beside it, under
