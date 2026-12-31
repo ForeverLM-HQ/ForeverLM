@@ -6,6 +6,7 @@ ForeverLM follows [semantic versioning](https://semver.org) against its public s
 
 ## Unreleased
 
+- **The open slide stands out in a deck's list.** On the Mac, the small slide on the left that is open has a blue ring around it, as beside a talk's video.
 - **A paper's tab dragged to the side keeps its paper.** A paper opened from a talk's slide stands in a tab beside the talk; dragged to the right for a side-by-side view, it showed an empty **Second reader**. It now shows the paper there, and so does **Split Right**. A second chat or a second browser moved between panes also keeps its conversation or its tabs.
 - **Show Transcript in a quiz on slides.** The button that uncovers the words under a slide you are asked about says what it shows.
 - **The ForeverLM logo is on the opening screen of the iPhone and iPad app.** The screen shown while the app starts now names the logo itself instead of the app icon, which iOS may not draw there.
