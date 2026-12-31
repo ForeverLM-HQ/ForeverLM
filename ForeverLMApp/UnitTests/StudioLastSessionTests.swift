@@ -267,6 +267,22 @@ struct StudioLastSessionTests {
         #expect(state.readerBackVisits.isEmpty)
     }
 
+    @Test("scrolling on through a book's chapters adds no step to Back")
+    func readingOnIsNoStep() {
+        let state = StudioWindowState()
+        state.showInReader("talk", shareKey: "talk")
+        state.showInReader("chapter-1", shareKey: "book")
+        let book = state.readerPanel
+        state.notePlaceSettled()
+        let steps = state.placeHistory.back.count
+        state.readOnInReader(to: "chapter-2", shareKey: "book")
+        state.notePlaceSettled()
+        #expect(state.readerArticleID == "chapter-2")
+        #expect(state.readerPanel.id == book.id && state.readerPanel.visitID == book.visitID)
+        #expect(state.placeHistory.back.count == steps)
+        #expect(state.navigateReaderBack { _ in true } == "talk")
+    }
+
     @Test("the capture names what each window shows only when asked")
     func captureIncludesContentOnRequest() {
         let coordinator = StudioWorkspaceWindowCoordinator()

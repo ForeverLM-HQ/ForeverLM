@@ -221,6 +221,11 @@ struct ReviewChatTranscriptStack<Row: View, ErrorView: View>: View {
         // drops land anywhere); only the content column is capped.
         .frame(maxWidth: columnMaxWidth)
         .frame(maxWidth: .infinity)
+        // Back and a restart show the chat where it was scrolled to.
+        .remembersScroll(
+            manager.chatMessages.isEmpty ? "" : manager.currentSessionID.map(StudioWindowState.chatScrollMark(of:)) ?? "",
+            holds: true
+        )
         // Which replies exist is what moves the ledger. A streaming reply's own
         // text cannot: nothing below it is written yet, and its context was
         // settled by the transcript it arrived into -- the whole cast so far,
