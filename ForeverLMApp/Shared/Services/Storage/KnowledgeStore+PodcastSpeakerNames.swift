@@ -133,7 +133,7 @@ extension KnowledgeStore {
     /// that a model keeps answering with.
     func usualPodcastSpeakers(showName: String, excluding sourceID: String) throws -> [String] {
         var episodesByName: [String: Int] = [:]
-        var said = [showName]
+        var said = [PodcastSpeakerNameInference.withoutSubscriber(showName)]
         try queryBind("""
             SELECT sc.content, COALESCE(p.title, '')
             FROM podcasts p

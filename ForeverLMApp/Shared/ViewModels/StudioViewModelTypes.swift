@@ -905,9 +905,15 @@ enum PodcastSpeakerNameInference {
         usual: [String] = []
     ) -> [String: String] {
         let words = nameWords(
-            in: ([title ?? "", showName ?? "", spokenText(of: transcript)] + usual).joined(separator: "\n")
+            in: ([title ?? "", withoutSubscriber(showName ?? ""), spokenText(of: transcript)] + usual).joined(separator: "\n")
         )
         return found.filter { isMentioned($0.value, among: words) }
+    }
+
+    /// A private feed's name says who it is for, "(🔓 for Robin Vale)": the
+    /// learner, who doesn't speak in it.
+    static func withoutSubscriber(_ showName: String) -> String {
+        showName.replacingOccurrences(of: #"\s*\(🔓[^)]*\)"#, with: "", options: .regularExpression)
     }
 
     /// Whether the whole name stands in `text`.

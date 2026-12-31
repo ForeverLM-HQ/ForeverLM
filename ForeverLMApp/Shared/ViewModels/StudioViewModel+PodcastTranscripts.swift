@@ -1559,7 +1559,7 @@ extension StudioViewModel {
     ) -> String {
         let metadata = [
             episodeTitle.map { "Episode title: \($0)" },
-            podcastName.map { "Podcast/show: \($0)" },
+            podcastName.map { "Podcast/show: \(PodcastSpeakerNameInference.withoutSubscriber($0))" },
             sourceURL.map { "Source URL: \($0)" },
             podcastWebPageURL.map { "Podcast episode web page: \($0)" }
         ].compactMap { $0 }.joined(separator: "\n")
