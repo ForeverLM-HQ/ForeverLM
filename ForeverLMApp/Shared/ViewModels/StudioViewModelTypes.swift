@@ -932,7 +932,7 @@ enum PodcastSpeakerNameInference {
     /// The numbered speakers who say whose show it is: "I'm your host, X". One
     /// who says it with two names is left out.
     static func introducedHosts(in transcript: String) -> [String: String] {
-        let pattern = #"\bI['’]m your host,? (?:Dr\.? )?(\p{Lu}[\p{L}'’-]+(?: \p{Lu}[\p{L}'’.-]*)?(?: \p{Lu}[\p{L}'’-]+))(?=[.,;!?]|\s+(?:and|for)\b|\s*$)"#
+        let pattern = #"\bI['’]m your host,? (?:Dr\.? )?(\p{Lu}[\p{L}'’-]+(?: \p{Lu}(?:\.|[\p{L}'’-]+))?(?: \p{Lu}[\p{L}'’-]+))(?=[.,;!?]|\s+(?:and|for)\b|\s*$)"#
         guard let regex = try? NSRegularExpression(pattern: pattern) else { return [:] }
         var names: [String: Set<String>] = [:]
         for turn in labelledTurns(in: transcript) where isNumberedLabel(turn.speakerID) {
