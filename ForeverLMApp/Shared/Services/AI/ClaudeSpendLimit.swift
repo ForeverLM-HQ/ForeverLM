@@ -13,12 +13,14 @@ import os
 // tracks claude only for that $40"): OpenRouter's own total holds every maker's
 // key, so what is added up is each Claude call's reported charge, fast mode
 // included. Every device keeps the days of its own calls and shares them with
-// the account. A call under way counts at the most it can cost. One that ended
-// without saying its cost (stopped, connection lost) counts at what
-// OpenRouter's total grew by since it began, and never at more than it could.
+// the account. A call that ended without saying its cost (stopped, connection
+// lost) counts at what OpenRouter's total grew by since it began, and never at
+// more than it could cost.
 //
-// When a limit has no room the call is refused here and nothing leaves the
-// device: no other key, no OpenRouter credits, no backup model.
+// A call is refused only once a limit is reached (product owner, 2026-12-31:
+// "it should just error when i have hit my limit"), so the calls that reach it
+// can end somewhat above it. A refused call is stopped here and nothing leaves
+// the device: no other key, no OpenRouter credits, no backup model.
 
 /// One limit: dollars a month, renewing on a day of the month.
 struct ClaudeSpendLimit: Hashable, Sendable {
@@ -330,7 +332,7 @@ final class ClaudeSpendGuard: @unchecked Sendable {
     // MARK: One call
 
     /// Why this OpenRouter request may not go out, or nil when it may. One
-    /// that may is counted at the most it can cost until its cost is known.
+    /// that may is kept as under way until its cost is known.
     func refusal(for request: URLRequest, now: Date = Date()) -> String? {
         guard request.url == OpenRouterAPI.chatCompletions else { return nil }
         let settings = self.settings
@@ -341,16 +343,15 @@ final class ClaudeSpendGuard: @unchecked Sendable {
         guard let status = self.status(now: now) else {
             return "ForeverLM couldn't check what Claude has cost this month, so it didn't send this. Try again in a moment, or pick another model."
         }
+        // Claude runs again when the last of the limits reached renews.
+        let reached = status.filter { $0.spentUSD >= $0.limit.usd }
+        if let last = reached.max(by: { $0.period.end < $1.period.end }) { return Self.message(for: last) }
         let most = Self.mostItCanCostUSD(body, model: model, now: now)
         let total = lock.withLock { self.total }
-        return change { own in
-            let underWay = own.underWay.reduce(0) { $0 + $1.mostUSD }
-            if let full = status.first(where: { $0.spentUSD + underWay + most > $0.limit.usd }) {
-                return Self.message(for: full, mostUSD: underWay + most)
-            }
+        change { own in
             own.underWay.append(Call(model: model, startedAt: now, mostUSD: most, total: total))
-            return nil
         }
+        return nil
     }
 
     /// A Claude call finished. `paidByOwnKey` is OpenRouter's `is_byok`, nil
@@ -417,12 +418,8 @@ final class ClaudeSpendGuard: @unchecked Sendable {
 
     static let pausedMessage = "Claude is paused: OpenRouter charged its own credits for a Claude answer, not your Anthropic key. At OpenRouter, set the key's shared capacity fallback to never, then press Use Claude Again in AI Usage on your Mac."
 
-    static func message(for status: Status, mostUSD: Double) -> String {
-        let renews = day(status.period.end)
-        if status.spentUSD >= status.limit.usd {
-            return "Your \(dollars(status.limit.usd)) Claude limit is reached. It renews on \(renews). Until then, pick another model, or change the limit in AI Usage on your Mac."
-        }
-        return "Not sent: Claude has cost \(dollars(status.spentUSD)) of your \(dollars(status.limit.usd)) limit, and this could cost up to \(dollars(mostUSD)) more. The limit renews on \(renews). Pick another model, or change the limit in AI Usage on your Mac."
+    static func message(for status: Status) -> String {
+        "Your \(dollars(status.limit.usd)) Claude limit is reached. It renews on \(day(status.period.end)). Until then, pick another model, or change the limit in AI Usage on your Mac."
     }
 
     static func dollars(_ usd: Double) -> String {

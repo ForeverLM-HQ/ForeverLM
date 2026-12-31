@@ -727,7 +727,33 @@
     }
     // The whole canvas: over both views while it is extended to another
     // display, else in this one.
-    function fitAll(instant) { fitTo(allBounds(), instant, null, null, joinedArea()) }
+    function fitAll(instant) { const area = joinedArea(); fitTo(fullestBounds(area) || allBounds(), instant, null, null, area) }
+    // Where most cards are, when the canvas is too large to show whole even
+    // zoomed all the way out: its middle can be an empty gap between stacks far
+    // apart, and a canvas never opens on nothing. Null when everything fits.
+    function fullestBounds(area) {
+      const all = allBounds(), pad = 60
+      const w = ((area ? area.w : viewW()) - pad * 2) / MIN_SCALE, h = ((area ? area.h : viewH()) - pad * 2) / MIN_SCALE
+      if (w <= 0 || h <= 0 || (all.w <= w && all.h <= h)) return null
+      const refs = Object.keys(state.lens ? state.lens.positions : state.placements)
+      const spots = []
+      for (const ref of refs) {
+        if (!state.lens && hidden().refs.has(ref)) continue
+        const b = worldBounds([ref])
+        if (b) spots.push({ ref, col: Math.floor((b.x + b.w / 2 - all.x) / (w / 2)), row: Math.floor((b.y + b.h / 2 - all.y) / (h / 2)) })
+      }
+      // Counted in cells of half a view, so a view is any two by two of them.
+      const counts = new Map()
+      let best = null
+      for (const { col, row } of spots) {
+        for (const c of [col - 1, col]) for (const r of [row - 1, row]) {
+          const key = c + ',' + r, n = (counts.get(key) || 0) + 1
+          counts.set(key, n)
+          if (!best || n > best.n) best = { n, c, r }
+        }
+      }
+      return best && worldBounds(spots.filter(s => (s.col === best.c || s.col === best.c + 1) && (s.row === best.r || s.row === best.r + 1)).map(s => s.ref))
+    }
     // Both views as one, in this view's points: as long as the two together,
     // and across that what they share, so nothing falls beside the shorter one.
     function joinedArea() {
@@ -5864,7 +5890,10 @@
     }
     // Makes room for box `id`, which was `old` (nothing for a new one): what is
     // below moves down with everything level with it or lower, and a box that
-    // would run into the one beside it moves the columns on its right.
+    // would run into the one beside it moves the columns on its right. Where it
+    // stands on something further left, it moves clear by itself: the columns on
+    // its right once went along each time, and stacks added in a row next to a
+    // wide one pushed the rest of the canvas half a million points away.
     function roomUnder(id, old, boxes, cards) {
       const level = boxes.parent.get(id) || null
       clearAround(boxes.owners.get(id), () => state.regions[id], old, level, boxes, cards)
@@ -5891,10 +5920,14 @@
           for (const o of all) if (o !== me && !o.locked && o.main.y >= low.main.y - 1) o.move(0, by)
           continue
         }
-        const o = hits[0], right = o.main.x > me.main.x ? o : me
-        const hit = o.rects.find(q => overlaps(r, q, 16))
-        const by = right === me ? hit.x + hit.w + GAP - r.x : r.x + r.w + GAP - Math.min(...o.rects.map(q => q.x))
-        for (const c of all) if (!c.locked && c.main.x >= right.main.x - 1) c.move(by, 0)
+        const o = hits[0]
+        if (o.main.x > me.main.x) {
+          const by = r.x + r.w + GAP - Math.min(...o.rects.map(q => q.x))
+          for (const c of all) if (!c.locked && c.main.x >= o.main.x - 1) c.move(by, 0)
+        } else {
+          if (me.locked) return
+          me.move(Math.max(...o.rects.filter(q => overlaps(r, q, 16)).map(q => q.x + q.w)) + GAP - r.x, 0)
+        }
       }
     }
     // Grows region `id`, and the ones around it unless `alone`, to hold `rects`.

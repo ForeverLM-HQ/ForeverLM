@@ -12,6 +12,7 @@
     "e2e:carry": "node e2e/carry.mjs",
     "e2e:copy-paste": "node e2e/copy-paste.mjs",
     "e2e:many-slides": "node e2e/many-slides.mjs",
+    "e2e:open-view": "node e2e/open-view.mjs",
     "e2e:slide-deck": "node e2e/slide-deck.mjs",
     "e2e:deck-stage": "node e2e/deck-stage.mjs",
     "e2e:drag": "node e2e/drag.mjs",

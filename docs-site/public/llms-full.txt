@@ -7300,6 +7300,19 @@ ForeverLM follows [semantic versioning](https://semver.org) against its public s
 - **iPhone Home follows the text size you set in iOS.** Its menu, suggestions and composer stayed one size under Larger Text.
 - **iPhone Home in dark mode shows its edges:** the menu slides out from under a visible sheet, and the composer and round buttons are raised from the black. The composer grows up to five lines for a long question; Return starts a new line.
 
+## 1.7.48 (build 448) — 2026-12-31
+
+**Highlights:**
+- **Claude stops only once a Claude limit is reached**, not when an answer might pass it.
+- **In podcast transcripts, a passage stands under the person who says it.**
+- **A canvas opens on its cards**, also when its stacks stand far apart.
+- **A stack added beside a wide one moves clear by itself** instead of pushing the rest of the canvas away.
+
+- **Claude stops only once a Claude limit is reached.** It was refused when the most an answer could cost didn't fit any more, which with a long chat was many dollars early. The answer that reaches the limit can now end somewhat above it.
+- **A canvas opens on its cards.** When stacks stood too far apart to show whole, the canvas opened on the empty space between them, and **Back to Content** went there too. Both now go to where most cards are.
+- **A stack added beside a wide one moves clear by itself.** It used to push everything on its right along, again with each stack added, until the rest of the canvas was far out of sight.
+- **In podcast transcripts, a passage stands under the person who says it.** Older formatting could write a second name inside somebody's turn, so that part of a host's introduction or answer stood under the guest. Those episodes are corrected once after the update, from the audio's own speakers. Not a word of a transcript changes.
+
 ## 1.7.47 (build 447) — 2026-12-31
 
 **Highlights:**

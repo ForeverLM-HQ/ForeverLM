@@ -224,6 +224,72 @@ struct PodcastSpeakerNamesTests {
         #expect(try await storage.performStoreWork { try $0.podcastsWithNextAsSpeaker() }.isEmpty)
     }
 
+    @Test("The audio's speaker holds for a whole turn, whoever formatting named inside it")
+    func labelsInsideTurnsGo() async throws {
+        let text = """
+        [Peter Attia]
+        Here is today's question, about magnesium
+
+        **Nick Stenson:** . And I take three forms
+
+        **Nick Stenson:**  of it every day. We talk
+
+        **Unlabeled:** about sleep.
+
+        **Peter Attia:**  So where do these numbers come from?
+
+        **Dena Dubal:** From a trial.
+
+        [Nick Stenson]
+        **Peter Attia:** , welcome back. How are you?
+
+        **Nick Stenson:**
+
+        [Peter Attia]
+        Good.
+        """
+        let corrected = """
+        [Peter Attia]
+        Here is today's question, about magnesium. And I take three forms of it every day. We talk about sleep.
+
+        So where do these numbers come from?
+
+        **Dena Dubal:** From a trial.
+
+        [Nick Stenson]
+        , welcome back. How are you?
+
+        [Peter Attia]
+        Good.
+        """
+        #expect(PodcastSpeakerNameInference.withoutLabelsInsideTurns(text) == corrected)
+        #expect(PodcastSpeakerNameInference.withoutLabelsInsideTurns(corrected) == corrected)
+
+        // Nothing is wrong, or the audio heard only one person: all stays.
+        for untouched in [
+            "[Ann]\nHello.\n\n**Ann:** Again.\n\n[Bob]\nHi.",
+            "**Ann:**\n[Ann]\nHello.\n\n**Bob:**\n[Bob]\nHi.",
+            "[Ann]\nHello.\n\n**Bob:** Hi.\n\n**Ann:** Welcome.",
+        ] {
+            #expect(PodcastSpeakerNameInference.withoutLabelsInsideTurns(untouched) == untouched)
+        }
+
+        let (storage, root) = try await makeStorage()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let name = "labels-inside-turns-\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: name))
+        defer { defaults.removePersistentDomain(forName: name) }
+        try await storage.saveTranscript("agi", text, allowsShorterTranscript: true)
+        let (first, second) = await Preferences.$binding.withValue(PreferenceStorageBinding(backing: defaults)) {
+            let first = await service(storage) { "{}" }.removeLabelsInsideTurns()
+            let second = await service(storage) { "{}" }.removeLabelsInsideTurns()
+            return (first, second)
+        }
+        #expect(first == ["agi"])
+        #expect(try await storage.performStoreWork { try $0.loadSourceContent("agi") } == corrected)
+        #expect(second.isEmpty)
+    }
+
     @Test("An answer that can't be read is tried again later, and the transcript stays")
     func unreadableAnswerWaits() async throws {
         let (storage, root) = try await makeStorage()
