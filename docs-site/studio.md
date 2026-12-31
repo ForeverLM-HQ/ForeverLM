@@ -1308,7 +1308,7 @@ background, newest first, while the Mac is plugged in, on an unmetered network
 and has room on its disk; hidden videos wait until you open them.
 Click **52 slides** above the transcript, or choose **⋯ › Video › Browse
 Slides**, to page through them: one slide large, what was said over it below,
-and all of them in a strip at the bottom. The arrow keys and Space go from slide
+and all of them in a column beside it (at the bottom in a narrow pane). The arrow keys and Space go from slide
 to slide, **Play from 12:03** closes the slides and plays the talk from there,
 and Escape closes them. Right-click a slide beside the transcript for **Browse
 Slides from Here**. For a video that was passed over, **⋯ › Video › Show Slides**

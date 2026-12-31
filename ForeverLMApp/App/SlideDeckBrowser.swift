@@ -31,7 +31,7 @@ enum SlideDeckPosition {
 }
 
 /// A talk's slides as a deck to page through: one slide large, the words spoken
-/// while it was up, and every slide in a strip along the bottom. It covers the
+/// while it was up, and every slide in a column beside it. It covers the
 /// reader it opens from, whose video waits paused behind it.
 struct SlideDeckBrowser: View {
     let article: StudioArticle
@@ -70,8 +70,12 @@ struct SlideDeckBrowser: View {
     /// The slide alone on the whole display.
     @State private var fullScreen = SlideFullScreen()
 
-    private static let stripThumbWidth: CGFloat = 128
-    private static let stripHeight = stripThumbWidth * 9 / 16 + 2 * StudioDesign.Spacing.medium
+    /// The column beside the large slide is the one beside the playing video, at the same
+    /// edge, so the small slides stay where they are from one to the other.
+    private static let thumbWidth = VideoSlideRail.thumbWidth
+    private static let thumbHeight = thumbWidth * 9 / 16
+    private static let stripHeight = thumbHeight + 2 * StudioDesign.Spacing.small
+    private static let minSlideWidth: CGFloat = 440
     private static let controlsHeight = StudioDesign.Metrics.chromeButtonHeight + 2 * StudioDesign.Spacing.small
     private static let wordsMaxWidth: CGFloat = 760
 
@@ -79,9 +83,17 @@ struct SlideDeckBrowser: View {
     /// room. The words take what is left, so in a narrow pane they follow the
     /// slide instead of standing apart from it.
     static func slideHeight(in pane: CGSize) -> CGFloat {
-        let widest = (pane.width - 2 * StudioDesign.Spacing.large) * 9 / 16
+        let hasColumn = Self.hasColumn(in: pane)
+        let widest = (pane.width - (hasColumn ? VideoSlideRail.width : 0) - 2 * StudioDesign.Spacing.large) * 9 / 16
         let words = min(150, pane.height * 0.24)
-        return max(0, min(widest, pane.height - controlsHeight - stripHeight - words))
+        return max(0, min(widest, pane.height - controlsHeight - (hasColumn ? 0 : stripHeight) - words))
+    }
+
+    /// The small slides stand beside the large one (product owner, 2026-12-31: "aligned
+    /// vertically here", "next to the big slide"). In a pane too narrow for both, such as
+    /// one beside a chat, they are a strip along the bottom.
+    static func hasColumn(in pane: CGSize) -> Bool {
+        pane.width - VideoSlideRail.width >= minSlideWidth
     }
 
     init(
@@ -133,26 +145,23 @@ struct SlideDeckBrowser: View {
 
     var body: some View {
         GeometryReader { geo in
+            let hasColumn = Self.hasColumn(in: geo.size)
+            let layout = hasColumn ? AnyLayout(HStackLayout(spacing: 0)) : AnyLayout(VStackLayout(spacing: 0))
             VStack(spacing: 0) {
                 controls
-                if let slide {
-                    SlideDeckImage(slide: slide, maxPixel: 1_920, papers: papers.path == slide.imagePath ? papers.areas : [], openPaper: open)
-                        .accessibilityElement(children: .contain)
-                        .accessibilityLabel("Slide \(shownIndex + 1) of \(slides.count)")
-                        .onTapGesture(count: 2, perform: showFullScreen)
-                        .contextMenu {
-                            Button("Full Screen", action: showFullScreen)
-                            Button("Copy Slide") { copy(slide) }
-                            canvasMenu(for: slide)
+                layout {
+                    VStack(spacing: 0) {
+                        if let slide {
+                            large(slide)
+                                .frame(height: Self.slideHeight(in: geo.size))
+                            words(for: slide)
+                                .frame(maxHeight: .infinity)
                         }
-                        .padding(.horizontal, StudioDesign.Spacing.large)
-                        .frame(maxWidth: .infinity)
-                        .frame(height: Self.slideHeight(in: geo.size))
-                    words(for: slide)
-                        .frame(maxHeight: .infinity)
+                    }
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    if !hasColumn { Divider() }
+                    thumbs(inColumn: hasColumn)
                 }
-                Divider()
-                strip
             }
         }
         .background(Color(nsColor: .textBackgroundColor), ignoresSafeAreaEdges: [])
@@ -210,6 +219,20 @@ struct SlideDeckBrowser: View {
         }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("studio.reader.slideDeck")
+    }
+
+    private func large(_ slide: YouTubeSlideFrameContext) -> some View {
+        SlideDeckImage(slide: slide, maxPixel: 1_920, papers: papers.path == slide.imagePath ? papers.areas : [], openPaper: open)
+            .accessibilityElement(children: .contain)
+            .accessibilityLabel("Slide \(shownIndex + 1) of \(slides.count)")
+            .onTapGesture(count: 2, perform: showFullScreen)
+            .contextMenu {
+                Button("Full Screen", action: showFullScreen)
+                Button("Copy Slide") { copy(slide) }
+                canvasMenu(for: slide)
+            }
+            .padding(.horizontal, StudioDesign.Spacing.large)
+            .frame(maxWidth: .infinity)
     }
 
     private var controls: some View {
@@ -301,17 +324,20 @@ struct SlideDeckBrowser: View {
         ))
     }
 
-    private var strip: some View {
+    /// Every slide small: in a column beside the large one, or in a strip under it.
+    private func thumbs(inColumn: Bool) -> some View {
         ScrollViewReader { proxy in
-            ScrollView(.horizontal) {
-                LazyHStack(spacing: StudioDesign.Spacing.small) {
-                    ForEach(Array(slides.enumerated()), id: \.element.id) { offset, slide in
-                        stripThumb(slide, offset: offset)
+            ScrollView(inColumn ? .vertical : .horizontal) {
+                Group {
+                    if inColumn {
+                        LazyVStack(spacing: StudioDesign.Spacing.small) { allThumbs }
+                    } else {
+                        LazyHStack(spacing: StudioDesign.Spacing.small) { allThumbs }
                     }
                 }
-                .padding(StudioDesign.Spacing.medium)
+                .padding(StudioDesign.Spacing.small)
             }
-            .frame(height: Self.stripHeight)
+            .frame(width: inColumn ? VideoSlideRail.width : nil, height: inColumn ? nil : Self.stripHeight)
             // By the slide's own number, which is what the row is known by.
             .onAppear {
                 if let slide { proxy.scrollTo(slide.id, anchor: .center) }
@@ -325,14 +351,20 @@ struct SlideDeckBrowser: View {
         }
     }
 
-    private func stripThumb(_ slide: YouTubeSlideFrameContext, offset: Int) -> some View {
+    private var allThumbs: some View {
+        ForEach(Array(slides.enumerated()), id: \.element.id) { offset, slide in
+            thumb(slide, offset: offset)
+        }
+    }
+
+    private func thumb(_ slide: YouTubeSlideFrameContext, offset: Int) -> some View {
         let isShown = offset == shownIndex
         return Button {
             index = offset
             keysFocused = true
         } label: {
-            SlideDeckImage(slide: slide, maxPixel: 2 * Self.stripThumbWidth)
-                .frame(width: Self.stripThumbWidth, height: Self.stripThumbWidth * 9 / 16)
+            SlideDeckImage(slide: slide, maxPixel: 2 * Self.thumbWidth)
+                .frame(width: Self.thumbWidth, height: Self.thumbHeight)
                 .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
                 .overlay {
                     RoundedRectangle(cornerRadius: 6, style: .continuous)
