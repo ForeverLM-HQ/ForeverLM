@@ -145,7 +145,7 @@ struct SpaceSearchField: View {
         .overlay {
             Capsule().strokeBorder(Color.primary.opacity(isFocused ? 0.22 : 0.12), lineWidth: 1)
         }
-        .onChange(of: focusRequest) { _, _ in isFocused = true }
+        .onChange(of: focusRequest) { _, _ in if paneTabIsShown { isFocused = true } }
         // Behind another tab (`StudioKeptPaneTabs`) it keeps no keyboard.
         .onChange(of: paneTabIsShown) { _, isShown in
             if !isShown { isFocused = false }

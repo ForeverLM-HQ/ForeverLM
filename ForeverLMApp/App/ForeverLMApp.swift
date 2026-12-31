@@ -1673,7 +1673,7 @@ final class StudioWorkspaceWindowCoordinator {
             state.workspaceRestoreOverridesSceneSnapshot = true
             state.applyWorkspaceSnapshot(saved.snapshot)
             place(window, at: saved.placement)
-            // Only a relaunch the app asked for queues windows with content
+            // Only the last session's windows have content
             // (see `seedLastSessionIfNeeded`); a named workspace never has any.
             if let content = saved.content, !content.isEmpty {
                 state.pendingResumeContent = content
@@ -1789,18 +1789,17 @@ final class StudioWorkspaceWindowCoordinator {
     /// and `reconcileLastSessionWindows`, because a window's registration and
     /// its `task` are not ordered against each other and either may come first.
     ///
-    /// A single saved window queues nothing: SwiftUI already restores one
-    /// window's frame and its panes come from `SceneStorage`, so the only thing
-    /// worth adding is the windows beyond the first. The count is kept either
+    /// A single saved window that recorded nothing it showed queues nothing:
+    /// SwiftUI already restores one window's frame and its panes come from
+    /// `SceneStorage`. The count is kept either
     /// way, because the reconciliation also closes an inflated set of restored
     /// windows, and that does not depend on what was saved.
     ///
-    /// After a relaunch the app started itself — an update's Restart, the Full
-    /// Disk Access relaunch — every saved window is queued, the single one
-    /// included, and each keeps its content: the learner pressed a button that
-    /// promised the same app back, so the same source, chat and doc come back
-    /// with it. The layout has to come from the store then too, because a
-    /// graceful quit leaves no `SceneStorage` for the first window to restore.
+    /// Every other saved window is queued with its content, after an update as
+    /// after any quit: the same source on the same slide, the same chat, doc
+    /// and place come back with it (`StudioWindowContent`). The layout comes
+    /// from the store too, because a graceful quit leaves no `SceneStorage`
+    /// for the first window to restore.
     private func seedLastSessionIfNeeded() {
         guard lastSessionArmed, !didConsiderLastSession else { return }
         didConsiderLastSession = true
@@ -1809,13 +1808,11 @@ final class StudioWorkspaceWindowCoordinator {
 
         let saved = StudioLastSessionStore.load()
         lastSessionWindowCount = saved.count
-        if resumesContent {
-            logger.notice("Last session: relaunch requested by the app; restoring content in \(saved.count, privacy: .public) window(s)")
-            pendingWindows = saved
-            return
-        }
-        guard saved.count > 1 else { return }
-        pendingWindows = saved.map(\.withoutContent)
+        logger.notice("Last session: restoring \(saved.count, privacy: .public) window(s); relaunched by the app: \(resumesContent, privacy: .public)")
+        // One window with nothing to say for what it showed is SwiftUI's own
+        // to restore, frame and panes.
+        if saved.count == 1, saved[0].content?.isEmpty != false { return }
+        pendingWindows = saved
     }
 
     /// Records the open windows for the next launch. Called at quit, and again
@@ -1957,7 +1954,7 @@ final class StudioWorkspaceWindowCoordinator {
     /// window chose for itself, or failing that the one its mounted reader is
     /// displaying from the app-wide selection.
     static func content(of state: StudioWindowState) -> StudioWindowContent {
-        StudioWindowContent(
+        var content = StudioWindowContent(
             readerSourceID: state.ownsReaderSelection
                 ? state.readerArticleID
                 : state.readerSourceIDsOnScreen.first,
@@ -1965,6 +1962,30 @@ final class StudioWorkspaceWindowCoordinator {
             artifactID: state.openArtifactID,
             sidebarTab: state.sidebarStore.sidebarTab.rawValue
         )
+        content.slide = content.readerSourceID.flatMap(state.slideOpen(of:))
+        if state.spaceDestinationKey != SpaceDestination.all.key { content.spaceDestinationKey = state.spaceDestinationKey }
+        content.coursePageID = state.coursePageID
+        content.pluginPage = state.pluginsLocation.pluginPage?.rawValue
+        if let canvas = state.canvasIfMade {
+            let view = canvas.viewport
+            // A number that is none would fail the whole record.
+            let numbers = [view.center.x, view.center.y, view.span.w, view.span.h].map { $0.isFinite ? $0 : 0 }
+            content.canvas = .init(id: canvas.mapID, x: numbers[0], y: numbers[1], width: numbers[2], height: numbers[3])
+        }
+        let layout = state.centerTabGroups
+        // As the record holds them: a pane with nothing to open again is left out.
+        let panes = layout.groups.filter { !$0.tabs.allSatisfy(StudioCenterTab.tabsNotRestarted.contains) }
+        if layout.restartRepresentation != layout.persistedRepresentation {
+            content.layout = layout.restartRepresentation
+            content.sidePanes = panes.map { group in
+                let page = BrowserWorkspace.existing(forSidePane: group.id)?.activeTab.flatMap { $0.url ?? $0.requestedURL }
+                return .init(sourceID: state.sideReaderSources[group.id], chatSessionID: state.sideChatSessions[group.id], page: page)
+            }
+        }
+        content.fullScreenPane = state.fullScreenGroupID.flatMap { id in panes.firstIndex { $0.id == id } }
+        let marks = state.marksForRestart
+        if !marks.isEmpty { content.marks = marks }
+        return content
     }
 
     /// Applies as many saved windows as already exist, closes surplus Studio

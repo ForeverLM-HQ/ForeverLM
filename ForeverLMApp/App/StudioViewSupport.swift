@@ -918,7 +918,14 @@ struct StudioCenterTabGroupsView<TabContent: View>: View {
             // feeding that movement back into the next drag event as jitter.
             .coordinateSpace(.named("centerTabGroups"))
             .onChange(of: groups.count) { _, count in
-                groupFractions = Self.equalFractions(count: count)
+                groupFractions = resumedFractions(count: count) ?? Self.equalFractions(count: count)
+            }
+            // The widths a restart puts back.
+            .onChange(of: windowState.resumeRevision) { _, _ in
+                if let widths = resumedFractions(count: groups.count) { groupFractions = widths }
+            }
+            .onChange(of: groupFractions) { _, widths in
+                windowState.noteViewMark(widthsMark, widths.map { "\($0)" }.joined(separator: ","))
             }
             .onAppear {
                 if groupFractions.count != max(groups.count - 1, 0) {
@@ -1963,6 +1970,14 @@ struct StudioCenterTabGroupsView<TabContent: View>: View {
     private static func equalFractions(count: Int) -> [CGFloat] {
         guard count > 1 else { return [] }
         return (1..<count).map { CGFloat($0) / CGFloat(count) }
+    }
+
+    private var widthsMark: String { "panes.widths" }
+
+    private func resumedFractions(count: Int) -> [CGFloat]? {
+        let read = { (mark: String) in mark.split(separator: ",").compactMap { Double($0) }.map { CGFloat($0) } }
+        let mark = windowState.takeResumedMark(widthsMark) { count > 1 && read($0).count == count - 1 }
+        return mark.map(read)
     }
 
     private func validFractions(count: Int) -> [CGFloat] {

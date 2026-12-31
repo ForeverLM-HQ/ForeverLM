@@ -25,6 +25,10 @@ final class KnowledgeMapCanvasHistory {
 
     private(set) var stack: [String] = []
     private(set) var index = -1
+    /// The part of each canvas this window showed when it turned to another,
+    /// which Back and Forward show again. A canvas opened any other way opens
+    /// on its cards.
+    @ObservationIgnored var views: [String: KnowledgeMapViewport] = [:]
 
     /// Whether there is anywhere to go: two canvases or more were opened.
     var hasHistory: Bool { stack.count > 1 }
@@ -110,9 +114,23 @@ extension StudioViewModel {
                 continue
             }
             history.step(direction)
-            showCanvas(id, in: destination)
+            returnToCanvas(id, in: destination)
             openKnowledgeMap(in: destination)
             return
         }
+    }
+
+    /// Shows a canvas as `window` left it, or at `view`: Back, Forward and a
+    /// restart. One deleted since is not gone to.
+    func returnToCanvas(_ id: String, in window: StudioWindowState, at view: KnowledgeMapViewport? = nil) {
+        if knowledgeMap(in: window).mapID != id {
+            guard canvases.canvas(id) != nil else { return }
+            showCanvas(id, in: window)
+        } else if view == nil {
+            return
+        }
+        let model = knowledgeMap(in: window)
+        guard model.mapID == id else { return }
+        model.returnView = view ?? window.canvasHistory.views[id]
     }
 }

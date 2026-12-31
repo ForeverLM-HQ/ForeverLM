@@ -20,13 +20,12 @@ struct PluginsPane: View {
 
     var body: some View {
         let location = windowState.pluginsLocation
-        Group {
-            switch location {
+        KeptPlaces(place: location) { place, _ in
+            switch place {
             case .directory:
                 PluginsBrowseView { vm.openPluginsPlace(at: $0, in: windowState) }
             case .plugin(let page):
                 PluginPageContent(page: page)
-                    .id(page)
                     .environment(\.pluginPageBack, { vm.openPluginsPlace(at: .directory, in: windowState) })
             }
         }
@@ -124,6 +123,7 @@ private struct PluginsBrowseView: View {
                 PluginDirectoryView(query: query) { go(.plugin($0)) }
             }
             .spacePlaceColumn()
+            .remembersScroll("plugins")
         }
     }
 }
