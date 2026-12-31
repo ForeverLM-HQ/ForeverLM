@@ -208,7 +208,7 @@ extension KnowledgeStore {
               AND NOT EXISTS (
                   SELECT 1 FROM podcast_transcript_cleanup_queue c
                   WHERE c.source_id = s.id AND c.format_input_sha256 IS NOT NULL
-                    AND c.attempt_count < \(maximumPodcastTranscriptCleanupAttempts)
+                    AND c.attempt_count < \(Self.maximumPodcastTranscriptCleanupAttempts)
               )
             ORDER BY s.date_added DESC, s.id
         """) { stmt in
