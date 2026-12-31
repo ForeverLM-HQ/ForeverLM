@@ -7248,6 +7248,7 @@ ForeverLM follows [semantic versioning](https://semver.org) against its public s
 
 ## Unreleased
 
+- **Claude stops only once a Claude limit is reached.** It was refused when the most an answer could cost didn't fit any more, which with a long chat was many dollars early. The answer that reaches the limit can now end somewhat above it.
 - **A canvas opens on its cards.** When stacks stood too far apart to show whole, the canvas opened on the empty space between them, and **Back to Content** went there too. Both now go to where most cards are.
 - **A stack added beside a wide one moves clear by itself.** It used to push everything on its right along, again with each stack added, until the rest of the canvas was far out of sight.
 - **In podcast transcripts, a passage stands under the person who says it.** Older formatting could write a second name inside somebody's turn, so that part of a host's introduction or answer stood under the guest. Those episodes are corrected once after the update, from the audio's own speakers. Not a word of a transcript changes.
