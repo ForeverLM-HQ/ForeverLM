@@ -258,12 +258,13 @@ extension MCPToolRegistry {
             ),
             MCPToolDef(
                 name: "extract_video_slides",
-                description: "Capture a library video's slide frames so they can be shown and read, without reading them for cited papers. ForeverLM on the Mac takes a talk's slides by itself after its transcript arrives, or when the video is opened, and skips a video that shows none; call this when they are not there yet, or for a video it skipped (it downloads storyboards and streams parts of the video, so it takes longer on a long talk). Idempotent — a video that already has frames just reports how many. Makes no model calls. Follow with scan_video_for_cited_papers to read the captured slides for the papers they cite. Pass cuts to cut the slides of a captured video out by eye, when a frame shows a room, a speaker or a webcam around the slide: look at the frames with show_source_image (whole true with sheet, then with slide), and name for each range of slides its corners, or that the whole frame is the slide, or that it shows no slide. Slides not named stay as they are; the whole frames are kept, so a cut can be corrected.",
+                description: "Capture a library video's slide frames so they can be shown and read, without reading them for cited papers. ForeverLM on the Mac takes a talk's slides by itself after its transcript arrives, or when the video is opened, and skips a video that shows none; call this when they are not there yet, or for a video it skipped (it downloads storyboards and streams parts of the video, so it takes longer on a long talk). Idempotent — a video that already has frames just reports how many. Makes no model calls. Follow with scan_video_for_cited_papers to read the captured slides for the papers they cite. Pass cuts to cut the slides of a captured video out by eye, when a frame shows a room, a speaker or a webcam around the slide: look at the frames with show_source_image (whole true with sheet, then with slide), and name for each range of slides its corners, or that the whole frame is the slide, or that it shows no slide. Slides not named stay as they are; the whole frames are kept, so a cut can be corrected. A slide that builds up step by step is one slide, its last step: ForeverLM sees to that by itself, and join_steps, or one_slide in cuts, does it where it was missed.",
                 inputSchema: [
                     "type": "object",
                     "properties": [
                         "source_id": ["type": "string", "description": "Video source ID"],
                         "find_slides": ["type": "boolean", "description": "Find the slide in every frame of a captured video that cuts does not name, and cut it out. A first go, which can be wrong: look at the deck afterwards (show_source_image with sheet) and correct it with cuts."],
+                        "join_steps": ["type": "boolean", "description": "Find the slides of a captured video that build up step by step, and keep only the last step of each, on screen as long as all its steps were."],
                         "cuts": [
                             "type": "array",
                             "description": "Cut a captured deck: one entry a camera shot.",
@@ -274,6 +275,7 @@ extension MCPToolRegistry {
                                     "corners": ["type": "array", "items": ["type": "number"], "description": "Where the slide's corners are, as 8 fractions of the frame from its top left: x, y of the top left, top right, bottom right and bottom left corner. The slide is squared up."] as [String: Any],
                                     "whole": ["type": "boolean", "description": "The whole frame is the slide; also takes a cut back."],
                                     "no_slide": ["type": "boolean", "description": "These frames show only people, a room or a title of the event: leave them out."],
+                                    "one_slide": ["type": "boolean", "description": "These are the steps of one slide that builds up: keep the last one. A step named again with whole or corners is a slide of its own again."],
                                 ] as [String: Any],
                                 "required": ["slides"],
                             ] as [String: Any],

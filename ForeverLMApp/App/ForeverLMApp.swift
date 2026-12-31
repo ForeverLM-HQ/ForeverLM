@@ -753,6 +753,7 @@ struct ForeverLMApp: App {
                             await studioViewModel.runCanonicalContentCleanup()
                             studioViewModel.kickSourceEmbeddingIndexing()
                             if SlideDeckCutting.cutsStoredTalks { await studioViewModel.cutOutSlidesOfStoredTalks() }
+                            await studioViewModel.joinSlideStepsOfStoredTalks()
                             studioViewModel.linkPapersOnSlidesSoon()
                             await studioViewModel.captureSlidesOfStoredTalks()
                         }
@@ -763,6 +764,7 @@ struct ForeverLMApp: App {
                     guard studioViewModel.hasCompletedInitialQueueLoad, !UITestConfiguration.isUITesting,
                           (try? await Task.sleep(for: .seconds(60))) != nil else { return }
                     if SlideDeckCutting.cutsStoredTalks { await studioViewModel.cutOutSlidesOfStoredTalks() }
+                    await studioViewModel.joinSlideStepsOfStoredTalks()
                     studioViewModel.linkPapersOnSlidesSoon()
                     await studioViewModel.captureSlidesOfStoredTalks()
                 }

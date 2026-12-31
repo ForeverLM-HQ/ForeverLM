@@ -70,7 +70,7 @@ extension StudioViewModel {
         guard let current = await storage.loadSourceContent(sourceID),
               SlideFrameExtraction.containsSlideSection(current), !current.contains(SlideDeckCutting.marker) else { return }
         do {
-            try await saveCutDeck(changes, of: slides, sourceID: sourceID, content: current)
+            try await saveCutDeck(changes, of: slides, sourceID: sourceID, content: current, stepsJoined: true)
         } catch {
             capture.uncut.insert(sourceID)
             slideCuttingLogger.error("The cut deck of \(sourceID, privacy: .public) could not be saved: \(error.localizedDescription, privacy: .public)")
@@ -127,7 +127,9 @@ extension StudioViewModel {
             verdicts[frame.index] ?? (frame.isNonSlide ? .notSlide : frame.cut.map { .cut($0) } ?? .whole)
         }
         let paths = here.map(\.imagePath)
-        var changes = await Task.detached(priority: .userInitiated) { SlideDeckCutting.cutFrames(at: paths) { _, _ in decided } }.value
+        var changes = await Task.detached(priority: .userInitiated) {
+            SlideDeckCutting.cutFrames(at: paths, joinsSteps: judged) { _, _ in decided }
+        }.value
         for frame in frames where changes[frame.imagePath] == nil && verdicts[frame.index] == .notSlide {
             changes[frame.imagePath] = SlideDeckCutting.Change(isSlide: false)
         }
@@ -136,27 +138,144 @@ extension StudioViewModel {
         guard let current = await storage.loadSourceContent(sourceID), SlideFrameExtraction.containsSlideSection(current) else {
             throw SlideCuttingError.noSlides
         }
-        let text = try await saveCutDeck(changes, of: frames, sourceID: sourceID, content: current, shownAgain: shownAgain)
+        let text = try await saveCutDeck(changes, of: frames, sourceID: sourceID, content: current, shownAgain: shownAgain, stepsJoined: judged)
         return SlideFrameExtraction.containsSlideSection(text) ? YouTubeSlideContentParser.parse(text).displaySlides.count : 0
     }
 
+    // MARK: Slides that build up
+
+    /// Goes through the decks already in the library, newest first, and keeps only the last
+    /// step of each slide that builds up (`SlideDeckCutting.joined`). Works from the pictures
+    /// on this Mac. A deck that is done says so in its own text.
+    func joinSlideStepsOfStoredTalks() async {
+        let capture = automaticSlideCapture
+        guard hasCompletedInitialQueueLoad, !capture.isJoiningSteps else { return }
+        capture.isJoiningSteps = true
+        defer { capture.isJoiningSteps = false }
+
+        let talks = articles.filter {
+            $0.teamID == nil && $0.state == .ready && !capture.unjoined.contains($0.id)
+                && Self.supportsSlideExtraction($0) && !isSourceHidden($0)
+        }.sorted { $0.dateAdded > $1.dateAdded }.map(\.id)
+        guard !talks.isEmpty else { return }
+        let left: [String]
+        do {
+            let withoutDeck = Set(try await storage.sourceIDs(talks, withTextLacking: SlideFrameExtraction.slideSectionHeader))
+            left = try await storage.sourceIDs(talks, withTextLacking: SlideDeckCutting.stepsMarker).filter { !withoutDeck.contains($0) }
+        } catch {
+            slideCuttingLogger.error("Decks to join steps in could not be listed: \(error.localizedDescription, privacy: .public)")
+            return
+        }
+        guard !left.isEmpty else { return }
+        slideCuttingLogger.notice("Looking for slides that build up in \(left.count) stored deck(s)")
+        for id in left {
+            while !capture.mayJoinSteps() {
+                guard (try? await Task.sleep(for: AutomaticSlideCapture.waitForRoom)) != nil else { return }
+            }
+            // A quiz under way in a chat names slides by number: that deck waits.
+            let state = SiteRecallState(storedValue: Preferences.value(Prefs.Families.siteRecall.key(id)))
+            if state.entries.values.contains(where: { $0.lastReviewed > Date(timeIntervalSinceNow: -7_200) }) { continue }
+            do {
+                _ = try await joinSlideSteps(of: id)
+            } catch {
+                capture.unjoined.insert(id)
+                slideCuttingLogger.info("\(id, privacy: .public) keeps its steps: \(error.localizedDescription, privacy: .public)")
+            }
+            // The library is saved and synced once a deck; not all in one go.
+            guard (try? await Task.sleep(for: capture.pauseBetweenDecks)) != nil else { return }
+        }
+        slideCuttingLogger.notice("Went through the stored decks for slides that build up")
+    }
+
+    /// Makes each slide of a stored deck that builds up one slide, its last step, on screen
+    /// as long as all its steps were. `named` are the steps as someone who looked says, by
+    /// slide number; without it they are found. Quiz scores and links of the steps lead to
+    /// the slide that stays. Returns the slides the deck shows now.
+    func joinSlideSteps(of sourceID: String, named: [[Int]]? = nil) async throws -> Int {
+        let capture = automaticSlideCapture
+        guard capture.cutting.insert(sourceID).inserted else { throw SlideCuttingError.busy }
+        defer { capture.cutting.remove(sourceID) }
+        guard let content = await storage.loadSourceContent(sourceID), SlideFrameExtraction.containsSlideSection(content) else {
+            throw SlideCuttingError.noSlides
+        }
+        let slides = YouTubeSlideContentParser.parse(content).slides.filter { !$0.isNonSlide }
+        let steps: [String: String]
+        if let named {
+            let byNumber = Dictionary(slides.map { ($0.index, $0.imagePath) }, uniquingKeysWith: { first, _ in first })
+            let unknown = Set(named.joined()).subtracting(byNumber.keys)
+            guard unknown.isEmpty else { throw SlideCuttingError.unknownFrames(unknown.sorted()) }
+            steps = named.reduce(into: [:]) { steps, numbers in
+                guard let last = numbers.max().flatMap({ byNumber[$0] }) else { return }
+                for path in numbers.compactMap({ byNumber[$0] }) where path != last { steps[path] = last }
+            }
+        } else {
+            let paths = slides.map(\.imagePath)
+            let looks = await Task.detached(priority: .utility) {
+                paths.map { path in
+                    autoreleasepool { SlideDeckCutting.picture(at: path, whole: false).flatMap(SlideDeckCutting.StepLook.init) }
+                }
+            }.value
+            // Pictures this Mac does not have say nothing about the talk.
+            guard 2 * looks.filter({ $0 != nil }).count > slides.count else {
+                throw SlideCuttingError.missingPictures(zip(slides, looks).filter { $1 == nil }.map { slide, _ in slide.index })
+            }
+            steps = await Task.detached(priority: .utility) { SlideDeckCutting.joined(Array(zip(paths, looks)).map { (path: $0.0, look: $0.1) }) }.value
+        }
+        let cuts = Dictionary(slides.map { ($0.imagePath, $0.cut) }, uniquingKeysWith: { first, _ in first })
+        var changes: [String: SlideDeckCutting.Change] = [:]
+        for (step, last) in steps {
+            changes[step] = .init(cut: cuts[step] ?? nil, repeatOf: last)
+            changes[last] = .init(cut: cuts[last] ?? nil)
+        }
+        // The text can have changed meanwhile (its chapters, a paper scan).
+        guard let current = await storage.loadSourceContent(sourceID), SlideFrameExtraction.containsSlideSection(current) else {
+            throw SlideCuttingError.noSlides
+        }
+        let text = try await saveCutDeck(changes, of: slides, sourceID: sourceID, content: current, stepsJoined: true, redraws: false)
+        return YouTubeSlideContentParser.parse(text).displaySlides.count
+    }
+
+    /// The scores of a talk's slides are kept by the second each came up. A slide that now
+    /// stands for others, or came up earlier with them, takes their scores along.
+    private func moveScores(of sourceID: String, _ changes: [String: SlideDeckCutting.Change], from before: String, to after: String) {
+        let key = Prefs.Families.siteRecall.key(sourceID)
+        let state = SiteRecallState(storedValue: Preferences.value(key))
+        guard !state.isEmpty else { return }
+        let now = Dictionary(YouTubeSlideContentParser.parse(after).slides.map { ($0.imagePath, $0) }, uniquingKeysWith: { first, _ in first })
+        func entryKey(_ slide: YouTubeSlideFrameContext) -> String {
+            SiteRecallState.entryKey(page: SiteFilePath.entryFile, figureID: SlideSet.token(ofFrame: slide.timeSeconds, index: slide.index))
+        }
+        var moved: [String: String] = [:]
+        for slide in YouTubeSlideContentParser.parse(before).slides where !slide.isNonSlide {
+            guard let kept = now[changes[slide.imagePath]?.repeatOf ?? slide.imagePath] else { continue }
+            if entryKey(kept) != entryKey(slide) { moved[entryKey(slide)] = entryKey(kept) }
+        }
+        let next = state.moving(moved)
+        guard next != state else { return }
+        Preferences.set(next.storedValue, for: key)
+        siteRecallGeneration += 1
+    }
+
     /// Writes what became of a deck's frames into its text, and brings along what was
-    /// made of them. Returns the new text.
+    /// made of them. `redraws` is false where no picture changed. Returns the new text.
     @discardableResult
     private func saveCutDeck(
         _ changes: [String: SlideDeckCutting.Change],
         of slides: [YouTubeSlideFrameContext],
         sourceID: String,
         content: String,
-        shownAgain: Set<String> = []
+        shownAgain: Set<String> = [],
+        stepsJoined: Bool = false,
+        redraws: Bool = true
     ) async throws -> String {
         guard let index = articles.firstIndex(where: { $0.id == sourceID }) else { throw SlideCuttingError.noSlides }
-        let applied = SlideDeckCutting.applying(changes, to: content, shownAgain: shownAgain)
+        let applied = SlideDeckCutting.applying(changes, to: content, shownAgain: shownAgain, stepsJoined: stepsJoined)
         let text = applied ?? StoredSlideFrames.removed(from: content)
         var saved = articles[index]
         saved.content = text
         saved.wordCount = text.split(separator: " ").count
         try await storage.saveSourceKeepingDerivedData(saved)
+        moveScores(of: sourceID, changes, from: content, to: text)
         if applied == nil, YouTubeTranscriptService.isYouTubeURL(saved.url) { Self.rememberVideoWithoutSlides(sourceID) }
         if let index = articles.firstIndex(where: { $0.id == sourceID }) {
             // A video nobody has open keeps its text on disk only.
@@ -165,7 +284,7 @@ extension StudioViewModel {
         }
         let before = Dictionary(slides.map { ($0.imagePath, $0.cut) }, uniquingKeysWith: { first, _ in first })
         let redrawn = slides.filter { slide in
-            guard let change = changes[slide.imagePath], change.isShown else { return false }
+            guard redraws, let change = changes[slide.imagePath], change.isShown else { return false }
             return change.cut != nil || before[slide.imagePath] != .some(nil)
         }
         slideCuttingLogger.info("\(sourceID, privacy: .public): \(changes.count) frame(s), \(redrawn.count) redrawn, \(changes.values.filter { !$0.isSlide }.count) without a slide, \(changes.values.filter { $0.repeatOf != nil }.count) repeated")
@@ -181,13 +300,11 @@ extension StudioViewModel {
     private func updateCutPictures(of frames: [YouTubeSlideFrameContext], sourceID: String) async {
         do {
             let made = try await storage.loadSlides().filter { $0.sourceIDs.contains(sourceID) }
-            let byKey = Dictionary(frames.enumerated().map { offset, frame in
-                (DeckSlide(sourceID: sourceID, number: offset + 1, place: .frame(frame), text: "").key, frame)
-            }, uniquingKeysWith: { first, _ in first })
             var changed = false
             for slide in made {
                 guard let page = try await storage.readLocalSiteFile(artifactID: slide.id, path: SiteFilePath.entryFile),
-                      let key = DeckSlidePage.key(inHTML: String(decoding: page, as: UTF8.self)), let frame = byKey[key] else { continue }
+                      let key = DeckSlidePage.key(inHTML: String(decoding: page, as: UTF8.self)), key.hasPrefix(sourceID + "#"),
+                      let frame = YouTubeSlideFrameContext.frame(at: String(key.dropFirst(sourceID.count + 1)), in: frames) else { continue }
                 let deckSlide = DeckSlide(sourceID: sourceID, number: 1, place: .frame(frame), text: "")
                 guard let picture = await Task.detached(priority: .utility, operation: { DeckSlidePicture.file(of: deckSlide) }).value else { continue }
                 try await storage.replaceSlidePicture(slideID: slide.id, path: picture.path, data: picture.data)

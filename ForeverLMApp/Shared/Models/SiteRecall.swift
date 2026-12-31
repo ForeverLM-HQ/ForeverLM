@@ -144,13 +144,27 @@ struct SiteRecallState: Equatable, Sendable {
         let days = calendar.dateComponents([.day], from: calendar.startOfDay(for: last), to: due).day ?? 1
         var entry = Entry(intervalDays: min(365, max(1, days)), due: due, reviews: schedule.repetitionCount,
                           lapses: schedule.lapseCount, lastReviewed: last, lastGrade: lastGrade)
-        if let held = entries[key] {
-            let sooner = held.due <= entry.due ? held : entry, later = held.lastReviewed >= entry.lastReviewed ? held : entry
-            entry = Entry(intervalDays: sooner.intervalDays, due: sooner.due, reviews: held.reviews + entry.reviews,
-                          lapses: held.lapses + entry.lapses, lastReviewed: later.lastReviewed, lastGrade: later.lastGrade)
-        }
+        if let held = entries[key] { entry = Self.joined(held, entry) }
         var next = entries
         next[key] = entry
+        return SiteRecallState(entries: next)
+    }
+
+    /// Two schedules of what is now one thing: the counts add up and the sooner day wins.
+    private static func joined(_ held: Entry, _ entry: Entry) -> Entry {
+        let sooner = held.due <= entry.due ? held : entry, later = held.lastReviewed >= entry.lastReviewed ? held : entry
+        return Entry(intervalDays: sooner.intervalDays, due: sooner.due, reviews: held.reviews + entry.reviews,
+                     lapses: held.lapses + entry.lapses, lastReviewed: later.lastReviewed, lastGrade: later.lastGrade)
+    }
+
+    /// The schedules under new keys, as a talk's slides get when some of them become one
+    /// (`SlideDeckCutting.joined`). `keys` gives the new key by the old one; all move at once.
+    func moving(_ keys: [String: String]) -> SiteRecallState {
+        var next: [String: Entry] = [:]
+        for (key, entry) in entries {
+            let place = keys[key] ?? key
+            next[place] = next[place].map { Self.joined($0, entry) } ?? entry
+        }
         return SiteRecallState(entries: next)
     }
 

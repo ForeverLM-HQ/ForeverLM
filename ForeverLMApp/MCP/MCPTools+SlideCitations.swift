@@ -712,12 +712,15 @@ extension MCPDataStore {
 
     /// `extract_video_slides` with `cuts`: the slides of a captured deck cut out as someone
     /// who looked at its frames says.
-    func cutVideoSlides(sourceID rawSourceID: String, cuts: Any?, judged: Bool) async throws -> String {
-        let verdicts = try cuts.map { try Self.slideCuts($0) } ?? [:]
+    func cutVideoSlides(sourceID rawSourceID: String, cuts: Any?, judged: Bool, joinsSteps: Bool = false) async throws -> String {
+        let (verdicts, builds) = try cuts.map { try Self.slideCutsAndBuilds($0) } ?? ([:], [])
         guard let id = try await notebookFileStorage.resolveSourceID(forLinkToken: rawSourceID) else {
             throw MCPError.notFound("No source has source_id \(rawSourceID).")
         }
-        let shown = try await Self.cutSlides(of: id, as: verdicts, judged: judged)
+        var shown = 0
+        if !verdicts.isEmpty || judged { shown = try await Self.cutSlides(of: id, as: verdicts, judged: judged) }
+        if !builds.isEmpty { shown = try await Self.joinSlideSteps(of: id, named: builds) }
+        if joinsSteps { shown = try await Self.joinSlideSteps(of: id, named: nil) }
         return try jsonString([
             "source_id": id,
             "slide_count": shown,
@@ -732,17 +735,27 @@ extension MCPDataStore {
         try await AppModelBridge.requireStudio().cutSlides(of: sourceID, as: verdicts, judged: judged)
     }
 
+    @MainActor
+    private static func joinSlideSteps(of sourceID: String, named: [[Int]]?) async throws -> Int {
+        try await AppModelBridge.requireStudio().joinSlideSteps(of: sourceID, named: named)
+    }
+
     /// `[{"slides": "1-4,7", "corners": [x, y, …]}, {"slides": "5", "no_slide": true}, {"slides": "6", "whole": true}]`.
-    static func slideCuts(_ raw: Any) throws -> [Int: SlideCutout.Verdict] {
+    static func slideCuts(_ raw: Any) throws -> [Int: SlideCutout.Verdict] { try slideCutsAndBuilds(raw).cuts }
+
+    /// The same, with the entries `{"slides": "6-8", "one_slide": true}`: the steps of one slide.
+    static func slideCutsAndBuilds(_ raw: Any) throws -> (cuts: [Int: SlideCutout.Verdict], builds: [[Int]]) {
         var raw = raw
         if let text = raw as? String, let parsed = try? JSONSerialization.jsonObject(with: Data(text.utf8)) { raw = parsed }
         guard let entries = raw as? [[String: Any]], !entries.isEmpty else {
-            throw MCPError.invalidInput("cuts must be a list of {slides, corners | whole | no_slide}.")
+            throw MCPError.invalidInput("cuts must be a list of {slides, corners | whole | no_slide | one_slide}.")
         }
-        var verdicts: [Int: SlideCutout.Verdict] = [:]
+        var verdicts: [Int: SlideCutout.Verdict] = [:], builds: [[Int]] = []
         for entry in entries {
-            let verdict: SlideCutout.Verdict
-            if entry["no_slide"] as? Bool == true {
+            let verdict: SlideCutout.Verdict?
+            if entry["one_slide"] as? Bool == true {
+                verdict = nil
+            } else if entry["no_slide"] as? Bool == true {
                 verdict = .notSlide
             } else if entry["whole"] as? Bool == true {
                 verdict = .whole
@@ -762,15 +775,21 @@ extension MCPDataStore {
             let slides = (entry["slides"] as? String) ?? (entry["slides"] as? NSNumber)?.stringValue ?? ""
             let parts = slides.split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }
             guard !parts.isEmpty else { throw MCPError.invalidInput("Each cut needs slides, such as 1-4,7.") }
+            var named: [Int] = []
             for part in parts {
                 let ends = part.split(separator: "-").compactMap { Int($0.trimmingCharacters(in: .whitespaces)) }
                 guard let first = ends.first, let last = ends.last, ends.count <= 2, first >= 1, last >= first, last <= 5_000 else {
                     throw MCPError.invalidInput("'\(part)' is no slide number or range.")
                 }
-                for number in first...last { verdicts[number] = verdict }
+                named += first...last
+            }
+            if let verdict {
+                for number in named { verdicts[number] = verdict }
+            } else {
+                builds.append(named)
             }
         }
-        return verdicts
+        return (verdicts, builds)
     }
 
     // MARK: scan_video_for_cited_papers
