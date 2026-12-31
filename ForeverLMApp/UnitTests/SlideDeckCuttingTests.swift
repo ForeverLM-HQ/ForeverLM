@@ -371,6 +371,7 @@ struct TalkPartTests {
         "1 We exercised the mice for two weeks",
         TalkPartTests.answer.replacingOccurrences(of: "30", with: "45"),
         "Here are the points:\n" + TalkPartTests.answer,
+        TalkPartTests.answer.replacingOccurrences(of: "Patients with mutated genomes show the opposite: fragmented networks", with: "Customers of the bakery noticed cheaper bread behind lower shelves"),
     ])
     func refuses(answer: String) {
         #expect(throws: TalkPart.Unusable.self) { try Self.part.read(answer) }
