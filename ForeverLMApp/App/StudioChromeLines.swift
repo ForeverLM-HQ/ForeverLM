@@ -728,31 +728,36 @@ struct KeptPlaces<Place: Hashable, Content: View>: View {
 extension View {
     /// On what a `ScrollView` scrolls: keeps where it is scrolled to, for a
     /// restart to scroll it there again. `key` names the list in its window.
-    func remembersScroll(_ key: String) -> some View {
-        modifier(RemembersScroll(key: key))
+    /// An empty key keeps nothing. `holds` keeps the place for a few seconds
+    /// where rows get their heights late, as a chat's do.
+    func remembersScroll(_ key: String, holds: Bool = false) -> some View {
+        modifier(RemembersScroll(key: key, holds: holds))
     }
 }
 
 private struct RemembersScroll: ViewModifier {
     let key: String
+    let holds: Bool
     @Environment(StudioWindowState.self) private var windowState: StudioWindowState?
 
     func body(content: Content) -> some View {
         let revision = windowState?.resumeRevision ?? 0
         content.background {
-            ScrollMemory(key: key, windowState: windowState, revision: revision).accessibilityHidden(true)
+            ScrollMemory(key: key, holds: holds, windowState: windowState, revision: revision).accessibilityHidden(true)
         }
     }
 }
 
 private struct ScrollMemory: NSViewRepresentable {
     let key: String
+    let holds: Bool
     let windowState: StudioWindowState?
     let revision: Int
 
     func makeNSView(context: Context) -> ScrollMemoryView { ScrollMemoryView() }
 
     func updateNSView(_ view: ScrollMemoryView, context: Context) {
+        view.holds = holds
         view.follow(
             key: key, in: windowState, revision: revision,
             isShown: context.environment.studioPaneTabIsShown
@@ -763,6 +768,7 @@ private struct ScrollMemory: NSViewRepresentable {
 }
 
 private final class ScrollMemoryView: NSView {
+    var holds = false
     private var key = ""
     private weak var windowState: StudioWindowState?
     private var revision = -1
@@ -799,7 +805,7 @@ private final class ScrollMemoryView: NSView {
             if Task.isCancelled { return }
         }
         guard let scrollView else { return }
-        if let top = windowState?.takeResumedMark(key).flatMap(Double.init), top > 0 { await scroll(scrollView, to: top) }
+        if !key.isEmpty, let top = windowState?.takeResumedMark(key).flatMap(Double.init), top > 0 || holds { await scroll(scrollView, to: top) }
         guard !Task.isCancelled, observers.isEmpty else { return }
         scrollView.contentView.postsBoundsChangedNotifications = true
         observers.append(NotificationCenter.default.addObserver(
@@ -810,7 +816,7 @@ private final class ScrollMemoryView: NSView {
     }
 
     private func note() {
-        guard isShown, let scrollView else { return }
+        guard isShown, !key.isEmpty, let scrollView else { return }
         windowState?.noteViewMark(key, "\(Double(scrollView.contentView.bounds.minY.rounded()))")
     }
 
@@ -821,15 +827,30 @@ private final class ScrollMemoryView: NSView {
         let hand = NotificationCenter.default.addObserver(
             forName: NSScrollView.willStartLiveScrollNotification, object: scrollView, queue: .main
         ) { [weak self] _ in MainActor.assumeIsolated { self?.tookOver = true } }
-        defer { NotificationCenter.default.removeObserver(hand) }
+        // A mouse wheel starts no live scroll.
+        let wheel = NSEvent.addLocalMonitorForEvents(matching: .scrollWheel) { [weak self] event in
+            MainActor.assumeIsolated {
+                if let self, let scrollView = self.scrollView, event.window === scrollView.window,
+                   scrollView.bounds.contains(scrollView.convert(event.locationInWindow, from: nil)) { self.tookOver = true }
+            }
+            return event
+        }
+        defer {
+            NotificationCenter.default.removeObserver(hand)
+            if let wheel { NSEvent.removeMonitor(wheel) }
+        }
+        var held = 0
         for _ in 0..<150 {
             guard !Task.isCancelled, !tookOver else { return }
             let clip = scrollView.contentView
             if let document = scrollView.documentView, document.frame.height - clip.bounds.height >= top - 1 {
-                clip.scroll(to: CGPoint(x: clip.bounds.minX, y: top))
-                scrollView.reflectScrolledClipView(clip)
+                if abs(clip.bounds.minY - top) > 0.5 {
+                    clip.scroll(to: CGPoint(x: clip.bounds.minX, y: top))
+                    scrollView.reflectScrolledClipView(clip)
+                }
                 windowState?.noteViewMark(key, "\(top)")
-                return
+                held += 1
+                if !holds || held >= 30 { return }
             }
             try? await Task.sleep(for: .milliseconds(100))
         }
