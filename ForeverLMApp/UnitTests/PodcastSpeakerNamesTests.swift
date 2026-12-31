@@ -280,9 +280,14 @@ struct PodcastSpeakerNamesTests {
         let defaults = try #require(UserDefaults(suiteName: name))
         defer { defaults.removePersistentDomain(forName: name) }
         try await storage.saveTranscript("agi", text, allowsShorterTranscript: true)
-        #expect(await service(storage) { "{}" }.removeLabelsInsideTurns(defaults: defaults) == ["agi"])
+        let (first, second) = await Preferences.$binding.withValue(PreferenceStorageBinding(backing: defaults)) {
+            let first = await service(storage) { "{}" }.removeLabelsInsideTurns()
+            let second = await service(storage) { "{}" }.removeLabelsInsideTurns()
+            return (first, second)
+        }
+        #expect(first == ["agi"])
         #expect(try await storage.performStoreWork { try $0.loadSourceContent("agi") } == corrected)
-        #expect(await service(storage) { "{}" }.removeLabelsInsideTurns(defaults: defaults).isEmpty)
+        #expect(second.isEmpty)
     }
 
     @Test("An answer that can't be read is tried again later, and the transcript stays")
