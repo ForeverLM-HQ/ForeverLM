@@ -788,20 +788,14 @@ extension StudioViewModel {
     /// candidate was a duplicate of something in the library. Addresses are compared on
     /// their normalized form, the key the library dedups on: a Substack post linked with
     /// its tracking parameters is the post the library saved without them.
+    ///
+    /// Asked of the table built once per articles revision (`librarySourceID(forURL:)`), never of
+    /// every article: a pass over slides asks for each paper it finds, and reading a DOI out of
+    /// every article's address for each held the main thread for 14 seconds (1.7.44).
     private func importedSourceID(for paper: VideoCitedPaper, url: String) -> String? {
-        if let exact = articles.first(where: { $0.url == url }) {
-            return exact.id
-        }
-        let normalized = URLNormalizer.normalize(url)
-        if let sameAddress = articles.first(where: { URLNormalizer.normalize($0.url) == normalized }) {
-            return sameAddress.id
-        }
-        guard let doi = paper.doi else { return nil }
-        let target = Self.normalizeDOI(doi)
-        return articles.first { article in
-            guard let existing = PaperService.extractDOI(from: article.url) else { return false }
-            return Self.normalizeDOI(existing) == target
-        }?.id
+        if let id = librarySourceID(forURL: url) { return id }
+        guard let doi = paper.doi, !doi.isEmpty else { return nil }
+        return librarySourceID(forURL: "https://doi.org/\(Self.normalizeDOI(doi))")
     }
 }
 
