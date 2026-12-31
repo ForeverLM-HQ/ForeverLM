@@ -927,7 +927,7 @@ struct SourceReaderPanel: View {
                 Color.clear.bookContentsPopover(
                     isPresented: $isBookContentsPresented,
                     navigation: bookNavigationBridge.navigation,
-                    navigate: bookNavigationBridge.navigate(to:),
+                    navigate: { bookNavigationBridge.navigate(to: $0) },
                     logListened: logBookItemsAsListened,
                     goToPage: bookGoToPage
                 )
@@ -1430,7 +1430,7 @@ struct SourceReaderPanel: View {
            let current = navigation.currentItem, readerChapterSource(for: current)?.id == finished.id,
            let nextItem = navigation.nextItem,
            let next = readerChapterSource(for: nextItem) {
-            bookNavigationBridge.navigate(to: nextItem)
+            bookNavigationBridge.navigate(to: nextItem, isStep: false)
             return next
         }
         guard let group = finished.parentGroup else { return nil }
