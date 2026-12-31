@@ -54,6 +54,7 @@ struct StudioLastSessionTests {
         )
         #expect(!placement.returnsToFullScreen(on: "left"))
         placement.isFullScreen = true
+        placement.isMinimized = true
         let kept = try JSONDecoder().decode(StudioWindowPlacement.self, from: JSONEncoder().encode(placement))
         #expect(kept == placement)
         #expect(kept.returnsToFullScreen(on: "left"))
@@ -62,6 +63,7 @@ struct StudioLastSessionTests {
         // Kept by a version that did not write it.
         let older = Data(#"{"displayIndex":0,"normalizedX":0,"normalizedY":0,"normalizedWidth":1,"normalizedHeight":1}"#.utf8)
         #expect(try JSONDecoder().decode(StudioWindowPlacement.self, from: older).isFullScreen == nil)
+        #expect(try JSONDecoder().decode(StudioWindowPlacement.self, from: older).isMinimized == nil)
     }
 
     @Test("the last session's windows come back, and one window changes nothing")
