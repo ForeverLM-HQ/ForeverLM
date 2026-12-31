@@ -128,7 +128,7 @@ extension StudioViewModel {
                 }
                 try await storage.saveVideoCitedPaper(stamped)
             }
-            noteCitedPapersChanged()
+            noteCitedPapersChanged(of: sourceID)
 
             if added == 0 && alreadyHeld == 0 {
                 if candidates.isEmpty {

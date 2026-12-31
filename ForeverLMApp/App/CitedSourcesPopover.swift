@@ -13,7 +13,7 @@ import SwiftUI
 /// The candidates and the scan flag belong to the reader panel, not to this view: the
 /// overflow menu titles its item from them (Find Cited Papers or Find Linked Sources
 /// before a read, the same name with the waiting count after), and the panel reloads them
-/// whenever the view model says the set changed, which is how a scan started from the
+/// whenever the source's papers change, which is how a scan started from the
 /// sidebar shows up here.
 ///
 /// The read reports into the panel's header — reading, then how many it found or why it
@@ -117,5 +117,36 @@ struct CitedSourcesPopover: View {
         }
         papers.wrappedValue = await vm.loadCitedPapers(forSourceID: article.id)
         isScanning.wrappedValue = false
+    }
+}
+
+extension View {
+    /// Keeps `papers` at what a source cites: read when the view shows the source, and again
+    /// each time that source's papers change. Nil reads nothing and empties the list.
+    func readsCitedPapers(of sourceID: String?, into papers: Binding<[VideoCitedPaper]>, vm: StudioViewModel) -> some View {
+        modifier(CitedPapersReading(sourceID: sourceID, papers: papers, vm: vm))
+    }
+}
+
+/// Counts the changes in its own state, so a pass over every talk draws no reader again but
+/// the one whose papers it changed.
+private struct CitedPapersReading: ViewModifier {
+    let sourceID: String?
+    @Binding var papers: [VideoCitedPaper]
+    let vm: StudioViewModel
+
+    @State private var changes = 0
+
+    func body(content: Content) -> some View {
+        content
+            .task(id: "\(sourceID ?? "")#\(changes)") {
+                var read: [VideoCitedPaper] = []
+                if let sourceID { read = await vm.loadCitedPapers(forSourceID: sourceID) }
+                guard !Task.isCancelled, read != papers else { return }
+                papers = read
+            }
+            .onReceive(NotificationCenter.default.publisher(for: StudioViewModel.citedPapersChanged)) { note in
+                if let sourceID, note.object as? String == sourceID { changes += 1 }
+            }
     }
 }

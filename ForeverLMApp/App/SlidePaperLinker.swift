@@ -633,7 +633,7 @@ extension StudioViewModel {
                 try await storage.saveVideoCitedPaper(row)
                 isChanged = true
             }
-            if isChanged { noteCitedPapersChanged() }
+            if isChanged { noteCitedPapersChanged(of: sourceID) }
         } catch {
             slidePaperLogger.error("Papers of \(sourceID, privacy: .public) could not be listed: \(error.localizedDescription, privacy: .public)")
         }

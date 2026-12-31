@@ -883,9 +883,8 @@ struct SourceReaderPanel: View {
     }
 
     /// The overflow button with the cited-sources panel and a book's Contents hung off it.
-    /// The candidates are reloaded whenever the source or the view model's cited-papers
-    /// revision changes, so a read started from the sidebar's context menu shows up in the
-    /// menu title and the list.
+    /// The candidates are reloaded whenever the source or its cited papers change, so a read
+    /// started from the sidebar's context menu shows up in the menu title and the list.
     private func readerOverflowMenuWithCitedPapers(for article: StudioArticle) -> some View {
         let readsCitations = !isDisplayingExternalPage && StudioViewModel.supportsCitedSourceDiscovery(article)
         return readerOverflowMenu(for: article)
@@ -907,13 +906,9 @@ struct SourceReaderPanel: View {
                     isScanning: $isScanningCitedPapers
                 )
             }
-            .task(id: "\(article.id)#\(vm.citedPapersRevision)#\(readsCitations)") {
-                guard readsCitations else {
-                    citedPapers = []
-                    isCitedPapersPresented = false
-                    return
-                }
-                citedPapers = await vm.loadCitedPapers(forSourceID: article.id)
+            .readsCitedPapers(of: readsCitations ? article.id : nil, into: $citedPapers, vm: vm)
+            .onChange(of: readsCitations, initial: true) { _, reads in
+                if !reads { isCitedPapersPresented = false }
             }
     }
 
