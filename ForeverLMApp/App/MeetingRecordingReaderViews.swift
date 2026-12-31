@@ -310,6 +310,7 @@ struct MeetingRecordingReaderView: View {
                     article: article,
                     slides: slideDeck.displaySlides,
                     transcript: TranscriptReaderView.normalizedMeetingTranscript(slideDeck.transcriptContent),
+                    points: slideDeck.points,
                     startSeconds: slideDeckSeconds ?? playhead.time,
                     isQuiz: slideDeckIsQuiz,
                     startNumber: slideDeckNumber,

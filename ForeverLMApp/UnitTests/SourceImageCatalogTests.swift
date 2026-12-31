@@ -186,6 +186,43 @@ struct SourceImageCatalogTests {
         }
     }
 
+    @Test("The words over a slide are whole sentences, also where the captions cut them")
+    func spokenWordsAreWholeSentences() {
+        let slides = [YouTubeSlideFrameContext(
+            index: 3, timeSeconds: 75, windows: [SlideTimeWindow(start: 75, end: 100)], imagePath: "none.jpg", recognizedText: ""
+        )]
+        let spoken = SourceImageCatalog.spokenWords(during: slides, transcript: """
+        [0:39] These are gorgeous. So you see there's alignment between the different
+
+        [1:06] mitochondria, um, which is not random. And uh, it is a little piece
+
+        [1:34] of uh, muscle [clears throat] from a patient. Uh so there there seems
+
+        [2:05] to be a conserved process. If you're lucky, you can see it.
+        """)
+        #expect(SpokenWords.points(in: spoken[3] ?? "") == [
+            "So you see there's alignment between the different mitochondria, which is not random.",
+            "And it is a little piece of muscle from a patient.",
+            "So there seems to be a conserved process.",
+        ])
+    }
+
+    @Test("Points lose the uhs and sounds, and no word that means something")
+    func pointsKeepWhatWasSaid() {
+        #expect(SpokenWords.points(in: "I spend my time >> [clears throat] >> running a lab. Um. Uh-huh, it is 5 um long. You can't see it. >> Okay. >> mRNA is, uh, very very small.") == [
+            "I spend my time running a lab.",
+            "Uh-huh, it is 5 um long. You can't see it.",
+            "Okay.",
+            "mRNA is, very very small.",
+        ])
+        #expect(SpokenWords.points(in: "In complex I, I think the the electrons [inaudible] enter.") == ["In complex I, I think the electrons [inaudible] enter."])
+        #expect(SpokenWords.points(in: "Marcus Lindqvist: Uh, I'm back home\nAnna: Good to hear that from you") == [
+            "Marcus Lindqvist: I'm back home", "Anna: Good to hear that from you",
+        ])
+        #expect(SpokenWords.points(in: "Es geht um das Herz.") == ["Es geht um das Herz."])
+        #expect(SpokenWords.points(in: " [music] ").isEmpty)
+    }
+
     private static let chapterHTML = """
     <?xml version="1.0" encoding="UTF-8"?>
     <html xmlns="http://www.w3.org/1999/xhtml"><head><title>3. Glycolysis</title></head>

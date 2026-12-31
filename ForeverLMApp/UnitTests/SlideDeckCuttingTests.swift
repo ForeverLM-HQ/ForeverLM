@@ -129,6 +129,42 @@ struct SlideDeckCuttingTests {
         #expect(SlideDeckCutting.applying(people, to: before) == nil)
     }
 
+    @Test("A talk's points are kept beside its slides, survive a cut, and each slide shows its own")
+    func talkPoints() throws {
+        let text = """
+        [60-80] Seventy-four features were measured
+        - from the HPA axis
+        - and amino acids
+          - in blood
+        [130-170] Each defect changes the response in kind
+        """
+        let points = try TalkPoint.read(text)
+        #expect(points.map(\.under.count) == [3, 0])
+        #expect(points[0].under.map(\.level) == [1, 1, 2])
+        #expect(TalkPoint.written(points) == text)
+        #expect(throws: TalkPoint.Unreadable.self) { try TalkPoint.read("No time") }
+
+        let frames = (1...2).map {
+            SlideFrameExtraction.SlideFrame(
+                index: $0, timeSeconds: Double($0 * 60), windows: [SlideTimeWindow(start: Double($0 * 60), end: Double($0 * 60 + 60))], localImagePath: "Videos/x/Slides/\($0).jpg"
+            )
+        }
+        let before = Self.storedText(frames)
+        #expect(TalkPoint.storing(points, in: "[0:00] Hello.") == nil)
+        let stored = try #require(TalkPoint.storing(points, in: before))
+        #expect(TalkPoint.storing(points, in: stored) == stored)
+        #expect(!SlideFrameExtraction.assistantFacingContent(stored).contains("Seventy-four"))
+        let cut = try #require(SlideDeckCutting.applying(["Videos/x/Slides/1.jpg": .init(cut: Self.corner)], to: stored))
+        let parsed = YouTubeSlideContentParser.parse(cut)
+        #expect(parsed.points == points)
+        #expect(parsed.transcriptContent == "[0:00] Hello.")
+        let shown = SourceImageCatalog.talkPoints(parsed.points, during: parsed.displaySlides)
+        #expect(shown[1]?.map(\.text) == ["Seventy-four features were measured", "from the HPA axis", "and amino acids", "in blood"])
+        #expect(shown[2]?.map(\.text) == ["Each defect changes the response in kind"])
+        let removed = try #require(TalkPoint.storing([], in: stored))
+        #expect(YouTubeSlideContentParser.parse(removed).points.isEmpty && !removed.contains(TalkPoint.linePrefix))
+    }
+
     @Test("Decks taken before are cut once; an interview loses its slides")
     func storedTalks() async throws {
         let root = Self.temporaryFolder()

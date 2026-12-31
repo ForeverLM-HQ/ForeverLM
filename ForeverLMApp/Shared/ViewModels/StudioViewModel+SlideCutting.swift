@@ -140,6 +140,30 @@ extension StudioViewModel {
         return SlideFrameExtraction.containsSlideSection(text) ? YouTubeSlideContentParser.parse(text).displaySlides.count : 0
     }
 
+    /// Keeps `points` as what was said in a talk, in place of those it has; none takes them
+    /// away. Returns the numbers of the slides shown that no point falls on.
+    func saveTalkPoints(_ points: [TalkPoint], of sourceID: String) async throws -> [Int] {
+        let capture = automaticSlideCapture
+        guard capture.cutting.insert(sourceID).inserted else { throw SlideCuttingError.busy }
+        defer { capture.cutting.remove(sourceID) }
+        guard let content = await storage.loadSourceContent(sourceID),
+              let text = TalkPoint.storing(points, in: content),
+              let index = articles.firstIndex(where: { $0.id == sourceID }) else { throw SlideCuttingError.noSlides }
+        if text != content {
+            var saved = articles[index]
+            saved.content = text
+            saved.wordCount = text.split(separator: " ").count
+            try await storage.saveSourceKeepingDerivedData(saved)
+            if let index = articles.firstIndex(where: { $0.id == sourceID }) {
+                if articles[index].content != nil { articles[index].content = text }
+                articles[index].wordCount = saved.wordCount
+            }
+        }
+        let slides = YouTubeSlideContentParser.parse(text).displaySlides
+        let shown = SourceImageCatalog.talkPoints(points, during: slides)
+        return slides.map(\.index).filter { shown[$0]?.isEmpty ?? true }
+    }
+
     /// Writes what became of a deck's frames into its text, and brings along what was
     /// made of them. Returns the new text.
     @discardableResult

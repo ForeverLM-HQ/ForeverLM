@@ -246,12 +246,14 @@ extension StudioViewModel {
             guard let content = await storage.loadSourceContent(talk) else { continue }
             let isMeeting = articlesById[talk]?.sourceType == .meeting
             let slides = (linked[talk] ?? []).map { (id: $0.id, text: $0.text) }, exact = moments[talk] ?? []
-            let read = await Task.detached(priority: .userInitiated) { () -> (said: [String: String], stays: [String: SlideReview.Stay], whole: String) in
+            let read = await Task.detached(priority: .userInitiated) { () -> (said: [String: String], points: [String: [SpokenPoint]], stays: [String: SlideReview.Stay], whole: String) in
                 let parsed = YouTubeSlideContentParser.parse(content)
                 let transcript = isMeeting ? TranscriptReaderView.normalizedMeetingTranscript(parsed.transcriptContent) : parsed.transcriptContent
                 let frames = parsed.displaySlides
                 let spoken = SourceImageCatalog.spokenWords(during: frames, transcript: transcript)
                 let stood = Self.stays(on: frames, spoken: spoken)
+                let written = SourceImageCatalog.talkPoints(parsed.points, during: frames)
+                var points: [String: [SpokenPoint]] = [:]
                 var said: [String: String] = [:], stays: [String: SlideReview.Stay] = [:]
                 for slide in exact {
                     let frame = frames.first { frame in
@@ -259,6 +261,7 @@ extension StudioViewModel {
                     }
                     if let frame, let words = spoken[frame.index] {
                         said[slide.id] = words
+                        points[slide.id] = written[frame.index]
                         stays[slide.id] = stood[frame.index]
                     }
                 }
@@ -266,12 +269,14 @@ extension StudioViewModel {
                 for frame in frames {
                     guard let id = shown[frame.index], let words = spoken[frame.index] else { continue }
                     said[id] = said[id].map { $0 + " " + words } ?? words
+                    points[id, default: []] += written[frame.index] ?? []
                     if let stay = stood[frame.index] { stays[id] = stays[id]?.adding(stay) ?? stay }
                 }
                 let whole = slides.isEmpty ? "" : YouTubeTranscriptDisplayParser.parse(transcript).segments.map(\.text).joined(separator: " ")
-                return (said, stays, whole)
+                return (said, points, stays, whole)
             }.value
             background.said.merge(read.said) { first, _ in first }
+            background.points.merge(read.points) { first, _ in first }
             background.stays.merge(read.stays) { first, _ in first }
             if !read.whole.isEmpty { background.transcript += (background.transcript.isEmpty ? "" : "\n\n") + read.whole }
         }
