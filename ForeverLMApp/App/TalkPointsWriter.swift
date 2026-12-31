@@ -600,8 +600,11 @@ extension StudioViewModel {
                         config: config,
                         system: TalkPart.instructions,
                         user: request,
-                        maxTokens: 5_000,
+                        maxTokens: 8_000,
                         temperature: 0.2,
+                        // Left to think, a free model does so for ten minutes and more.
+                        allowsReasoningInflation: false,
+                        disablesReasoning: true,
                         allowsResponseCache: false,
                         validateResponse: { _ = try part.read($0) }
                     )
