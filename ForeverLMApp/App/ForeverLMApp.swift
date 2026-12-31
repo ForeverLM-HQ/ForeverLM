@@ -1945,6 +1945,7 @@ final class StudioWorkspaceWindowCoordinator {
                    window.styleMask.contains(.fullScreen) || FullScreenReturn.shared.isWaiting(window) {
                     placement?.isFullScreen = true
                 }
+                if includingContent, entry.window?.isMiniaturized == true { placement?.isMinimized = true }
                 return StudioSavedWorkspaceWindow(
                     snapshot: entry.state.snapshot,
                     placement: placement,
@@ -2087,8 +2088,14 @@ final class StudioWorkspaceWindowCoordinator {
         apply(placement, to: window)
         let placed = window.frame
         Task { [weak self, weak window] in
+            // Once, after SwiftUI has shown it: opened by hand, it stays open.
+            var minimizes = placement.isMinimized == true
             for pause in Self.placementChecks {
                 try? await Task.sleep(for: pause)
+                if minimizes {
+                    minimizes = false
+                    window?.miniaturize(nil)
+                }
                 // A click elsewhere as the app opens only waits; a window that
                 // is somewhere else after the press was moved by hand.
                 var pressed = false
