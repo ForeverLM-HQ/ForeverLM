@@ -860,13 +860,15 @@ enum PodcastSpeakerNameInference {
     /// two numbers often enough (a recorded opening, then the conversation), so
     /// two numbers may share a name. Not when they talk to each other, though,
     /// and not when the name would be the only one in the episode: then the
-    /// answer mixed two people up, and neither keeps it.
+    /// answer mixed two people up, and neither keeps it. The same goes for a
+    /// name that already heads turns: two people under it can't be told apart
+    /// again.
     static func withoutMixedUpNames(_ mapping: [String: String], transcript: String) -> [String: String] {
-        let shared = Dictionary(grouping: mapping.keys) { mapping[$0, default: ""].lowercased() }
-            .values.filter { $0.count > 1 }
-        guard !shared.isEmpty else { return mapping }
+        guard !mapping.isEmpty else { return mapping }
         let speakers = labelledTurns(in: transcript).map(\.speakerID)
         let everyone = Set(speakers)
+        let shared = Dictionary(grouping: everyone.union(mapping.keys)) { (mapping[$0] ?? $0).lowercased() }
+            .values.filter { $0.count > 1 }
         var result = mapping
         for numbers in shared {
             let group = Set(numbers)
@@ -907,7 +909,8 @@ enum PodcastSpeakerNameInference {
         let words = nameWords(
             in: ([title ?? "", withoutSubscriber(showName ?? ""), spokenText(of: transcript)] + usual).joined(separator: "\n")
         )
-        return heedingHosts(found.filter { isMentioned($0.value, among: words) }, transcript: transcript)
+        let named = heedingHosts(found.filter { isMentioned($0.value, among: words) }, transcript: transcript)
+        return withoutMixedUpNames(named, transcript: transcript)
     }
 
     /// `names` with whoever says "I'm your host, X" named X, whatever the model
