@@ -60,7 +60,7 @@ struct SlideDeckBrowser: View {
     @Environment(\.studioPaneTabIsShown) private var paneTabIsShown
     @Environment(\.studioPaneGroupID) private var paneGroupID
     @State private var index: Int
-    @State private var spoken: [Int: String] = [:]
+    @State private var speech: SlideSpeech?
     /// The slide whose words the learner asked to see during a quiz.
     @State private var uncovered: Int?
     /// The papers printed on the slide shown, by its picture.
@@ -205,11 +205,11 @@ struct SlideDeckBrowser: View {
             let areas = await SlidePaperLinker.shared.areas(onPictureAt: slide.imagePath)
             if !Task.isCancelled { papers = (slide.imagePath, areas) }
         }
-        .task(id: transcript.count) {
+        .task(id: [transcript.count, slides.count]) {
             let slides = slides
             let transcript = transcript
-            spoken = await Task.detached(priority: .userInitiated) {
-                SourceImageCatalog.spokenWords(during: slides, transcript: transcript)
+            speech = await Task.detached(priority: .userInitiated) {
+                SlideSpeech(slides: slides, transcript: transcript)
             }.value
         }
         // A deck captured on the other Mac arrives as a listing only, and the
@@ -250,7 +250,7 @@ struct SlideDeckBrowser: View {
             if let slide {
                 SlideExplainMenu { story in
                     vm.inWindow(windowState) {
-                        vm.explainTalk(article, slides: slides, said: spoken, asStory: story, at: shownIndex) { index = $0 }
+                        vm.explainTalk(article, slides: slides, said: speech?.words ?? [:], asStory: story, at: shownIndex) { index = $0 }
                     }
                 } items: { EmptyView() } inChat: {
                     vm.inWindow(windowState) {
@@ -306,7 +306,7 @@ struct SlideDeckBrowser: View {
 
     private func spokenWords(for slide: YouTubeSlideFrameContext) -> some View {
         ScrollView {
-            SpokenWordsView(said: spoken[slide.index] ?? "", points: SourceImageCatalog.talkPoints(points, during: slides)[slide.index] ?? [])
+            SpokenWordsView(said: speech?.words[slide.index] ?? "", points: speech?.points(points)[slide.index] ?? [])
                 .font(.body)
                 .lineSpacing(3)
                 .frame(maxWidth: Self.wordsMaxWidth, alignment: .leading)

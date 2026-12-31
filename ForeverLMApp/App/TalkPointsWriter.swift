@@ -42,9 +42,7 @@ struct TalkPart: Equatable, Sendable {
                 return (start, segment.text)
             }
         guard !segments.isEmpty, !parsed.slides.isEmpty else { return [] }
-        let changes = parsed.displaySlides.flatMap { slide -> [Double] in
-            slide.windows.isEmpty ? [slide.timeSeconds].compactMap { $0 } : slide.windows.map(\.start)
-        }
+        let changes = SlideSpeech(slides: parsed.displaySlides, transcript: parsed.transcriptContent).stretches.map(\.start)
         return parts(of: SpokenWords.timedSentences(segments), slideChanges: changes)
     }
 
