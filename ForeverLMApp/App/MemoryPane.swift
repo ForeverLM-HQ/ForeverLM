@@ -54,6 +54,7 @@ struct MemoryPane: View {
     @State private var slides = SlideReview.Today()
     /// Slides were dealt here: once none is left, and no card, the day is done.
     @State private var hasDealtSlides = false
+    @AppStorage(Prefs.Planner.reviewPlace) private var storedReviewPlace: String?
 
     private var goalTracker: MemoryReviewEngagementTracker { MemoryReviewEngagementTracker.shared }
 
@@ -109,7 +110,16 @@ struct MemoryPane: View {
     /// notebook once that notebook is gone.
     private var scope: MemoryReviewScope { vm.memoryPaneScope(in: windowState) }
 
+    private var reviewPlace: ReviewPlace { storedReviewPlace.flatMap(ReviewPlace.init(rawValue:)) ?? .foreverlm }
+
+    /// The choice of place stands beside the whole day's review, while cards are due in it.
+    private func offersReviewPlace(cardsToday: Int) -> Bool { scope == .allNotebooks && cardsToday > 0 }
+
     private func startReview(cardsToday: Int) {
+        // Claude and ChatGPT ask cards; slides are explained here.
+        if offersReviewPlace(cardsToday: cardsToday), reviewPlace != .foreverlm {
+            return reviewPlace.open(prompt: ReviewPlace.cardsPrompt)
+        }
         vm.inWindow(windowState) {
             guard scope == .allNotebooks, slides.count > 0 else { return vm.startCardReview(scope: scope) }
             hasDealtSlides = true
@@ -295,6 +305,9 @@ struct MemoryPane: View {
                                 startReview(cardsToday: counts.cardsToday)
                             }
                             .accessibilityIdentifier("memory.pane.start")
+                            if offersReviewPlace(cardsToday: counts.cardsToday) {
+                                ReviewPlaceMenu(identifier: "memory.pane.reviewPlace")
+                            }
                         }
                         if offersPractice {
                             MemoryReviewButton(

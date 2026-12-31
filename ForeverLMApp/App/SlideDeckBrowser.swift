@@ -58,6 +58,7 @@ struct SlideDeckBrowser: View {
     @Environment(StudioWindowState.self) private var windowState: StudioWindowState?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.studioPaneTabIsShown) private var paneTabIsShown
+    @Environment(\.studioPaneGroupID) private var paneGroupID
     @State private var index: Int
     @State private var spoken: [Int: String] = [:]
     /// The slide whose words the learner asked to see during a quiz.
@@ -66,6 +67,8 @@ struct SlideDeckBrowser: View {
     @State private var papers: (path: String, areas: [SlidePaperArea]) = ("", [])
     @FocusState private var keysFocused: Bool
     @State private var viewID = UUID()
+    /// The slide alone on the whole display.
+    @State private var fullScreen = SlideFullScreen()
 
     private static let stripThumbWidth: CGFloat = 128
     private static let stripHeight = stripThumbWidth * 9 / 16 + 2 * StudioDesign.Spacing.medium
@@ -132,7 +135,9 @@ struct SlideDeckBrowser: View {
                     SlideDeckImage(slide: slide, maxPixel: 1_920, papers: papers.path == slide.imagePath ? papers.areas : [], openPaper: open)
                         .accessibilityElement(children: .contain)
                         .accessibilityLabel("Slide \(shownIndex + 1) of \(slides.count)")
+                        .onTapGesture(count: 2, perform: showFullScreen)
                         .contextMenu {
+                            Button("Full Screen", action: showFullScreen)
                             Button("Copy Slide") { copy(slide) }
                             canvasMenu(for: slide)
                         }
@@ -165,13 +170,17 @@ struct SlideDeckBrowser: View {
             noteShown()
         }
         .onDisappear {
+            fullScreen.close()
             if windowState?.talkSlideShown?.viewID == viewID { windowState?.talkSlideShown = nil }
         }
         .onChange(of: askID) { _, _ in
             index = SlideDeckPosition.index(number: startNumber, at: startSeconds, in: slides)
             if paneTabIsShown, takesKeys { keysFocused = true }
         }
-        .onChange(of: [shownIndex, slides.count]) { _, _ in noteShown() }
+        .onChange(of: [shownIndex, slides.count]) { _, _ in
+            noteShown()
+            fullScreen.update(slides: slides, index: shownIndex)
+        }
         // Kept behind another tab (`StudioKeptPaneTabs`) it lets go of the keyboard.
         .onChange(of: paneTabIsShown) { _, isShown in
             keysFocused = isShown && takesKeys
@@ -242,6 +251,8 @@ struct SlideDeckBrowser: View {
                 .help("Close the slides and play the talk from this one")
                 .accessibilityIdentifier("studio.reader.slideDeck.play")
             }
+            StudioChromeIconButton(systemImage: "rectangle.inset.filled", label: "Full Screen", action: showFullScreen)
+                .accessibilityIdentifier("studio.reader.slideDeck.fullScreen")
             StudioChromeIconButton(systemImage: "xmark", label: "Close Slides", action: close)
         }
         .padding(.horizontal, StudioDesign.Spacing.medium)
@@ -328,6 +339,10 @@ struct SlideDeckBrowser: View {
         return .handled
     }
 
+    private func showFullScreen() {
+        fullScreen.show(slides: slides, index: shownIndex, onStep: { index = $0 }, openPaper: open)
+    }
+
     /// **Put Slide on Canvas ▸**: it becomes a slide of the library that leads
     /// back to this moment.
     private func canvasMenu(for frame: YouTubeSlideFrameContext) -> some View {
@@ -341,10 +356,14 @@ struct SlideDeckBrowser: View {
         }
     }
 
-    /// In the Reader when the paper is in the library, else on the web.
+    /// In a new tab, so the slides stay as they are: a Reader's when the paper
+    /// is in the library, else the Browser's.
     private func open(_ paper: SlidePaperLink) {
         guard let url = paper.url else { return }
-        SlideLinkOpening.open(url, beside: .library, vm: vm, in: windowState ?? vm.activeWindowState)
+        SlideLinkOpening.open(
+            url, beside: .library, inNewTab: true, paneID: paneGroupID,
+            vm: vm, in: windowState ?? vm.activeWindowState
+        )
     }
 
     private func copy(_ slide: YouTubeSlideFrameContext) {
@@ -356,6 +375,193 @@ struct SlideDeckBrowser: View {
             NSPasteboard.general.clearContents()
             NSPasteboard.general.writeObjects([image])
         }
+    }
+}
+
+/// A talk's slides on the whole display, with nothing around them: no window, menu bar or
+/// strip (product owner, 2026-12-31: "you think these slides can be even more full screen?").
+/// The arrow keys, Space and a click go on; Escape ends it. Moving the pointer shows where
+/// it stands and a way out for a moment.
+@MainActor @Observable
+final class SlideFullScreen {
+    fileprivate(set) var slides: [YouTubeSlideFrameContext] = []
+    fileprivate(set) var index = 0
+    @ObservationIgnored private var window: SlideFullScreenWindow?
+    @ObservationIgnored private var onStep: (Int) -> Void = { _ in }
+    @ObservationIgnored private var leaving: NSObjectProtocol?
+
+    var isShown: Bool { window != nil }
+
+    func show(slides: [YouTubeSlideFrameContext], index: Int, onStep: @escaping (Int) -> Void, openPaper: @escaping (SlidePaperLink) -> Void) {
+        guard !slides.isEmpty, window == nil, let screen = NSApp.keyWindow?.screen ?? NSScreen.main else { return }
+        self.slides = slides
+        self.index = SlideDeckPosition.moved(index, by: 0, count: slides.count)
+        self.onStep = onStep
+
+        let window = SlideFullScreenWindow(contentRect: screen.frame, styleMask: [.borderless], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.backgroundColor = .black
+        window.appearance = NSAppearance(named: .darkAqua)
+        // Over the menu bar and the Dock, also where the app's own window is in full screen.
+        window.level = NSWindow.Level(rawValue: NSWindow.Level.mainMenu.rawValue + 1)
+        window.collectionBehavior = [.fullScreenAuxiliary, .ignoresCycle]
+        window.animationBehavior = .none
+        window.onKey = { [weak self] in self?.take($0) ?? false }
+        window.contentView = NSHostingView(rootView: SlideFullScreenView(
+            show: self,
+            maxPixel: max(screen.frame.width, screen.frame.height) * screen.backingScaleFactor,
+            openPaper: { [weak self] paper in
+                self?.close()
+                openPaper(paper)
+            }
+        ))
+        window.setFrame(screen.frame, display: true)
+        window.makeKeyAndOrderFront(nil)
+        window.makeFirstResponder(nil)
+        self.window = window
+        NSCursor.setHiddenUntilMouseMoves(true)
+        // Another app, or another window of this one, is what is wanted then.
+        leaving = NotificationCenter.default.addObserver(forName: NSWindow.didResignKeyNotification, object: window, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.close() }
+        }
+    }
+
+    func close() {
+        guard let window else { return }
+        self.window = nil
+        if let leaving { NotificationCenter.default.removeObserver(leaving) }
+        leaving = nil
+        onStep = { _ in }
+        window.orderOut(nil)
+        window.contentView = nil
+        window.close()
+        NSCursor.setHiddenUntilMouseMoves(false)
+    }
+
+    /// The deck behind it turned to another slide, or has other slides now.
+    func update(slides: [YouTubeSlideFrameContext], index: Int) {
+        guard isShown else { return }
+        guard !slides.isEmpty else { return close() }
+        self.slides = slides
+        self.index = SlideDeckPosition.moved(index, by: 0, count: slides.count)
+    }
+
+    func step(_ by: Int) {
+        let next = SlideDeckPosition.moved(index, by: by, count: slides.count)
+        guard next != index else { return }
+        index = next
+        onStep(next)
+    }
+
+    /// Whether the key was one of the show's.
+    func take(_ event: NSEvent) -> Bool {
+        if event.modifierFlags.contains(.command) {
+            guard event.charactersIgnoringModifiers?.lowercased() == "w" else { return false }
+            close()
+            return true
+        }
+        switch event.specialKey {
+        case .leftArrow?, .upArrow?, .pageUp?: step(-1)
+        case .rightArrow?, .downArrow?, .pageDown?: step(1)
+        case .home?: step(-slides.count)
+        case .end?: step(slides.count)
+        default:
+            switch event.charactersIgnoringModifiers {
+            case " ": step(1)
+            case "\u{1B}": close()
+            default: return false
+            }
+        }
+        NSCursor.setHiddenUntilMouseMoves(true)
+        return true
+    }
+}
+
+private final class SlideFullScreenWindow: NSWindow {
+    var onKey: (NSEvent) -> Bool = { _ in false }
+
+    override var canBecomeKey: Bool { true }
+    /// The menus stay with the window behind it.
+    override var canBecomeMain: Bool { false }
+    /// The whole display, the strip beside a camera too.
+    override func constrainFrameRect(_ frameRect: NSRect, to screen: NSScreen?) -> NSRect { frameRect }
+
+    override func sendEvent(_ event: NSEvent) {
+        if event.type == .keyDown, onKey(event) { return }
+        super.sendEvent(event)
+    }
+
+    override func performKeyEquivalent(with event: NSEvent) -> Bool {
+        onKey(event) || super.performKeyEquivalent(with: event)
+    }
+}
+
+private struct SlideFullScreenView: View {
+    let show: SlideFullScreen
+    let maxPixel: CGFloat
+    let openPaper: (SlidePaperLink) -> Void
+
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var papers: (path: String, areas: [SlidePaperArea]) = ("", [])
+    @State private var showsControls = false
+    @State private var isOverControls = false
+    /// Counts the pointer's moves, so the controls go once it has rested.
+    @State private var moves = 0
+
+    var body: some View {
+        let slide = show.slides[safe: show.index]
+        ZStack {
+            Color.black
+            if let slide {
+                SlideDeckImage(slide: slide, maxPixel: maxPixel, papers: papers.path == slide.imagePath ? papers.areas : [], openPaper: openPaper)
+                    .accessibilityElement(children: .contain)
+                    .accessibilityLabel("Slide \(show.index + 1) of \(show.slides.count)")
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .contentShape(Rectangle())
+        .onTapGesture { show.step(1) }
+        .overlay(alignment: .bottom) {
+            controls
+                .opacity(showsControls ? 1 : 0)
+                .allowsHitTesting(showsControls)
+                .animation(reduceMotion ? nil : .easeOut(duration: 0.2), value: showsControls)
+        }
+        .ignoresSafeArea()
+        .onContinuousHover { phase in
+            guard case .active = phase else { return }
+            showsControls = true
+            moves += 1
+        }
+        .task(id: moves) {
+            guard showsControls, (try? await Task.sleep(for: .seconds(2))) != nil, !isOverControls else { return }
+            showsControls = false
+            NSCursor.setHiddenUntilMouseMoves(true)
+        }
+        .task(id: slide?.imagePath) {
+            guard let slide else { return }
+            let areas = await SlidePaperLinker.shared.areas(onPictureAt: slide.imagePath)
+            if !Task.isCancelled { papers = (slide.imagePath, areas) }
+        }
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("studio.reader.slideFullScreen")
+    }
+
+    private var controls: some View {
+        HStack(spacing: StudioDesign.Spacing.small) {
+            StudioChromeIconButton(systemImage: "chevron.left", label: "Previous Slide") { show.step(-1) }
+                .disabled(show.index == 0)
+            Text("\(show.index + 1) of \(show.slides.count)")
+                .font(.callout.monospacedDigit())
+                .frame(minWidth: 64)
+            StudioChromeIconButton(systemImage: "chevron.right", label: "Next Slide") { show.step(1) }
+                .disabled(show.index >= show.slides.count - 1)
+            StudioChromeIconButton(systemImage: "xmark", label: "Leave Full Screen") { show.close() }
+        }
+        .padding(StudioDesign.Spacing.small)
+        .background(.regularMaterial, in: Capsule())
+        .onHover { isOverControls = $0 }
+        .padding(.bottom, 24)
     }
 }
 

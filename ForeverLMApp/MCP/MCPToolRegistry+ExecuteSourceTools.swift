@@ -96,8 +96,9 @@ extension MCPToolRegistry {
                 return try await store.saveTalkPoints(sourceID: arguments["source_id"] as? String ?? "", points: points)
             }
             let judged = arguments["find_slides"] as? Bool ?? false
-            if arguments["cuts"] != nil || judged {
-                return try await store.cutVideoSlides(sourceID: arguments["source_id"] as? String ?? "", cuts: arguments["cuts"], judged: judged)
+            let joinsSteps = arguments["join_steps"] as? Bool ?? false
+            if arguments["cuts"] != nil || judged || joinsSteps {
+                return try await store.cutVideoSlides(sourceID: arguments["source_id"] as? String ?? "", cuts: arguments["cuts"], judged: judged, joinsSteps: joinsSteps)
             }
             return try await store.extractVideoSlides(sourceID: arguments["source_id"] as? String ?? "")
         case "scan_video_for_cited_papers":

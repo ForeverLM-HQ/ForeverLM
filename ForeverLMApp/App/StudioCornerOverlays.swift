@@ -347,6 +347,67 @@ struct PlanTheDayCard: View {
     }
 }
 
+// MARK: - Did it get done?
+
+/// "Did “Draft the methods” get done?": a block of the learner's own plan has
+/// ended (`DayTrack`). Done, or Move to the next free stretch; the close glyph
+/// is "not today", and the block leaves the day's count. In the bell only.
+struct DayCheckInCard: View {
+    let block: AppleCalendarEvent
+
+    @Environment(\.cornerNoticeReadMark) private var readMark
+    private let model = DayModel.shared
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: StudioDesign.Spacing.small) {
+            HStack(alignment: .top, spacing: StudioDesign.Spacing.small) {
+                VStack(alignment: .leading, spacing: 3) {
+                    Text("Did \u{201C}\(DayNow.displayTitle(block))\u{201D} get done?")
+                        .zoomedSystemFont(size: 12.5, weight: .semibold)
+                        .fixedSize(horizontal: false, vertical: true)
+                    Text(model.checkInErrorMessage ?? DayNow.rangeText(block))
+                        .zoomedSystemFont(size: 11.5)
+                        .monospacedDigit()
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                .textSelection(.disabled)
+                Spacer(minLength: 0)
+                CornerCardClose(
+                    style: .tray,
+                    kind: .dayCheckIn,
+                    dismissHelp: "Not today",
+                    identifier: "studio.daycheckin.dismiss"
+                ) { model.answerBlock(block.answerKey, .skipped) }
+            }
+            HStack(spacing: StudioDesign.Spacing.small) {
+                Spacer(minLength: 0)
+                if let move = model.moveTitle(for: block) {
+                    CornerCardAction(title: move, identifier: "studio.daycheckin.move") {
+                        Task { await model.moveBlock(block.answerKey) }
+                    }
+                }
+                CornerCardAction(title: "Done", identifier: "studio.daycheckin.done", prominent: true) {
+                    model.answerBlock(block.answerKey, .done)
+                }
+            }
+        }
+        .cornerCardChrome(.tray)
+        .contextMenu {
+            if let readMark {
+                CornerNoticeReadMenuItem(mark: readMark)
+                Divider()
+            }
+            Button("Don't Ask Again") {
+                DayTrack.setAsks(false)
+                model.stopCheckingIn()
+            }
+        }
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("studio.daycheckin")
+    }
+}
+
 // MARK: - Cards to check
 
 /// "Cards to check · 14 from 3 sources you finished": the cards ForeverLM
@@ -456,6 +517,9 @@ enum CornerNoticeKind: String, CaseIterable, Identifiable {
     /// Corner cards, in the order the corner shows them: one card at a time,
     /// the first that is showing.
     case planTheDay
+    /// A planned block that has ended and has no answer yet (`DayTrack`). The
+    /// bell's alone, beside the notification that put the question once.
+    case dayCheckIn
     /// Cards drafted in the background, and sources with none. The bell's
     /// alone (product owner, 2026-10-25: "i don't want that 'sources without
     /// cards' notification as a popup each time i build the app; it can be
@@ -486,6 +550,8 @@ enum CornerNoticeKind: String, CaseIterable, Identifiable {
         switch self {
         case .planTheDay:
             return planDay.map { [$0] } ?? []
+        case .dayCheckIn:
+            return DayModel.shared.checkInBlock.map { [$0.answerKey] } ?? []
         case .cardsToCheck:
             return (pile?.allSourceIDs ?? []).union([Self.dayMark(now)])
         case .shareRequests:
@@ -884,6 +950,10 @@ private struct NotificationCenterList: View {
         case .planTheDay:
             if let planDay {
                 PlanTheDayCard(day: planDay, style: .tray)
+            }
+        case .dayCheckIn:
+            if let block = DayModel.shared.checkInBlock {
+                DayCheckInCard(block: block)
             }
         case .cardsToCheck:
             if let cardsToCheckDetail {

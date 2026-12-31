@@ -24,6 +24,9 @@ enum SlideDeckCutting {
     /// older one, which `StudioViewModel.cutOutSlidesOfStoredTalks()` still has to do.
     static let marker = "Slides cut out: 1"
     static let cutPrefix = "Cut: "
+    /// In every slide block whose slides that build up went through `joined(_:)`. A block
+    /// without it is an older one, which `StudioViewModel.joinSlideStepsOfStoredTalks()` does.
+    static let stepsMarker = "Steps joined: 1"
 
     /// Posted on the main actor when the pictures of a source's slides changed under
     /// their names; `object` is the source id.
@@ -35,7 +38,8 @@ enum SlideDeckCutting {
         var cut: SlideCutout.Quad?
         /// False for people, a room or an end screen.
         var isSlide = true
-        /// The frame that shows the same slide and is kept in this one's place.
+        /// The frame that shows the same slide and is kept in this one's place: a repeat, or
+        /// the last step of a slide that builds up.
         var repeatOf: String?
 
         var isShown: Bool { isSlide && repeatOf == nil }
@@ -57,8 +61,9 @@ enum SlideDeckCutting {
 
     /// Cuts the frames at `paths` (as a slide block names them), all of one deck, and
     /// says what became of each. A frame whose file is missing is left out of the answer.
+    /// `joinsSteps` keeps only the last step of a slide that builds up.
     /// Reads and writes many files: keep it off the main actor.
-    static func cutFrames(at paths: [String], judge: Judge = judge) -> [String: Change] {
+    static func cutFrames(at paths: [String], joinsSteps: Bool = true, judge: Judge = judge) -> [String: Change] {
         let files = paths.compactMap { path -> (path: String, file: URL)? in
             StorageService.locateSourceFile(path).map { (path, URL(fileURLWithPath: $0)) }
         }
@@ -71,7 +76,7 @@ enum SlideDeckCutting {
         }
 
         var changes: [String: Change] = [:]
-        var kept: [(path: String, hash: SlideFrameExtraction.PerceptualHash, area: Int)] = []
+        var shown: [(path: String, hash: SlideFrameExtraction.PerceptualHash?, area: Int, look: StepLook?)] = []
         for (index, entry) in files.enumerated() {
             autoreleasepool {
                 var change = Change()
@@ -91,27 +96,140 @@ enum SlideDeckCutting {
                     // Cut once, and not any more.
                     if hasWhole, let data = try? Data(contentsOf: whole) { try? data.write(to: entry.file, options: .atomic) }
                 }
-                // The speaker walked, or the slide came up once alone and once in the
-                // room: the frames differed, the slides do not. The larger one stays.
-                if let shown = image(at: entry.file), let hash = SlideFrameExtraction.perceptualHash(shown) {
-                    let area = shown.width * shown.height
-                    if let same = kept.firstIndex(where: { $0.hash.distance(to: hash) <= sameSlideDistance }) {
-                        if 2 * area > 3 * kept[same].area {
-                            let smaller = kept[same].path
-                            for (path, other) in changes where other.repeatOf == smaller { changes[path]?.repeatOf = entry.path }
-                            changes[smaller]?.repeatOf = entry.path
-                            kept[same] = (entry.path, hash, area)
-                        } else {
-                            change.repeatOf = kept[same].path
-                        }
-                    } else {
-                        kept.append((entry.path, hash, area))
-                    }
-                }
                 changes[entry.path] = change
+                if let picture = image(at: entry.file) {
+                    shown.append((entry.path, SlideFrameExtraction.perceptualHash(picture), picture.width * picture.height, joinsSteps ? StepLook(picture) : nil))
+                }
+            }
+        }
+
+        func show(_ kept: String, for path: String) {
+            for (other, change) in changes where change.repeatOf == path { changes[other]?.repeatOf = kept }
+            changes[path]?.repeatOf = kept
+        }
+        // Before repeats: the last step can look like the first but for one line, and it is
+        // the one to keep.
+        for (step, last) in joined(shown.map { ($0.path, $0.look) }) { show(last, for: step) }
+        // The speaker walked, or the slide came up once alone and once in the
+        // room: the frames differed, the slides do not. The larger one stays.
+        var kept: [(path: String, hash: SlideFrameExtraction.PerceptualHash, area: Int)] = []
+        for entry in shown where changes[entry.path]?.repeatOf == nil {
+            guard let hash = entry.hash else { continue }
+            guard let same = kept.firstIndex(where: { $0.hash.distance(to: hash) <= sameSlideDistance }) else {
+                kept.append((entry.path, hash, entry.area))
+                continue
+            }
+            if 2 * entry.area > 3 * kept[same].area {
+                show(entry.path, for: kept[same].path)
+                kept[same] = (entry.path, hash, entry.area)
+            } else {
+                show(kept[same].path, for: entry.path)
             }
         }
         return changes
+    }
+
+    // MARK: - Slides that build up
+
+    /// What is drawn on a slide, small, to see whether a later one still has all of it.
+    struct StepLook: Sendable {
+        private static let cell = 8, columns = 50, rows = 28
+        private static let width = columns * cell, height = rows * cell
+        /// Brightness, row by row.
+        private let light: [UInt8]
+
+        init?(_ picture: CGImage) {
+            var light = [UInt8](repeating: 0, count: Self.width * Self.height)
+            let drew = light.withUnsafeMutableBytes { buffer -> Bool in
+                guard let context = CGContext(
+                    data: buffer.baseAddress, width: Self.width, height: Self.height, bitsPerComponent: 8, bytesPerRow: Self.width,
+                    space: CGColorSpaceCreateDeviceGray(), bitmapInfo: CGImageAlphaInfo.none.rawValue
+                ) else { return false }
+                context.interpolationQuality = .high
+                context.draw(picture, in: CGRect(x: 0, y: 0, width: Self.width, height: Self.height))
+                return true
+            }
+            guard drew else { return nil }
+            self.light = light
+        }
+
+        /// Whether everything on this slide is on `later` too, in the same place. A block may
+        /// be off by a pixel, since a video moves that much. A few may be lost: a pointer, a
+        /// face in a webcam, an arrow drawn over something. Tried on 7,200 pairs of slides that
+        /// follow each other, from 200 talks (2026-12-31).
+        func isKept(on later: StepLook) -> Bool {
+            var drawn = 0, lost = 0
+            for row in 0..<Self.rows {
+                for column in 0..<Self.columns {
+                    switch isBlockKept(row: row, column: column, on: later) {
+                    case nil: break
+                    case true?: drawn += 1
+                    case false?: drawn += 1; lost += 1
+                    }
+                }
+            }
+            return Double(lost) <= max(Double(min(2, drawn / 4)), 0.035 * Double(drawn))
+        }
+
+        /// Nil for a block with nothing drawn on it.
+        private func isBlockKept(row: Int, column: Int, on later: StepLook) -> Bool? {
+            let count = Self.cell * Self.cell, top = row * Self.cell, left = column * Self.cell
+            var sum = 0, squares = 0
+            for y in top..<top + Self.cell {
+                for x in left..<left + Self.cell {
+                    let value = Int(light[y * Self.width + x])
+                    sum += value
+                    squares += value * value
+                }
+            }
+            let spread = Self.spread(sum: sum, squares: squares, count: count)
+            guard spread > 5 else { return nil }
+            for (down, right) in [(0, 0), (0, 1), (0, -1), (1, 0), (-1, 0), (1, 1), (1, -1), (-1, 1), (-1, -1)] {
+                guard top + down >= 0, top + down + Self.cell <= Self.height, left + right >= 0, left + right + Self.cell <= Self.width else { continue }
+                var otherSum = 0, otherSquares = 0, products = 0
+                for y in top..<top + Self.cell {
+                    for x in left..<left + Self.cell {
+                        let value = Int(light[y * Self.width + x]), other = Int(later.light[(y + down) * Self.width + x + right])
+                        otherSum += other
+                        otherSquares += other * other
+                        products += value * other
+                    }
+                }
+                let together = Double(products) / Double(count) - Double(sum) * Double(otherSum) / Double(count * count)
+                if together >= 0.45 * (spread * Self.spread(sum: otherSum, squares: otherSquares, count: count) + 4) { return true }
+            }
+            return false
+        }
+
+        private static func spread(sum: Int, squares: Int, count: Int) -> Double {
+            let mean = Double(sum) / Double(count)
+            return max(0, Double(squares) / Double(count) - mean * mean).squareRoot()
+        }
+    }
+
+    /// The steps of slides that build up, each with the last step, which has all of them on it
+    /// (product owner, 2026-12-31: "in case there are animations in the slides; let's just keep
+    /// the last one"). `slides` are one deck's, in order; a slide that changes or drops what was
+    /// there is a slide of its own.
+    static func joined(_ slides: [(path: String, look: StepLook?)]) -> [String: String] {
+        var steps: [String: String] = [:]
+        var build: [(path: String, look: StepLook)] = []
+        func close() {
+            guard let last = build.last else { return }
+            for step in build.dropLast() { steps[step.path] = last.path }
+            build = []
+        }
+        for slide in slides {
+            guard let look = slide.look else {
+                close()
+                continue
+            }
+            // Against every step so far, or a little lost each time would add up.
+            if !build.allSatisfy({ $0.look.isKept(on: look) }) { close() }
+            build.append((slide.path, look))
+        }
+        close()
+        return steps
     }
 
     private static func store(_ slide: CGImage, at file: URL, keepingWhole whole: URL?) -> Bool {
@@ -216,9 +334,31 @@ enum SlideDeckCutting {
             guard change.isSlide, let kept = change.repeatOf else { continue }
             shown[kept, default: []] += windows[path] ?? []
         }
-        // Written once more, a deck already holds the times of its repeats.
-        return shown.mapValues { times in
-            times.sorted { $0.start < $1.start }.reduce(into: []) { if $0.last != $1 { $0.append($1) } }
+        return shown.mapValues(united)
+    }
+
+    /// `times` in order, those that touch or overlap as one: the steps of a slide follow each
+    /// other, and written once more a deck already holds the times of its repeats.
+    static func united(_ times: [SlideTimeWindow]) -> [SlideTimeWindow] {
+        times.sorted { ($0.start, $0.end ?? .infinity) < ($1.start, $1.end ?? .infinity) }.reduce(into: []) { united, time in
+            if let last = united.last, last == time { return }
+            if let last = united.last, let end = last.end, let nextEnd = time.end, time.start <= end + 1 {
+                united[united.count - 1] = SlideTimeWindow(start: last.start, end: max(end, nextEnd))
+            } else {
+                united.append(time)
+            }
+        }
+    }
+
+    /// `times` without `others`: a slide shown again by itself has its own times back.
+    static func times(_ times: [SlideTimeWindow], without others: [SlideTimeWindow]) -> [SlideTimeWindow] {
+        others.reduce(times) { left, other in
+            guard let from = other.end else { return left }
+            return left.flatMap { time -> [SlideTimeWindow] in
+                guard let end = time.end, other.start < end, from > time.start else { return [time] }
+                return [SlideTimeWindow(start: time.start, end: other.start), SlideTimeWindow(start: from, end: end)]
+                    .filter { ($0.end ?? 0) - $0.start >= 1 }
+            }
         }
     }
 
@@ -247,27 +387,40 @@ enum SlideDeckCutting {
     /// are hidden (`YouTubeSlideContentParser.nonSlideMarker`), and when each slide is on
     /// screen. Nil when no slide is left to show. Frames keep their numbers, so a clip
     /// or a link to one still finds it. A frame hidden before stays hidden, unless it is
-    /// among `shownAgain`.
-    static func applying(_ changes: [String: Change], to content: String, shownAgain: Set<String> = []) -> String? {
+    /// among `shownAgain`. `stepsJoined` says that slides that build up were looked for.
+    static func applying(_ changes: [String: Change], to content: String, shownAgain: Set<String> = [], stepsJoined: Bool = false) -> String? {
         guard let header = content.range(of: StoredSlideFrames.header) else { return content }
         let separator = "\n### Slide frame "
         let parts = String(content[header.lowerBound...]).components(separatedBy: separator)
         let slides = YouTubeSlideContentParser.parse(content).slides
-        let windows = shownWindows(changes, windows: Dictionary(slides.map { ($0.imagePath, $0.windows) }, uniquingKeysWith: { first, _ in first }))
+        var windows = shownWindows(changes, windows: Dictionary(slides.map { ($0.imagePath, $0.windows) }, uniquingKeysWith: { first, _ in first }))
+        var retimed = Set(changes.values.compactMap(\.repeatOf))
+        for back in slides where back.isNonSlide && shownAgain.contains(back.imagePath) && changes[back.imagePath]?.isShown == true {
+            for slide in slides where !slide.isNonSlide && slide.imagePath != back.imagePath {
+                guard let held = windows[slide.imagePath] else { continue }
+                let left = times(held, without: back.windows)
+                if left != held, !left.isEmpty {
+                    windows[slide.imagePath] = left
+                    retimed.insert(slide.imagePath)
+                }
+            }
+        }
         guard slides.contains(where: { (!$0.isNonSlide || shownAgain.contains($0.imagePath)) && (changes[$0.imagePath]?.isShown ?? true) }) else { return nil }
 
-        var preamble = parts[0].components(separatedBy: "\n").filter { !$0.hasPrefix("Slides cut out: ") }
+        var preamble = parts[0].components(separatedBy: "\n")
+        let stepsWereJoined = preamble.contains(stepsMarker)
+        preamble.removeAll { $0.hasPrefix("Slides cut out: ") || $0.hasPrefix("Steps joined: ") }
         while preamble.last?.isEmpty == true { preamble.removeLast() }
-        preamble += [marker, ""]
+        preamble += stepsJoined || stepsWereJoined ? [marker, stepsMarker, ""] : [marker, ""]
 
         let blocks = parts.dropFirst().map { block -> String in
             var lines = block.components(separatedBy: "\n")
             guard let imageLine = lines.firstIndex(where: { $0.hasPrefix("Image:") }) else { return block }
             let path = lines[imageLine].dropFirst("Image:".count).trimmingCharacters(in: .whitespaces)
-            guard let change = changes[path] else { return block }
-            if change.isShown, changes.values.contains(where: { $0.repeatOf == path }), let shown = windows[path], !shown.isEmpty {
+            if changes[path]?.isShown ?? true, retimed.contains(path), let shown = windows[path], !shown.isEmpty {
                 lines[0] = String(lines[0].prefix { $0.isNumber }) + shown.map(SlideFrameExtraction.windowLabel).joined()
             }
+            guard let change = changes[path] else { return lines.joined(separator: "\n") }
             if change.isShown, shownAgain.contains(path) {
                 lines.removeAll { $0.trimmingCharacters(in: .whitespaces) == YouTubeSlideContentParser.nonSlideMarker }
             }

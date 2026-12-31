@@ -19,6 +19,11 @@ extension Prefs {
         static let planTheDayAskedOn = DeviceKey<String?>("planner.planTheDay.askedOn", reason: "the day this Mac last asked to plan the day")
         static let planTheDayAnsweredOn = DeviceKey<String?>("planner.planTheDay.answeredOn", reason: "the day this Mac's Plan your day ask was last answered")
         static let planTheDayChatOpenedOn = DeviceKey<String?>("planner.planTheDay.chatOpenedOn", reason: "the day this Mac last opened the planning chat")
+        /// `DayTrack`: the question when a planned block ends, and today's answers.
+        static let checkInAfterBlocks = DeviceKey<Bool>("planner.checkInAfterBlocks", default: true, reason: "whether this Mac asks if a planned block got done; asked on the Mac being sat at")
+        static let checkInAnswers = DeviceKey<[String]?>("planner.checkIn.answers", reason: "today's answers about calendar blocks; event identifiers are this Mac's")
+        static let checkInAsked = DeviceKey<String?>("planner.checkIn.asked", reason: "the block this Mac last asked about")
+        static let reviewPlace = DeviceKey<String?>("review.place", reason: "where this Mac opens a review; the apps installed are the Mac's own")
         static let nudgeBackOnTrack = DeviceKey<Bool>("focus.nudgeBackOnTrack", default: false, reason: "whether this Mac watches for drift; it is about the screen being sat at")
         static let focusReadsScreen = DeviceKey<Bool>("focus.readScreen", default: false, reason: "whether this Mac may read its own screen for the drift watcher")
         /// Think first's tally of answered and skipped asks is measured where
@@ -63,6 +68,10 @@ extension Prefs {
             planTheDayAskedOn.erased,
             planTheDayAnsweredOn.erased,
             planTheDayChatOpenedOn.erased,
+            checkInAfterBlocks.erased,
+            checkInAnswers.erased,
+            checkInAsked.erased,
+            reviewPlace.erased,
             nudgeBackOnTrack.erased,
             focusReadsScreen.erased,
             thinkFirstCounts.erased,

@@ -12,7 +12,7 @@ enum SpokenWords {
     /// row. Every other word stays, in its order.
     static func points(in said: String) -> [String] {
         let hasFillers = !usesUmAsWord(said)
-        var text = replacing(sound, in: joiningCoughs(in: said), with: " ")
+        let text = replacing(sound, in: joiningCoughs(in: said), with: " ")
 
         var points: [String] = []
         for sentence in sentences(in: text) {

@@ -35,6 +35,15 @@ final class AutomaticSlideCapture {
     @ObservationIgnored var isCuttingStoredTalks = false
     @ObservationIgnored var cutting: Set<String> = []
     @ObservationIgnored var uncut: Set<String> = []
+    /// The same for slides that build up (`StudioViewModel.joinSlideStepsOfStoredTalks()`):
+    /// the decks that could not be this launch, whether it may go on, which needs no
+    /// network or room, and how long it rests after each deck. A test puts its own here.
+    @ObservationIgnored var isJoiningSteps = false
+    @ObservationIgnored var unjoined: Set<String> = []
+    @ObservationIgnored var mayJoinSteps: @MainActor () -> Bool = {
+        !ForeverLMRuntimeIdentity.isTestHost && ScheduledTaskWakeKeeper.isOnPower && !ProcessInfo.processInfo.isLowPowerModeEnabled
+    }
+    @ObservationIgnored var pauseBetweenDecks: Duration = .seconds(2)
     /// Tells what the slide is in each frame. A test puts its own here.
     @ObservationIgnored var judge = SlideDeckCutting.judge
     /// Between two videos of the library, so YouTube is asked at an easy pace.

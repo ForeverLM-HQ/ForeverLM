@@ -547,6 +547,18 @@ struct YouTubeSlideFrameContext: Equatable, Identifiable, Sendable {
 
     var id: Int { index }
 
+    /// The frame that a place written down earlier names, "t=<second>" or "slide=<number>"
+    /// (`DeckSlide.key`). A slide that builds up is one frame with the times of all its steps,
+    /// so a step's own second still leads to it.
+    static func frame(at place: String, in frames: [YouTubeSlideFrameContext]) -> YouTubeSlideFrameContext? {
+        guard place.hasPrefix("t="), let second = Int(place.dropFirst(2)) else {
+            return frames.first { $0.timeSeconds == nil && place == "slide=\($0.index)" }
+        }
+        return frames.first { $0.timeSeconds.map { Int($0) } == second } ?? frames.first { frame in
+            frame.windows.contains { Int($0.start) <= second && Double(second) < $0.end ?? 0 }
+        }
+    }
+
     var displayTitle: String {
         if let timeSeconds {
             return "Slide \(index) · \(YouTubeTranscriptTime.display(timeSeconds))"

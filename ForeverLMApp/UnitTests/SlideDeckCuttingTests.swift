@@ -85,6 +85,77 @@ struct SlideDeckCuttingTests {
         }
     }
 
+    /// A white slide with a title of `seed`'s own and the first `steps` of its blocks.
+    private static func build(_ seed: Int, steps: Int) throws -> CGImage {
+        let context = try #require(CGContext(
+            data: nil, width: 1280, height: 720, bitsPerComponent: 8, bytesPerRow: 0,
+            space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue
+        ))
+        context.setFillColor(gray: 1, alpha: 1)
+        context.fill(CGRect(x: 0, y: 0, width: 1280, height: 720))
+        context.setFillColor(gray: 0.1, alpha: 1)
+        for bar in 0..<20 where (seed >> (bar % 5)) & 1 == bar % 2 { context.fill(CGRect(x: 100 + bar * 50, y: 640, width: 30, height: 40)) }
+        for step in 0..<steps {
+            for bar in 0..<8 { context.fill(CGRect(x: 80 + step * 300 + bar * 30, y: 200, width: 14, height: 60 + (bar * 37 + step * 53) % 200)) }
+        }
+        return try #require(context.makeImage())
+    }
+
+    @Test("A slide that builds up is its last step; one that drops something is a slide of its own")
+    func steps() throws {
+        let looks = try [Self.build(1, steps: 1), Self.build(1, steps: 2), Self.build(1, steps: 3), Self.build(6, steps: 3), Self.build(6, steps: 1)]
+            .map { try #require(SlideDeckCutting.StepLook($0)) }
+        #expect(looks[0].isKept(on: looks[2]))
+        #expect(!looks[2].isKept(on: looks[0]))
+        #expect(!looks[2].isKept(on: looks[3]))
+        let slides = zip(["a", "b", "c", "d", "e"], looks).map { (path: $0.0, look: Optional($0.1)) }
+        #expect(SlideDeckCutting.joined(slides) == ["a": "c", "b": "c"])
+        // A picture that is not here ends a build.
+        #expect(SlideDeckCutting.joined([slides[0], (path: "x", look: nil), slides[2]]).isEmpty)
+    }
+
+    @Test("The steps of a stored slide become one, with their times and scores, and can be parted again")
+    func storedSteps() async throws {
+        let root = Self.temporaryFolder()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let service = StorageService(storeRoot: root)
+        var video = StudioArticle(url: "https://www.youtube.com/watch?v=steps-\(UUID().uuidString.prefix(6))", title: "Talk", sourceType: .video)
+        let frames = try Self.frames([1, 2, 3, 4], in: root.appendingPathComponent("talk"))
+        for (frame, picture) in zip(frames, try [Self.build(1, steps: 1), Self.build(1, steps: 2), Self.build(1, steps: 3), Self.build(6, steps: 2)]) {
+            try SlideFrameExtraction.writeJPEG(picture, to: URL(fileURLWithPath: frame.localImagePath))
+        }
+        video.content = Self.storedText(frames).replacingOccurrences(of: SlideDeckCutting.stepsMarker + "\n", with: "")
+        video.state = .ready
+        try await service.saveSource(video)
+        let vm = StudioViewModel(storageService: service, observeCloudKitChanges: false)
+        vm.articles = [video]
+        vm.hasCompletedInitialQueueLoad = true
+        vm.automaticSlideCapture.mayJoinSteps = { true }
+        vm.automaticSlideCapture.pauseBetweenDecks = .zero
+
+        // Two steps and the next slide were scored two days ago.
+        let key = Prefs.Families.siteRecall.key(video.id), day = Date(timeIntervalSinceNow: -2 * 86_400)
+        defer { Preferences.set(nil, for: key) }
+        for token in ["t60", "t120", "t180"] {
+            SiteRecallState.record(artifactID: video.id, page: SiteFilePath.entryFile, figureID: token, grade: token == "t60" ? .missed : .got, at: day)
+        }
+        await vm.joinSlideStepsOfStoredTalks()
+        let text = try #require(await service.loadSourceContent(video.id))
+        #expect(text.contains(SlideDeckCutting.stepsMarker))
+        var shown = YouTubeSlideContentParser.parse(text).displaySlides
+        #expect(shown.map(\.index) == [3, 4])
+        #expect(shown.first?.windows == [SlideTimeWindow(start: 0, end: 180)])
+        #expect(YouTubeSlideFrameContext.frame(at: "t=60", in: shown)?.index == 3)
+        let entries = SiteRecallState(storedValue: Preferences.value(key)).entries
+        #expect(Set(entries.keys) == Set(["t0", "t180"].map { SiteRecallState.entryKey(page: SiteFilePath.entryFile, figureID: $0) }))
+        #expect(entries[SiteRecallState.entryKey(page: SiteFilePath.entryFile, figureID: "t0")]?.reviews == 2)
+
+        #expect(try await vm.cutSlides(of: video.id, as: [1: .whole]) == 3)
+        shown = YouTubeSlideContentParser.parse(try #require(await service.loadSourceContent(video.id))).displaySlides
+        #expect(shown.map(\.timeSeconds) == [0, 60, 180])
+        #expect(try await vm.joinSlideSteps(of: video.id, named: [[1, 3]]) == 2)
+    }
+
     @Test("Two people talking have no slides, and their frames are left alone")
     func onlyPeople() throws {
         let folder = Self.temporaryFolder()
