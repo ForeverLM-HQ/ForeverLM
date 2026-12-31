@@ -6,6 +6,7 @@ ForeverLM follows [semantic versioning](https://semver.org) against its public s
 
 ## Unreleased
 
+- **A chat waiting behind another tab survives every restart.** Restarting twice without opening the Chat tab used to leave it empty.
 - **A talk's slides are taken when they are finished.** The picture of a slide came from the middle of the time it was on screen, so a slide that fills up as the speaker talks could be stored half empty, with arrows that pointed at nothing. It now comes from just before the next slide, with everything on it. When a speaker comes back to a slide, the fuller of the two pictures is kept. This is for talks and recordings whose slides are taken from now on; the slides you already have stay as they are.
 - **The ForeverLM logo is on the opening screen of the iPhone and iPad app.** The screen shown while the app starts now names the logo itself instead of the app icon, which iOS may not draw there.
 - **On the iPhone, buttons stay visible under a red screen filter.** With the red Color Filter some people read with at night, blue and green buttons went black on a dark screen. The player's controls are now white on dark and black on light, the app's blue is a pale blue in Dark Mode, and main buttons carry dark text on it. Marks for done, warnings and recording changed shade the same way.

@@ -248,6 +248,10 @@ struct StudioLastSessionTests {
         #expect(kept.layout == state.centerTabGroups.restartRepresentation)
         #expect(kept.sidePanes?[side].sourceID == "paper")
 
+        // A chat still waiting behind another tab is asked for again.
+        state.requestedChatSessionID = "chat"
+        #expect(StudioWorkspaceWindowCoordinator.content(of: state).chatSessionID == "chat")
+
         let next = StudioWindowState()
         next.resumeMarks(kept.marks ?? [:])
         // Quit again before the list was looked at: its mark is still there.
