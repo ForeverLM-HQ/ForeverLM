@@ -255,6 +255,23 @@ struct KnowledgeMapSlidesTests {
         }
     }
 
+    @Test("Stacks added in a row beside a wide one take the next free place, and push nothing away")
+    func stacksBesideWideOne() throws {
+        // A wide folded stack just under the row, and a stack far to its right.
+        var layout = Self.place([("w", 0, 135, 720), ("far", 40000, 0, 720)])
+        layout.setRegion("under-w", .init(name: "", x: 0, y: 600, w: 20000, h: 3000, color: "#888780", at: 1, collapsed: true, slide: "w"))
+        for index in 0..<8 {
+            layout.setPlacement("n\(index)", .init(x: 1000, y: 0, at: 2, w: 720))
+            layout.setPlacement("n\(index)-1", .init(x: 1000, y: 9000, at: 2, w: 720))
+            _ = layout.putSlides(["n\(index)-1"], under: "n\(index)", cardSize: Self.size(in: layout), newID: { "under-n\(index)" }, at: Double(index + 3))
+        }
+        #expect(layout.placements["w"]?.x == 0)
+        #expect(layout.placements["far"]?.x == 40000)
+        let spots = (0..<8).compactMap { layout.placements["n\($0)"]?.x }.sorted()
+        #expect(spots.count == 8 && spots.allSatisfy { $0 >= 20000 && $0 < 40000 })
+        #expect(zip(spots, spots.dropFirst()).allSatisfy { $1 - $0 >= 720 })
+    }
+
     @Test("A slide put under another brings the slides under it, and the slides beside it stand clear of them")
     func putStackUnder() throws {
         var layout = Self.place([("a", 0, 0, 720), ("b", 3000, 0, 720), ("z", 0, 600, 720)])

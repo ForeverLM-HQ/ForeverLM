@@ -6,6 +6,8 @@ ForeverLM follows [semantic versioning](https://semver.org) against its public s
 
 ## Unreleased
 
+- **A canvas opens on its cards.** When stacks stood too far apart to show whole, the canvas opened on the empty space between them, and **Back to Content** went there too. Both now go to where most cards are.
+- **A stack added beside a wide one moves clear by itself.** It used to push everything on its right along, again with each stack added, until the rest of the canvas was far out of sight.
 - **In podcast transcripts, a passage stands under the person who says it.** Older formatting could write a second name inside somebody's turn, so that part of a host's introduction or answer stood under the guest. Those episodes are corrected once after the update, from the audio's own speakers. Not a word of a transcript changes.
 - **The ForeverLM logo is on the opening screen of the iPhone and iPad app.** The screen shown while the app starts now names the logo itself instead of the app icon, which iOS may not draw there.
 - **On the iPhone, buttons stay visible under a red screen filter.** With the red Color Filter some people read with at night, blue and green buttons went black on a dark screen. The player's controls are now white on dark and black on light, the app's blue is a pale blue in Dark Mode, and main buttons carry dark text on it. Marks for done, warnings and recording changed shade the same way.
