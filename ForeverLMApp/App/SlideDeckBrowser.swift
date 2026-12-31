@@ -365,11 +365,7 @@ struct SlideDeckBrowser: View {
         } label: {
             SlideDeckImage(slide: slide, maxPixel: 2 * Self.thumbWidth)
                 .frame(width: Self.thumbWidth, height: Self.thumbHeight)
-                .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
-                .overlay {
-                    RoundedRectangle(cornerRadius: 6, style: .continuous)
-                        .strokeBorder(Color.primary.opacity(isShown ? 0.85 : 0.15), lineWidth: isShown ? 2 : 1)
-                }
+                .slideThumbMark(isCurrent: isShown)
         }
         .buttonStyle(.plain)
         .accessibilityLabel("Slide \(offset + 1)")
