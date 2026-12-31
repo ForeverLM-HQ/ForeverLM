@@ -263,10 +263,9 @@ struct SlideDeckBrowser: View {
 
     private func spokenWords(for slide: YouTubeSlideFrameContext) -> some View {
         ScrollView {
-            Text(spoken[slide.index] ?? "")
+            SpokenWordsView(said: spoken[slide.index] ?? "")
                 .font(.body)
                 .lineSpacing(3)
-                .textSelection(.enabled)
                 .frame(maxWidth: Self.wordsMaxWidth, alignment: .leading)
                 .frame(maxWidth: .infinity)
                 .padding(.horizontal, StudioDesign.Spacing.large)

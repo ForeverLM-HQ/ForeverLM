@@ -1829,6 +1829,7 @@
 		B8603A6B4AA49C7E0140C8A4 /* NotebookStudioTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1C00CE378A58A945F348C57A /* NotebookStudioTests.swift */; };
 		B88864770CBF4AB0708622A4 /* ConceptStoryView.swift in Sources */ = {isa = PBXBuildFile; fileRef = DCF4D9B91BFF56136D189CD8 /* ConceptStoryView.swift */; };
 		909D687CA44754CDD1684A79 /* SlideReviewView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C61D9CC29131CC7222129ADD /* SlideReviewView.swift */; };
+		5A0C3E71B9D24F6681E7A202 /* SpokenWords.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A0C3E71B9D24F6681E7A201 /* SpokenWords.swift */; };
 		5639D7F9C163B230C6CFA371 /* ProfMorningView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 31E2645757FD467DB4321A94 /* ProfMorningView.swift */; };
 		04FEB6340E27431A70FB7A4F /* SlideSittingView.swift in Sources */ = {isa = PBXBuildFile; fileRef = F07C31144B38E4FEE0C0568C /* SlideSittingView.swift */; };
 		B87B1F6542D8FB02142D2244 /* TestStores.swift in Sources */ = {isa = PBXBuildFile; fileRef = 839883B125506AA5B1DD16DC /* TestStores.swift */; };
@@ -2309,6 +2310,7 @@
 		E97E19426C60CE1C18E721EB /* MultiMacReconcileTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2DC79D9E7A6225AD0D37B09A /* MultiMacReconcileTests.swift */; };
 		E98885476DC22BFC98853336 /* ConceptStoryView.swift in Sources */ = {isa = PBXBuildFile; fileRef = DCF4D9B91BFF56136D189CD8 /* ConceptStoryView.swift */; };
 		EDEA3E310B4A0BD5029408FC /* SlideReviewView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C61D9CC29131CC7222129ADD /* SlideReviewView.swift */; };
+		5A0C3E71B9D24F6681E7A203 /* SpokenWords.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A0C3E71B9D24F6681E7A201 /* SpokenWords.swift */; };
 		360E406DC1839E576E1DDF6A /* ProfMorningView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 31E2645757FD467DB4321A94 /* ProfMorningView.swift */; };
 		60DF264F1AA088190038E032 /* SlideSittingView.swift in Sources */ = {isa = PBXBuildFile; fileRef = F07C31144B38E4FEE0C0568C /* SlideSittingView.swift */; };
 		E9A683AD1466A0A57856521C /* ExplainerVideoGeneratorService.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9BF313990C8FA3534CF4D09C /* ExplainerVideoGeneratorService.swift */; };
@@ -4614,6 +4616,7 @@
 		DCE42389B2B8BBCD116DCBA9 /* NotebookWorkbenchPlan.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NotebookWorkbenchPlan.swift; sourceTree = "<group>"; };
 		DCF4D9B91BFF56136D189CD8 /* ConceptStoryView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ConceptStoryView.swift; sourceTree = "<group>"; };
 		C61D9CC29131CC7222129ADD /* SlideReviewView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SlideReviewView.swift; sourceTree = "<group>"; };
+		5A0C3E71B9D24F6681E7A201 /* SpokenWords.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SpokenWords.swift; sourceTree = "<group>"; };
 		31E2645757FD467DB4321A94 /* ProfMorningView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProfMorningView.swift; sourceTree = "<group>"; };
 		F07C31144B38E4FEE0C0568C /* SlideSittingView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SlideSittingView.swift; sourceTree = "<group>"; };
 		DD040D060291E1B8294B9B15 /* StudioViewModel+CloudKitRefresh.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "StudioViewModel+CloudKitRefresh.swift"; sourceTree = "<group>"; };
@@ -6466,6 +6469,7 @@
 				05B8757C9021383093195CB0 /* ConceptStoryStageView.swift */,
 				DCF4D9B91BFF56136D189CD8 /* ConceptStoryView.swift */,
 				C61D9CC29131CC7222129ADD /* SlideReviewView.swift */,
+				5A0C3E71B9D24F6681E7A201 /* SpokenWords.swift */,
 				31E2645757FD467DB4321A94 /* ProfMorningView.swift */,
 				F07C31144B38E4FEE0C0568C /* SlideSittingView.swift */,
 				294BBF20F60FF2BE2C203F9D /* ForeverLMLoadingIndicator.swift */,
@@ -8868,6 +8872,7 @@
 				282B57EF96281FFD2DB4ECE6 /* ConceptStoryStageView.swift in Sources */,
 				B88864770CBF4AB0708622A4 /* ConceptStoryView.swift in Sources */,
 				909D687CA44754CDD1684A79 /* SlideReviewView.swift in Sources */,
+				5A0C3E71B9D24F6681E7A202 /* SpokenWords.swift in Sources */,
 				5639D7F9C163B230C6CFA371 /* ProfMorningView.swift in Sources */,
 				04FEB6340E27431A70FB7A4F /* SlideSittingView.swift in Sources */,
 				E686D77F42EFCA4DC3EF312B /* CourseCore.swift in Sources */,
@@ -9503,6 +9508,7 @@
 				500AE5DDEA12FC042CB2107C /* ConceptStoryStageView.swift in Sources */,
 				E98885476DC22BFC98853336 /* ConceptStoryView.swift in Sources */,
 				EDEA3E310B4A0BD5029408FC /* SlideReviewView.swift in Sources */,
+				5A0C3E71B9D24F6681E7A203 /* SpokenWords.swift in Sources */,
 				360E406DC1839E576E1DDF6A /* ProfMorningView.swift in Sources */,
 				60DF264F1AA088190038E032 /* SlideSittingView.swift in Sources */,
 				D9AC6A18136ECF50723DFA81 /* ConnectedAIAppsSection.swift in Sources */,
