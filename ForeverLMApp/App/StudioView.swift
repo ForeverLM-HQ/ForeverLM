@@ -1097,6 +1097,17 @@ struct StudioView: View {
             // Each side chat releases its own (`StudioSideChatPane`); a pane
             // that is gone lets its store go unless it is still answering.
             .onChange(of: windowState.centerTabGroups) { _, layout in pruneSideChats(layout) }
+            // A side chat or side browser dragged to another pane goes there
+            // as it is.
+            .onChange(of: windowState.id, initial: true) { _, _ in
+                windowState.sideTabMoved = { [comparisonChats] tab, pane, newPane in
+                    switch tab {
+                    case .secondaryChat: comparisonChats.move(from: pane, to: newPane)
+                    case .secondaryBrowser: BrowserWorkspace.moveSidePane(from: pane, to: newPane)
+                    default: break
+                    }
+                }
+            }
             // `initial` because the coordinator may have set this before this
             // view existed, or may set it later: registration and appearance
             // are not ordered against each other.

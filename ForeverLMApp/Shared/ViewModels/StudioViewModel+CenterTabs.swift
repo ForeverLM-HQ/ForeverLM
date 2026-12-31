@@ -287,6 +287,7 @@ extension StudioViewModel {
         let window = destinationWindowState ?? activeWindowState
         var layout = window.centerTabGroups
         guard let source = layout.index(holding: tab, preferring: groupID) else { return }
+        let sourceID = layout.groups[source].id
         var destination = max(0, min(firstPaneTarget(tab, groupIndex), layout.groups.count - 1))
         var insertAt = position
         if source == destination {
@@ -307,7 +308,25 @@ extension StudioViewModel {
         open.insert(tab, at: max(0, min(insertAt, open.count)))
         layout.groups[destination].openTabs = open
         layout.groups[destination].activeTab = tab
+        changePanes(to: layout, moving: tab, fromPane: sourceID, toPane: layout.groups[destination].id, in: window)
+    }
+
+    /// Sets the panes after `tab` moved between two of them, with what it shows
+    /// carried along: "i was dragging this tab to the right but then it shows an
+    /// empty reader; why not the paper?" (product owner, 2026-12-31).
+    private func changePanes(
+        to layout: StudioCenterTabGroups, moving tab: StudioCenterTab, fromPane pane: UUID, toPane newPane: UUID,
+        in window: StudioWindowState
+    ) {
+        // With Pages in two panes the window's last page may be the other's.
+        let page = tab == .notepad && pane != newPane
+            && window.centerTabGroups.groups.filter { $0.openTabs.contains(.notepad) }.count > 1
+            ? window.artifactsOnScreen.values.first { $0.pane == pane }?.artifactID : nil
+        window.carrySideTab(tab, from: pane, to: newPane)
         window.centerTabGroups = layout
+        if let page {
+            artifactRevealRequest = ArtifactRevealRequest(artifactID: page, section: .docs, windowID: window.id, groupID: newPane)
+        }
     }
 
     /// Slides the whole group containing `tab` one slot left or right. This is
@@ -713,6 +732,8 @@ extension StudioViewModel {
         guard let source = layout.index(holding: tab, preferring: groupID) else { return }
         let edge = leading ? 0 : layout.groups.count
         let isPaneOfItsOwn = layout.groups[source].openTabs == [tab]
+        let sourceID = layout.groups[source].id
+        var paneID = sourceID
 
         if isPaneOfItsOwn, layout.groups.count > 1 || layout.groups[source].tabs == [tab] {
             let group = layout.groups.remove(at: source)
@@ -728,7 +749,9 @@ extension StudioViewModel {
                     : (remaining.contains(.reader) ? .reader : remaining[0])
             }
             layout.groups[source].remove(tab)
-            layout.groups.insert(.init(tabs: [tab], activeTab: tab), at: edge)
+            let pane = StudioCenterTabGroups.Group(tabs: [tab], activeTab: tab)
+            layout.groups.insert(pane, at: edge)
+            paneID = pane.id
         } else {
             let target = leading ? 0 : layout.groups.count - 1
             guard target != source else {
@@ -739,8 +762,9 @@ extension StudioViewModel {
             layout.groups[source].remove(tab)
             layout.groups[target].tabs.append(tab)
             layout.groups[target].activeTab = tab
+            paneID = layout.groups[target].id
         }
-        destination.centerTabGroups = layout
+        changePanes(to: layout, moving: tab, fromPane: sourceID, toPane: paneID, in: destination)
     }
 
     /// Creates or moves the optional comparison Chat pane to a workspace edge.
@@ -952,8 +976,10 @@ extension StudioViewModel {
         guard layout.canCreateDraggedGroup else { return }
         layout.groups[source].remove(tab)
         let destination = max(0, min(groupIndex, layout.groups.count))
-        layout.groups.insert(.init(tabs: [tab], activeTab: tab), at: destination)
-        window.centerTabGroups = layout
+        let pane = StudioCenterTabGroups.Group(tabs: [tab], activeTab: tab)
+        let sourceID = layout.groups[source].id
+        layout.groups.insert(pane, at: destination)
+        changePanes(to: layout, moving: tab, fromPane: sourceID, toPane: pane.id, in: window)
     }
 
 }

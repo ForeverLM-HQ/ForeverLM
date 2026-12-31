@@ -1361,6 +1361,31 @@ final class StudioWindowState: Identifiable {
         }
         return false
     }
+    /// A side pane's tab goes to another pane, and takes along what it shows,
+    /// which is kept by pane: its source, chat or web pages. Called before the
+    /// layout changes, so the new pane never draws empty. A side reader already
+    /// in that pane shows the source, with its own one ‹ back.
+    func carrySideTab(_ tab: StudioCenterTab, from pane: UUID, to newPane: UUID) {
+        guard pane != newPane else { return }
+        switch tab {
+        case .secondaryReader:
+            guard let source = sideReaderSources[pane] else { return }
+            let back = sideReaderBackSources[pane] ?? []
+            let isNewThere = sideReaderSources[newPane] == nil
+            sideReaderSources[newPane] = source
+            sideReaderSources[pane] = nil
+            if isNewThere { sideReaderBackSources[newPane] = back }
+        case .secondaryChat, .secondaryBrowser:
+            if let chat = sideChatSessions.removeValue(forKey: pane) { sideChatSessions[newPane] = chat }
+            if let page = sideBrowserPages.removeValue(forKey: pane) { sideBrowserPages[newPane] = page }
+            sideTabMoved?(tab, pane, newPane)
+        default:
+            break
+        }
+    }
+    /// Moves a side chat's or side browser's live store to another pane; the
+    /// stores are view state (`StudioView`).
+    @ObservationIgnored var sideTabMoved: ((_ tab: StudioCenterTab, _ pane: UUID, _ newPane: UUID) -> Void)?
     /// The pane each split made was split from, by the new pane: where a side
     /// browser takes its first page.
     var splitFromPane: [UUID: UUID] = [:]
