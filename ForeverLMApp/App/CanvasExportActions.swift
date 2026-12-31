@@ -410,7 +410,7 @@ enum CanvasSlidePages {
             let id = figure.siteID
             if read[id] == nil {
                 read[id] = SiteFilePath.paths(under: folder).compactMap { path in
-                    (try? Data(contentsOf: folder.appendingPathComponent(path))).map { SiteFile(path: path, data: $0) }
+                    (try? Data(contentsOf: folder.appendingPathComponent(path))).map { SiteFile(path: path, data: SlideSourcesWindow.short($0, path: path)) }
                 }
             }
             guard let files = read[id], files.contains(where: { $0.path == figure.page }) else { return nil }

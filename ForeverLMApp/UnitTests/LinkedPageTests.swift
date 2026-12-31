@@ -92,6 +92,16 @@ struct LinkedPageTests {
         #expect(LocalSiteSchemeHandler.byteRange("items=0-1", length: 100) == nil)
     }
 
+    @Test("A slide's controls script is served with the rule that keeps Sources short, and no other file is changed")
+    func shortSources() {
+        let controls = Data("document.createElement('norn-controls')".utf8)
+        let served = SlideSourcesWindow.short(controls, path: "canvas-controls.js")
+        #expect(served == controls + Data(SlideSourcesWindow.shortScript.utf8))
+        #expect(SlideSourcesWindow.short(controls, path: "index.html") == controls)
+        let other = Data("draw()".utf8)
+        #expect(SlideSourcesWindow.short(other, path: "data.js") == other)
+    }
+
     /// Sites are no longer put on the web (2026-10-10): a ForeverLM site is a
     /// library address, and the retired host is a website like any other.
     @Test("A ForeverLM site lives at its library address; the retired sites host is not linked")

@@ -493,12 +493,13 @@ enum LocalSiteServing {
             return (HTTPURLResponse(url: url, statusCode: 200, httpVersion: "HTTP/1.1", headerFields: headers)!, body)
         }
         guard let file = fileURL(for: url, siteDirectory: siteDirectory),
-              let data = try? Data(contentsOf: file, options: [.mappedIfSafe]) else {
+              let stored = try? Data(contentsOf: file, options: [.mappedIfSafe]) else {
             let body = Data("<!doctype html><title>There is no page here</title><p>\(missingPage)</p>".utf8)
             headers["Content-Type"] = "text/html; charset=utf-8"
             let response = HTTPURLResponse(url: url, statusCode: 404, httpVersion: "HTTP/1.1", headerFields: headers)!
             return (response, body)
         }
+        let data = SlideSourcesWindow.short(stored, path: file.lastPathComponent)
         var type = UTType(filenameExtension: file.pathExtension)?.preferredMIMEType ?? "application/octet-stream"
         if type.hasPrefix("text/") || type == "application/javascript" || type == "application/json" || type == "image/svg+xml" {
             type += "; charset=utf-8"
@@ -531,6 +532,36 @@ enum LocalSiteServing {
         let end = parts[1].isEmpty ? length - 1 : min(Int(parts[1]) ?? (length - 1), length - 1)
         guard end >= start else { return nil }
         return start..<(end + 1)
+    }
+}
+
+/// The Sources window of slides that share a controls script
+/// (`<norn-controls>`): one line a source, its link, and nothing under it
+/// (product owner, 2026-12-31: "no need for so much text and subtext").
+/// Thousands of saved slides each keep a copy of that script, and an assistant
+/// copies an older one, so the rule is added where the script is read: when it
+/// is served, and when a slide goes into an exported file. The files stay as
+/// they were saved.
+enum SlideSourcesWindow {
+    private static let mark = Data("norn-controls".utf8)
+
+    static let shortScript = """
+
+    ;(function () {
+      document.querySelectorAll('norn-controls').forEach(function (host) {
+        if (!host.shadowRoot) return;
+        var style = document.createElement('style');
+        style.textContent = 'dialog li small{display:none!important}' +
+          'dialog li a>span{min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}';
+        host.shadowRoot.append(style);
+      });
+    })();
+    """
+
+    /// `data` with the rule after it when it is such a script; as it is otherwise.
+    static func short(_ data: Data, path: String) -> Data {
+        guard path.lowercased().hasSuffix(".js"), data.range(of: mark) != nil else { return data }
+        return data + Data(shortScript.utf8)
     }
 }
 
