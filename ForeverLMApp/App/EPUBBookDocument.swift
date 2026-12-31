@@ -319,5 +319,7 @@ struct EPUBBookJump: Equatable, Sendable {
     let position: EPUBBookPosition
     let mode: Mode
     let token: Int
+    /// Whether Reader Back returns from it.
+    var isStep = false
 }
 #endif

@@ -409,7 +409,7 @@ final class ReaderBookNavigationBridge: ObservableObject {
         turnPageHandler = turnPage
     }
 
-    /// A link inside the document was followed; `goBack` returns to where it was.
+    /// A link inside the document was followed, or a chapter or page jumped to; `goBack` returns to where it was.
     func followedLink(goBack: @escaping () -> Bool) {
         linkReturns.append(goBack)
         canReturnFromLink = true
@@ -438,7 +438,14 @@ final class ReaderBookNavigationBridge: ObservableObject {
         turnPageHandler = nil
     }
 
-    func navigate(to item: BookNavigationItem) {
+    /// Whether the jump under way is the learner's own, which Reader Back
+    /// takes back. Read by the reader while it carries the jump out.
+    private(set) var jumpIsStep = true
+
+    /// `isStep` is false for listening running on into the next chapter.
+    func navigate(to item: BookNavigationItem, isStep: Bool = true) {
+        jumpIsStep = isStep
+        defer { jumpIsStep = true }
         navigateHandler?(item)
     }
 
