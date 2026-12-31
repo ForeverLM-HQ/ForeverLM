@@ -129,6 +129,24 @@ struct PodcastSpeakerNamesTests {
         #expect(!PodcastSpeakerNameInference.isValidPersonName("NEXT"))
     }
 
+    @Test("Whoever says \"I'm your host\" is the host, whatever the model answered")
+    func hostsAreHeeded() {
+        let turns = (0..<4).map { "[SPEAKER_1]\nAnswer \($0).\n\n[SPEAKER_2]\nQuestion \($0), Nick." }.joined(separator: "\n\n")
+        let transcript = "[SPEAKER_1]\nHey, everyone, I'm your host, Peter Attia. At the end of this\n\n" + turns
+        let right = ["SPEAKER_1": "Peter Attia", "SPEAKER_2": "Nick Stenson"]
+        #expect(PodcastSpeakerNameInference.introducedHosts(
+            in: "[SPEAKER_1]\nI'm your host, Dr. Bret Scher. Metabolic health is next."
+        ) == ["SPEAKER_1": "Bret Scher"])
+        #expect(PodcastSpeakerNameInference.introducedHosts(in: transcript) == ["SPEAKER_1": "Peter Attia"])
+        #expect(PodcastSpeakerNameInference.heedingHosts(
+            ["SPEAKER_1": "Nick Stenson", "SPEAKER_2": "Peter Attia"], transcript: transcript
+        ) == right)
+        #expect(PodcastSpeakerNameInference.heedingHosts(right, transcript: transcript) == right)
+        #expect(PodcastSpeakerNameInference.heedingHosts([:], transcript: transcript) == ["SPEAKER_1": "Peter Attia"])
+        #expect(PodcastSpeakerNameInference.heedingHosts(["SPEAKER_2": "Peter Attia"], transcript: transcript)
+            == ["SPEAKER_1": "Peter Attia"])
+    }
+
     @Test("A private feed's subscriber isn't one of its speakers")
     func subscriberIsNoSpeaker() {
         let feed = "The Drive - Private Subscriber Feed (🔓 for Robin Vale)"
