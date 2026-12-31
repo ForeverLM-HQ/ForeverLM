@@ -56,6 +56,11 @@ extension Prefs {
         static let retiredVideosWithoutSlides = DeviceKey<Any?>.unread("reader.videosWithoutSlides", reason: "cache of an older rule; never read")
         /// Videos whose slides could not be read, once for each failed try, newest last.
         static let slideCaptureFailures = DeviceKey<[String]?>("reader.slideCaptureFailures", reason: "cache: which videos YouTube did not let this Mac read")
+        /// The large slide's share of the pane's height, as the learner dragged the line
+        /// under it (0 means automatic), and how large the words below it are
+        /// (`SlideDeckBrowser`). For every talk.
+        static let talkSlideFraction = DeviceKey<Double>("slides.talkSlideFraction", default: 0, reason: "how this Mac's window divides a talk's slide and its words")
+        static let talkWordsScale = DeviceKey<Double>("slides.talkWordsScale", default: 1, reason: "how large the words read on this Mac's display")
         /// Whether free models write what was said in talks with slides as points
         /// (`StudioViewModel.writeTalkPointsSoon(first:)`).
         static let writesTalkPoints = DeviceKey<Bool>("slides.writesTalkPoints", default: false, reason: "which Mac does the work: two would each write every talk")
@@ -88,6 +93,8 @@ extension Prefs {
             videosWithoutSlides.erased,
             retiredVideosWithoutSlides.erased,
             slideCaptureFailures.erased,
+            talkSlideFraction.erased,
+            talkWordsScale.erased,
             writesTalkPoints.erased,
             retiredEnrichedChapterTitles.erased,
             retiredVideoQuizCheckpoints.erased,
