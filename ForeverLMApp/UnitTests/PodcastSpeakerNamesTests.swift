@@ -118,6 +118,38 @@ struct PodcastSpeakerNamesTests {
         #expect(PodcastSpeakerNameInference.numberedSpeakers(in: stored) == ["SPEAKER_1"])
     }
 
+    @Test("A label is no evidence for its own name")
+    func labelsDoNotVouchForThemselves() {
+        let transcript = "[Dwarkesh Patel]\nToday our guest is Cristal Hill.\n\n[SPEAKER_2]\nThank you."
+        let found = ["SPEAKER_1": "Dwarkesh Patel", "SPEAKER_2": "Cristal Hill"]
+        #expect(
+            PodcastSpeakerNameInference.borneOut(found, title: "Protein", showName: "Healthspan", transcript: transcript)
+                == ["SPEAKER_2": "Cristal Hill"]
+        )
+        #expect(!PodcastSpeakerNameInference.isValidPersonName("NEXT"))
+    }
+
+    @Test("A show's usual speaker is one its episodes also say")
+    func usualSpeakersAreSaid() async throws {
+        let (storage, root) = try PodcastTranscriptAuditDrainTests.makeStorage("usual-speakers")
+        defer { try? FileManager.default.removeItem(at: root) }
+        for number in 1...3 {
+            let id = "episode-\(number)"
+            try await storage.saveSource(PodcastTranscriptAuditDrainTests.episode(id: id, trackID: Int64(number)))
+            try await storage.saveTranscript(id, """
+            [Dwarkesh Patel]
+            Welcome to episode \(number).
+
+            [Saloni Dattani]
+            I'm Saloni Dattani, and this is a show about medicine.
+            """)
+        }
+        let usual = try await storage.performStoreWork {
+            try $0.usualPodcastSpeakers(showName: "A Show", excluding: "episode-3")
+        }
+        #expect(usual == ["Saloni Dattani"])
+    }
+
     @Test("An answer that can't be read is tried again later, and the transcript stays")
     func unreadableAnswerWaits() async throws {
         let (storage, root) = try await makeStorage()

@@ -127,11 +127,14 @@ extension KnowledgeStore {
     }
 
     /// Who speaks in the show's other episodes, most often first: names that
-    /// stand over turns in at least two of its 12 newest.
+    /// stand over turns in at least two of its 12 newest, and that the show's name
+    /// or somebody in one of those episodes says. Without the second, one wrong
+    /// name repeated in a show vouched for itself in the rest of it.
     func usualPodcastSpeakers(showName: String, excluding sourceID: String) throws -> [String] {
         var episodesByName: [String: Int] = [:]
+        var said = [showName]
         try queryBind("""
-            SELECT sc.content
+            SELECT sc.content, COALESCE(p.title, '')
             FROM podcasts p
             JOIN sources s ON s.id = p.source_id
             JOIN source_content sc ON sc.source_id = p.source_id
@@ -143,12 +146,14 @@ extension KnowledgeStore {
             bind(stmt, 2, sourceID)
         }) { stmt in
             guard let transcript = string(stmt, 0) else { return }
+            said += [string(stmt, 1) ?? "", PodcastSpeakerNameInference.spokenText(of: transcript)]
             let names = Set(PodcastSpeakerNameInference.labelledTurns(in: transcript).map(\.speakerID))
             for name in names where PodcastSpeakerNameInference.isValidPersonName(name) {
                 episodesByName[name, default: 0] += 1
             }
         }
         return episodesByName.filter { $0.value >= 2 }
+            .filter { name, _ in said.contains { PodcastSpeakerNameInference.isNamed(name, in: $0) } }
             .sorted { ($1.value, $0.key) < ($0.value, $1.key) }
             .prefix(8).map(\.key)
     }

@@ -155,10 +155,9 @@ final class PodcastSpeakerNamingService {
             answer, validSpeakerIDs: Set(numbered), transcript: transcript, log: log
         ) else { throw UnreadableAnswer() }
 
-        let words = PodcastSpeakerNameInference.nameWords(
-            in: ([candidate.title, candidate.showName, transcript] + usual).joined(separator: "\n")
+        let names = PodcastSpeakerNameInference.borneOut(
+            found, title: candidate.title, showName: candidate.showName, transcript: transcript, usual: usual
         )
-        let names = found.filter { PodcastSpeakerNameInference.isMentioned($0.value, among: words) }
         let changed = try await storage.namePodcastSpeakers(
             sourceID: candidate.sourceID, names: names, expected: transcript
         )

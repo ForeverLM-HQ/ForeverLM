@@ -1197,7 +1197,10 @@ extension StudioViewModel {
                 temperature: 0,
                 sourceTitle: Self.transcriptLedgerTitle(episodeTitle, podcastName)
             )
-            return Self.parsePodcastSpeakerNameMappingOffMain(response, validSpeakerIDs: speakerIDs, transcript: raw, log: logger) ?? [:]
+            let found = Self.parsePodcastSpeakerNameMappingOffMain(response, validSpeakerIDs: speakerIDs, transcript: raw, log: logger)
+            return PodcastSpeakerNameInference.borneOut(
+                found ?? [:], title: episodeTitle, showName: podcastName, transcript: raw
+            )
         } catch {
             logger.warning("Speaker-name inference failed: \(error.localizedDescription)")
             return [:]

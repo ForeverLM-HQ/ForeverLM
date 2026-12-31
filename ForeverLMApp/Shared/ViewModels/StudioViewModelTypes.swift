@@ -718,7 +718,7 @@ enum PodcastSpeakerNameInference {
             .lowercased()
         let roleLabels: Set<String> = [
             "host", "cohost", "co host", "guest", "interviewer", "interviewee",
-            "narrator", "producer", "speaker", "transcript", "unknown"
+            "narrator", "producer", "speaker", "transcript", "unknown", "next"
         ]
         if roleLabels.contains(normalized) { return false }
         if normalized.range(of: #"^speaker\s*\d+$"#, options: .regularExpression) != nil { return false }
@@ -886,6 +886,33 @@ enum PodcastSpeakerNameInference {
     static func isMentioned(_ name: String, among words: Set<String>) -> Bool {
         let parts = nameWords(in: name).filter { $0.count >= 2 && !["dr", "prof", "mr", "ms", "mrs"].contains($0) }
         return !words.isDisjoint(with: parts)
+    }
+
+    /// What is said in a transcript, without the labels over it: a name that
+    /// only stands as a label is no evidence for itself.
+    static func spokenText(of transcript: String) -> String {
+        let turns = labelledTurns(in: transcript)
+        return turns.isEmpty ? transcript : turns.map(\.text).joined(separator: "\n")
+    }
+
+    /// The names of `found` that the episode, its show or the show's usual
+    /// speakers bear out. Models have answered with a name from the prompt.
+    static func borneOut(
+        _ found: [String: String],
+        title: String?,
+        showName: String?,
+        transcript: String,
+        usual: [String] = []
+    ) -> [String: String] {
+        let words = nameWords(
+            in: ([title ?? "", showName ?? "", spokenText(of: transcript)] + usual).joined(separator: "\n")
+        )
+        return found.filter { isMentioned($0.value, among: words) }
+    }
+
+    /// Whether the whole name stands in `text`.
+    static func isNamed(_ name: String, in text: String) -> Bool {
+        text.range(of: name, options: [.caseInsensitive, .diacriticInsensitive]) != nil
     }
 
     static func nameWords(in text: String) -> Set<String> {
