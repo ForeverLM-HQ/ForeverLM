@@ -192,6 +192,7 @@ extension StudioViewModel {
             logger.error("saveSource failed: \(error.localizedDescription, privacy: .public)")
         }
         listPapersOfNewTalk(sourceID, content: merged)
+        writeTalkPointsSoon()
         return merged
     }
 

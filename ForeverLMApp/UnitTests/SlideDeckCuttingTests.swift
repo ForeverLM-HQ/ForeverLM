@@ -331,6 +331,59 @@ struct SlideDeckCuttingTests {
     }
 }
 
+/// What a free model's answer has to hold before a talk shows it.
+@Suite("Talk points from a model")
+struct TalkPartTests {
+    private static let said = [
+        "We exercised the mice for two weeks and looked at the muscle afterwards.",
+        "The mitochondria got longer, by about 30 percent, which surprised everybody.",
+        "Fusion probably goes up because damaged proteins have to be shared around.",
+        "Fission might also go down, although nobody measured that directly yet.",
+        "Patients with mutated genomes show the opposite, namely fragmented networks.",
+        "Their energy expenditure climbs and their capacity for exercise becomes lower.",
+    ]
+
+    private static var part: TalkPart {
+        TalkPart(first: 0, sentences: said.enumerated().map { .init(text: $1, start: Double($0) * 5, end: Double($0) * 5 + 5) }, slideStarts: [2])
+    }
+
+    private static let answer = """
+    1-2 Two weeks of exercise made the mitochondria in the muscle of mice longer
+    - by about 30 percent, which surprised everybody
+    [3-4] Why?
+      - fusion probably goes up, because damaged proteins have to be shared
+        - fission might go down, not measured directly yet
+    5 Patients with mutated genomes show the opposite: fragmented networks
+    """
+
+    @Test("Points get the times of their sentences, and one passed over is added as it was said")
+    func read() throws {
+        let points = try Self.part.read(Self.answer)
+        #expect(points.map(\.start) == [0, 10, 20, 25])
+        #expect(points.map(\.end) == [10, 20, 25, 30])
+        #expect(points[1].under.map(\.level) == [1, 2])
+        #expect(points[3].text == Self.said[5])
+        #expect(Self.part.request.contains("# new slide\n3 Fusion"))
+    }
+
+    @Test("An answer that sums up, leaves out or makes up is refused", arguments: [
+        "1-6 Exercise is good for mitochondria",
+        "1 We exercised the mice for two weeks",
+        TalkPartTests.answer.replacingOccurrences(of: "30", with: "45"),
+        "Here are the points:\n" + TalkPartTests.answer,
+    ])
+    func refuses(answer: String) {
+        #expect(throws: TalkPart.Unusable.self) { try Self.part.read(answer) }
+    }
+
+    @Test("Sentences keep the time they were said, across captions")
+    func times() {
+        let sentences = SpokenWords.timedSentences([(0, "Uh, this is the first sentence and it"), (10, "goes on over here. Then comes another one."), (20, "And a third one follows it.")])
+        #expect(sentences.map(\.text) == ["This is the first sentence and it goes on over here.", "Then comes another one.", "And a third one follows it."])
+        #expect(sentences[0].start == 0 && sentences[1].start > 10 && sentences[1].start < 20 && sentences[2].start == 20)
+    }
+}
+
 /// How a cut comes out.
 @Suite("Slide cutout shape")
 struct SlideCutoutShapeTests {

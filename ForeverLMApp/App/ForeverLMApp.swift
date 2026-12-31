@@ -756,6 +756,7 @@ struct ForeverLMApp: App {
                             if SlideDeckCutting.cutsStoredTalks { await studioViewModel.cutOutSlidesOfStoredTalks() }
                             await studioViewModel.joinSlideStepsOfStoredTalks()
                             studioViewModel.linkPapersOnSlidesSoon()
+                            studioViewModel.writeTalkPointsSoon()
                             await studioViewModel.captureSlidesOfStoredTalks()
                         }
                     }
@@ -767,6 +768,7 @@ struct ForeverLMApp: App {
                     if SlideDeckCutting.cutsStoredTalks { await studioViewModel.cutOutSlidesOfStoredTalks() }
                     await studioViewModel.joinSlideStepsOfStoredTalks()
                     studioViewModel.linkPapersOnSlidesSoon()
+                    studioViewModel.writeTalkPointsSoon()
                     await studioViewModel.captureSlidesOfStoredTalks()
                 }
                 .task {
