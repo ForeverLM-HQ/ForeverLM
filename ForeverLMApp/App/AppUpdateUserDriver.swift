@@ -128,19 +128,31 @@ enum UnattendedUpdatePolicy {
     /// When it is on offer again, the install did not take, and trying it
     /// every few minutes would restart the app all night: it waits for a click.
     static func mayInstall(build: String, lastTriedBuild: String?, conditions: UnattendedUpdateConditions) -> Bool {
-        mayInstallButForAssistants(build: build, lastTriedBuild: lastTriedBuild, conditions: conditions)
-            && (conditions.secondsSinceAssistantCall >= assistantQuietSeconds
-                || conditions.secondsHeldByAssistants >= maximumAssistantWait)
+        holdsBack(build: build, lastTriedBuild: lastTriedBuild, conditions: conditions) == nil
+    }
+
+    /// What keeps the update from installing now, in words for the log; nil
+    /// when nothing does. The words stay the same for as long as the reason
+    /// does, so each is logged once.
+    static func holdsBack(build: String, lastTriedBuild: String?, conditions: UnattendedUpdateConditions) -> String? {
+        if !conditions.isOn { return "Automatic updates is off" }
+        if build == lastTriedBuild { return "it was tried once already and did not take" }
+        if !conditions.canReplaceApp { return "replacing the app needs a password" }
+        if !isNobodyThere(conditions) { return "someone may be at the Mac" }
+        if let work = conditions.busyWith { return work }
+        if conditions.secondsSinceAssistantCall < assistantQuietSeconds,
+           conditions.secondsHeldByAssistants < maximumAssistantWait {
+            return "assistants are at work"
+        }
+        return nil
     }
 
     private static func mayInstallButForAssistants(
         build: String, lastTriedBuild: String?, conditions: UnattendedUpdateConditions
     ) -> Bool {
-        conditions.isOn
-            && build != lastTriedBuild
-            && conditions.canReplaceApp
-            && isNobodyThere(conditions)
-            && !conditions.isBusy
+        var withoutAssistants = conditions
+        withoutAssistants.secondsSinceAssistantCall = .infinity
+        return mayInstall(build: build, lastTriedBuild: lastTriedBuild, conditions: withoutAssistants)
     }
 
     private static func isNobodyThere(_ conditions: UnattendedUpdateConditions) -> Bool {
@@ -207,8 +219,9 @@ struct UnattendedUpdateConditions: Equatable {
     /// How long assistants alone have held the update back
     /// (`UnattendedUpdatePolicy.heldByAssistants`).
     var secondsHeldByAssistants: TimeInterval = 0
-    /// Something runs, plays or records that a restart would cut off.
-    var isBusy: Bool
+    /// What runs, plays or records that a restart would cut off, for the log;
+    /// nil when nothing does.
+    var busyWith: String?
 
     @MainActor
     static func current() -> UnattendedUpdateConditions {
@@ -223,7 +236,7 @@ struct UnattendedUpdateConditions: Equatable {
             secondsSinceAssistantCall: MCPRunningWork.shared.snapshot.isEmpty
                 ? MCPRunningWork.shared.lastCallEndedAt.map { Date().timeIntervalSince($0) } ?? .infinity
                 : 0,
-            isBusy: isBusyNow
+            busyWith: busyWithNow
         )
     }
 
@@ -250,20 +263,30 @@ struct UnattendedUpdateConditions: Equatable {
     /// paper's first page) does not count: it runs for hours after an import
     /// and takes up again where it was at the next launch.
     @MainActor
-    private static var isBusyNow: Bool {
+    private static var busyWithNow: String? {
         // A dialog or sheet waits for an answer, and holds the quit back.
-        if NSApp.modalWindow != nil || NSApp.windows.contains(where: { $0.attachedSheet != nil }) { return true }
-        if StudioAssistantSessionStore.isAnyChatRunning { return true }
+        // What's New asks nothing: it opens after every unattended update, and
+        // counting it left the next one waiting for a click on Continue.
+        if NSApp.modalWindow != nil
+            || NSApp.windows.contains(where: { $0.attachedSheet.map { !WhatsNewSheetWindow.isWhatsNew($0) } ?? false }) {
+            return "a dialog is open"
+        }
+        if StudioAssistantSessionStore.isAnyChatRunning { return "a chat is running" }
         let now = Date()
-        if MCPRunningWork.shared.snapshot.contains(where: { UnattendedUpdatePolicy.isLongWork($0, now: now) }) { return true }
-        if #available(macOS 26.0, *), LiveMeetingController.shared.isActive { return true }
+        if MCPRunningWork.shared.snapshot.contains(where: { UnattendedUpdatePolicy.isLongWork($0, now: now) }) {
+            return "an assistant's long work is running"
+        }
+        if #available(macOS 26.0, *), LiveMeetingController.shared.isActive { return "a meeting is being recorded" }
         let speech = ArticleSpeechService.shared
-        if speech.isPlaying && !speech.isPaused { return true }
+        if speech.isPlaying && !speech.isPaused { return "something is playing" }
         BackgroundWorkMonitor.shared.refresh()
         // An assistant's calls were judged above.
-        if BackgroundWorkMonitor.shared.items.contains(where: { $0.kind != .modelCall && $0.kind != .assistantCall }) { return true }
-        if MacAudioDevice.isMicrophoneInUse { return true }
+        if let work = BackgroundWorkMonitor.shared.items.first(where: { $0.kind != .modelCall && $0.kind != .assistantCall }) {
+            return "work is running (\(work.kind))"
+        }
+        if MacAudioDevice.isMicrophoneInUse { return "the microphone is in use" }
         return UnattendedUpdatePolicy.isDisplayHeld(byProcesses: processesHoldingTheDisplay())
+            ? "an app keeps the display on" : nil
     }
 
     /// The names of the processes keeping the display on, as `pmset -g

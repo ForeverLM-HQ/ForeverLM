@@ -441,6 +441,9 @@ final class AppUpdateController: NSObject, ObservableObject {
     /// Since when assistants alone have held the update back, nil while they
     /// do not (`UnattendedUpdatePolicy.heldByAssistants`).
     private var heldByAssistantsSince: Date?
+    /// What the log has said of the build it was last about, so a look every
+    /// minute writes each reason once.
+    private var loggedHolds: (build: String, reasons: Set<String>) = ("", [])
     /// A plain restart is making way for itself.
     private var isMakingWayForRelaunch = false
     private var canCheckObservation: NSKeyValueObservation?
@@ -664,7 +667,10 @@ final class AppUpdateController: NSObject, ObservableObject {
 
     @MainActor
     private func mayInstallUnattended(_ build: String) -> Bool {
-        if let pausedUntil = unattendedPausedUntil, Date() < pausedUntil { return false }
+        if let pausedUntil = unattendedPausedUntil, Date() < pausedUntil {
+            logHold("its download failed less than an hour ago", build: build)
+            return false
+        }
         return mayRestartUnattended(into: build, conditions: .current())
     }
 
@@ -676,12 +682,21 @@ final class AppUpdateController: NSObject, ObservableObject {
         let since = UnattendedUpdatePolicy.heldByAssistants(
             since: heldByAssistantsSince, now: now, build: build, lastTriedBuild: lastTriedBuild, conditions: conditions
         )
-        if heldByAssistantsSince == nil, since != nil {
-            Self.logger.notice("Build \(build, privacy: .public) waits for assistants to pause")
-        }
         heldByAssistantsSince = since
         conditions.secondsHeldByAssistants = since.map { now.timeIntervalSince($0) } ?? 0
-        return UnattendedUpdatePolicy.mayInstall(build: build, lastTriedBuild: lastTriedBuild, conditions: conditions)
+        if let reason = UnattendedUpdatePolicy.holdsBack(build: build, lastTriedBuild: lastTriedBuild, conditions: conditions) {
+            logHold(reason, build: build)
+            return false
+        }
+        return true
+    }
+
+    /// Says in the log what keeps a build waiting, each reason once per build.
+    @MainActor
+    private func logHold(_ reason: String, build: String) {
+        if loggedHolds.build != build { loggedHolds = (build, []) }
+        guard loggedHolds.reasons.insert(reason).inserted else { return }
+        Self.logger.notice("Build \(build, privacy: .public) waits: \(reason, privacy: .public)")
     }
 
     /// Lets the calls assistants have running finish, with new ones waiting.
@@ -694,6 +709,8 @@ final class AppUpdateController: NSObject, ObservableObject {
             heldByAssistantsSince = Date()
             return false
         }
+        // An open What's New goes down with the app, its notes still unread.
+        WhatsNewSheetWindow.letsAppQuit()
         return true
     }
 
@@ -703,9 +720,12 @@ final class AppUpdateController: NSObject, ObservableObject {
     private func installUnattendedIfPossible() {
         switch phase {
         case .available, .readyToInstall:
-            guard let build = offeredBuild,
-                  let updater, updater.automaticallyChecksForUpdates, !updater.sessionInProgress,
-                  mayInstallUnattended(build) else { return }
+            guard let build = offeredBuild, let updater, updater.automaticallyChecksForUpdates else { return }
+            guard !updater.sessionInProgress else {
+                logHold("the updater is in the middle of a check or an install", build: build)
+                return
+            }
+            guard mayInstallUnattended(build) else { return }
             updater.checkForUpdatesInBackground()
         case .relaunchToFinish:
             // Another account on this Mac installed it; only the restart is left.
