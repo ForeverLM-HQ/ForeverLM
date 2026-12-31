@@ -270,6 +270,8 @@ extension StudioViewModel {
             return id
         }
         if let url = paper.url, !url.isEmpty, let id = librarySourceID(forURL: url).flatMap(shown) { return id }
+        // Held as its preprint.
+        if let link = paper.url.flatMap(URL.init(string:)), let id = savedPaperID(forLink: link, title: paper.title).flatMap(shown) { return id }
         return nil
     }
 

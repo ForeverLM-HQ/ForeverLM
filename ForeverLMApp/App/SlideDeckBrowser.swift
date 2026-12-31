@@ -400,7 +400,7 @@ struct SlideDeckBrowser: View {
     private func open(_ paper: SlidePaperLink) {
         guard let url = paper.url else { return }
         SlideLinkOpening.open(
-            url, beside: .library, inNewTab: true, paneID: paneGroupID,
+            url, title: paper.title, beside: .library, inNewTab: true, paneID: paneGroupID,
             vm: vm, in: windowState ?? vm.activeWindowState
         )
     }

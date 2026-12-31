@@ -179,7 +179,7 @@ struct MeetingArtifactRow: View {
     private func open(_ external: ExternalCopy) {
         switch external {
         case .webPage(let url):
-            WebLinkOpening.open(url)
+            WebLinkOpening.open(url, inLibrary: false)
         case .fileOnDisk(let url):
             NSWorkspace.shared.activateFileViewerSelecting([url])
         }

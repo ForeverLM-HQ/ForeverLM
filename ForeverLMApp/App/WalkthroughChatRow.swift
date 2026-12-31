@@ -956,7 +956,7 @@ private struct WalkthroughCitedWorkCard: View {
     }
 
     private func open(_ shown: PaperWalkthroughCitation, libraryID: String?) {
-        if let libraryID {
+        if let libraryID, shown.address == nil || !vm.isPaywalledWithoutPDF(libraryID) {
             Task { await vm.openLinkedSourceInReader(libraryID) }
         } else if let address = shown.address {
             vm.openWebCitation(address, title: shown.title)

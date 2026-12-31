@@ -411,7 +411,7 @@ private struct DirectionEvidenceRow: View {
                 .foregroundStyle(.tertiary)
             VStack(alignment: .leading, spacing: 2) {
                 Button {
-                    if let librarySourceID {
+                    if let librarySourceID, evidence.openURL == nil || !vm.isPaywalledWithoutPDF(librarySourceID) {
                         dismiss()
                         Task { await vm.openLinkedSourceInReader(librarySourceID, beside: .goals) }
                     } else if let url = evidence.openURL {

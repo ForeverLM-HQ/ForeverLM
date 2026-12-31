@@ -2224,9 +2224,12 @@ enum WebLinkOpening {
         isWebLink(url) && destination == .browserPane && AppModelBridge.studio != nil
     }
 
-    /// Opens a clicked link where the setting says.
+    /// Opens a clicked link where the setting says, unless it names a paper of
+    /// the library: that opens in the Reader. `inLibrary` is false where the
+    /// button promises the publisher's page itself; `fromReader` is for a link
+    /// in what a Reader shows (`StudioViewModel.openSavedPaper`).
     @MainActor
-    static func open(_ url: URL, profileID: UUID? = nil) {
+    static func open(_ url: URL, profileID: UUID? = nil, inLibrary: Bool = true, fromReader: Bool = false) {
         // A library site's own file — a picture, another page — that the
         // site opens in a new window: macOS has nothing that reads
         // `foreverlm-site://` and asked which app should (product owner,
@@ -2240,6 +2243,7 @@ enum WebLinkOpening {
             return
         }
         if let vm = AppModelBridge.studio, vm.openAppLink(url) { return }
+        if inLibrary, let vm = AppModelBridge.studio, vm.openSavedPaper(forLink: url, exceptOnScreen: fromReader) { return }
         if opensInApp(url), let vm = AppModelBridge.studio {
             vm.openInBrowser(url, profileID: profileID)
             if let state = StudioWindowRegistry.shared.activeState,

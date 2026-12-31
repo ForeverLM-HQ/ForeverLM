@@ -222,7 +222,7 @@ struct LibraryDeckPage: View {
                     HStack(alignment: .firstTextBaseline, spacing: StudioDesign.Spacing.medium) {
                         Button {
                             showsPapers = false
-                            SlideLinkOpening.open(paper.url, beside: .artifacts, vm: vm, in: windowState ?? vm.activeWindowState)
+                            SlideLinkOpening.open(paper.url, title: paper.title, beside: .artifacts, vm: vm, in: windowState ?? vm.activeWindowState)
                         } label: {
                             Text(paper.title)
                                 .multilineTextAlignment(.leading)

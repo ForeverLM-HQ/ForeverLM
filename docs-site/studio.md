@@ -432,6 +432,10 @@ slides under it. The slides of a talk or a PDF, under **Talks and PDFs**, have
 
 A paper printed on a slide, such as "Holt et al. Sci Adv 2019", is a link: click
 it to open the paper in the Reader when it is in your library, else on the web.
+The library is asked when you click, so a paper you added later opens there too,
+and so does a preprint you saved of a paper that has since been published. A paper
+marked as paywalled that has no PDF opens on the publisher's page. Links to papers
+in chats, Pages, canvases and other papers work the same way.
 ForeverLM finds these by itself when a slide comes in, and goes through the
 slides and talks you already have, those that name a paper first. The paper button at the top
 of a deck lists all of its papers, each with the slide it is on. The slides of a

@@ -58,7 +58,7 @@ struct ReaderLocalContentUnavailableView: View {
         } actions: {
             if let browserURL {
                 Button("Open in Browser") {
-                    WebLinkOpening.open(browserURL)
+                    WebLinkOpening.open(browserURL, inLibrary: false)
                     let sourceID = article.id
                     Task { await vm.savePaperPDFOpenedInBrowser(sourceID) }
                 }
