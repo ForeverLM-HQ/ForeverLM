@@ -250,6 +250,9 @@ struct TalkPart: Equatable, Sendable {
                 if Double(words.intersection(head).count) >= 0.8 * Double(words.count) { repeated += 1 }
             }
         }
+        let told = drafts.reduce(0) { $0 + $1.text.lowercased().components(separatedBy: "the speaker").count - 1 }
+        let isSaid = sentences.contains { $0.text.localizedCaseInsensitiveContains("the speaker") }
+        guard told <= 1 || isSaid else { throw Unusable(reason: "it tells about the speaker") }
         guard thin <= max(1, long / 6) else { throw Unusable(reason: "\(thin) points sum up what was said") }
         guard repeated <= max(1, lines / 5) else { throw Unusable(reason: "\(repeated) lines repeat the point above them") }
     }
