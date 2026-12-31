@@ -131,20 +131,18 @@ final class PodcastSpeakerNamingService {
         return changed
     }
 
-    static let removedLabelsInsideTurnsKey = "podcastTranscripts.removedLabelsInsideTurns"
-
     /// Puts the audio's speakers back where old formatting named another person
     /// inside their turn. Once on each Mac: formatting no longer does that. No
     /// model is asked.
-    func removeLabelsInsideTurns(defaults: UserDefaults = .standard) async -> Set<String> {
-        guard !defaults.bool(forKey: Self.removedLabelsInsideTurnsKey) else { return [] }
+    func removeLabelsInsideTurns() async -> Set<String> {
+        guard !Preferences.value(Prefs.Discovery.correctedSpeakersInsideTurns) else { return [] }
         var changed: Set<String> = []
         do {
             for id in try await storage.performStoreWork({ try $0.podcastsWithLabelsInsideTurns() }) {
                 guard !Task.isCancelled else { return changed }
                 if try await storage.removeLabelsInsideTurns(sourceID: id) { changed.insert(id) }
             }
-            defaults.set(true, forKey: Self.removedLabelsInsideTurnsKey)
+            Preferences.set(true, for: Prefs.Discovery.correctedSpeakersInsideTurns)
             log.notice("Speakers inside a turn corrected in \(changed.count) podcasts")
         } catch {
             log.error("Correcting speakers inside a turn failed: \(error.localizedDescription, privacy: .public)")

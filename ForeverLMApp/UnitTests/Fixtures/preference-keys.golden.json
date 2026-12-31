@@ -1383,6 +1383,12 @@
       "traits": []
     },
     {
+      "name": "podcastTranscripts.removedLabelsInsideTurns",
+      "reason": "one-shot marker that this Mac corrected its stored podcast transcripts",
+      "scope": "device",
+      "synced": false
+    },
+    {
       "name": "podcasts.blockedShows",
       "scope": "account",
       "synced": false,

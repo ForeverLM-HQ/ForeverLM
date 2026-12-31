@@ -40,6 +40,7 @@ extension Prefs {
         static let readingListImportWindow = DeviceKey<String?>("readingList.importWindow", reason: "per-Mac Reading List backlog choice from setup; names the cutoff above")
         static let browserAccessPromptDismissed = DeviceKey<Any?>("discovery.browserAccessPromptDismissed", coding: .any, reason: "whether this Mac's browser-access prompt was dismissed; the permission is per Mac")
         static let podcastAccessPromptDismissed = DeviceKey<Any?>("discovery.podcastAccessPromptDismissed", coding: .any, reason: "whether this Mac's podcast-access prompt was dismissed; the permission is per Mac")
+        static let correctedSpeakersInsideTurns = DeviceKey<Bool>("podcastTranscripts.removedLabelsInsideTurns", default: false, reason: "one-shot marker that this Mac corrected its stored podcast transcripts")
         static let retiredYouTubeHiddenChannels = DeviceKey<Any?>.unread("youtube.hiddenChannels", reason: "retired: migrated into the hidden-channels table, which syncs, and then removed")
 
         static let all: [AnyPreferenceKey] = [
@@ -58,6 +59,7 @@ extension Prefs {
             readingListImportWindow.erased,
             browserAccessPromptDismissed.erased,
             podcastAccessPromptDismissed.erased,
+            correctedSpeakersInsideTurns.erased,
             retiredYouTubeHiddenChannels.erased,
         ]
     }
