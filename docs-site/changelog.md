@@ -6,6 +6,7 @@ ForeverLM follows [semantic versioning](https://semver.org) against its public s
 
 ## Unreleased
 
+- **What was said over a slide is easy to read.** Under a talk's slide you now read nested points: each thing the speaker said, with what supports it under it, instead of a wall of raw captions. Your assistant writes the points for a talk (`extract_video_slides` with `points`), and the app makes no paid call for them. Until a talk has its points, its slides show whole sentences, one a line, without the uhs, ums and coughs, and no longer cut off at the start and end. The transcript itself stays as it was said, and a quiz still compares with that.
 - **ForeverLM says whether your day is on track.** The calendar button at the bottom left counts your own blocks and the sources put on today: "On track · 2 of 4 done". When a block of yours ends, ForeverLM asks once whether it got done, with **Done** and **Move to** the next free time. Turn it off in Settings › Learning › Day with **Ask if a planned block got done**.
 - **Today's sources to review are in one list, with one button.** **To review today**, under the calendar button, lists what you or an assistant put on today; **Review** goes through what is left.
 - **Review in ForeverLM, Claude or ChatGPT.** Choose the place beside **Review**, or under **Start Review** in Memory. Claude and ChatGPT open with the prompt filled in, and what you answer there is saved in ForeverLM.

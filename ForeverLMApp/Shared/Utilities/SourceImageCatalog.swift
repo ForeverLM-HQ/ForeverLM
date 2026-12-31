@@ -228,7 +228,8 @@ enum SourceImageCatalog {
     /// slide number. A window written without an end closes
     /// at the next slide's start, as the reader closes it. The segment already
     /// being spoken when a slide appears belongs to it too: a presenter puts a
-    /// slide up mid-sentence, and that sentence is usually what names it.
+    /// slide up mid-sentence, and that sentence is usually what names it. The
+    /// first and last sentence are whole, also where a segment cuts them.
     static func spokenWords(
         during slides: [YouTubeSlideFrameContext],
         transcript: String
@@ -240,39 +241,63 @@ enum SourceImageCatalog {
         }
         guard !timed.isEmpty else { return [:] }
         let starts = slides.compactMap(\.timeSeconds).sorted()
+        let texts = timed.map { SpokenWords.joiningCoughs(in: $0.text).split(whereSeparator: \.isWhitespace).joined(separator: " ") }
 
         var result: [Int: String] = [:]
         for frame in slides {
-            var windows = frame.windows.map { window -> (start: Double, end: Double) in
-                if let end = window.end { return (window.start, max(window.start, end)) }
-                let next = starts.first(where: { $0 > window.start + 0.25 })
-                return (window.start, next ?? window.start + 45)
-            }
-            if windows.isEmpty, let time = frame.timeSeconds {
-                let next = starts.first(where: { $0 > time + 0.25 })
-                windows = [(time, next ?? time + 45)]
-            }
+            let windows = closedWindows(of: frame, starts: starts)
             guard !windows.isEmpty else { continue }
 
-            var picked: [String] = []
+            var picked: [Int] = []
             var seen = Set<Int>()
             for window in windows {
                 // The segment under way as the slide comes up, then every
                 // segment that starts while it stays up.
                 if let current = timed.lastIndex(where: { $0.start <= window.start + 0.25 }),
                    seen.insert(current).inserted {
-                    picked.append(timed[current].text)
+                    picked.append(current)
                 }
                 for (index, segment) in timed.enumerated()
                 where segment.start > window.start + 0.25 && segment.start < window.end && seen.insert(index).inserted {
-                    picked.append(segment.text)
+                    picked.append(index)
                 }
             }
-            let words = picked.joined(separator: " ")
-                .components(separatedBy: .whitespacesAndNewlines)
-                .filter { !$0.isEmpty }
-                .joined(separator: " ")
+            var words = ""
+            for (position, index) in picked.enumerated() {
+                var parts = [texts[index]]
+                if position == 0 || picked[position - 1] != index - 1 {
+                    parts.insert(SpokenWords.sentenceStart(before: index, in: texts), at: 0)
+                }
+                if position == picked.count - 1 || picked[position + 1] != index + 1 {
+                    parts.append(SpokenWords.sentenceEnd(after: index, in: texts))
+                }
+                // In a meeting, each speaker's turn is a line of its own.
+                if !words.isEmpty { words += SpokenWords.startsTurn(texts[index]) ? "\n" : " " }
+                words += parts.filter { !$0.isEmpty }.joined(separator: " ")
+            }
             if !words.isEmpty { result[frame.index] = words }
+        }
+        return result
+    }
+
+    /// When a slide was on screen. A window without an end closes at the next slide's start.
+    private static func closedWindows(of frame: YouTubeSlideFrameContext, starts: [Double]) -> [(start: Double, end: Double)] {
+        let windows = frame.windows.map { window -> (start: Double, end: Double) in
+            if let end = window.end { return (window.start, max(window.start, end)) }
+            let next = starts.first(where: { $0 > window.start + 0.25 })
+            return (window.start, next ?? window.start + 45)
+        }
+        guard windows.isEmpty, let time = frame.timeSeconds else { return windows }
+        return [(time, starts.first(where: { $0 > time + 0.25 }) ?? time + 45)]
+    }
+
+    /// The talk's points said over each slide, by the slide's number.
+    static func talkPoints(_ points: [TalkPoint], during slides: [YouTubeSlideFrameContext]) -> [Int: [SpokenPoint]] {
+        guard !points.isEmpty else { return [:] }
+        let starts = slides.compactMap(\.timeSeconds).sorted()
+        var result: [Int: [SpokenPoint]] = [:]
+        for frame in slides {
+            result[frame.index] = TalkPoint.points(points, during: closedWindows(of: frame, starts: starts))
         }
         return result
     }

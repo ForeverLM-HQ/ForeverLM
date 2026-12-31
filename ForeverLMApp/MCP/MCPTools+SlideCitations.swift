@@ -660,13 +660,15 @@ extension MCPDataStore {
 
         // Already captured — report rather than pay to stream the video a second time.
         if SlideFrameExtraction.containsSlideSection(content) {
-            let slideCount = YouTubeSlideContentParser.parse(content).displaySlides.count
+            let parsed = YouTubeSlideContentParser.parse(content)
+            let slideCount = parsed.displaySlides.count
             return try jsonString([
                 "source_id": article.id,
                 "source_title": article.title,
                 "extracted": false,
                 "already_extracted": true,
                 "slide_count": slideCount,
+                "points": TalkPoint.written(parsed.points),
                 "message": "'\(article.title)' already has \(slideCount) slide(s) captured. Read them for cited papers with scan_video_for_cited_papers.",
             ] as [String: Any])
         }
@@ -708,6 +710,30 @@ extension MCPDataStore {
             "slide_count": extraction.slideCount,
             "message": "Captured \(extraction.slideCount) slide(s) from '\(article.title)'. Read them for cited papers with scan_video_for_cited_papers.",
         ] as [String: Any])
+    }
+
+    /// `extract_video_slides` with `points`: what was said in a talk, written as points for
+    /// the list under its slides (`TalkPoint`).
+    func saveTalkPoints(sourceID rawSourceID: String, points text: String) async throws -> String {
+        let points: [TalkPoint]
+        do { points = try TalkPoint.read(text) } catch { throw MCPError.invalidInput(error.localizedDescription) }
+        guard let id = try await notebookFileStorage.resolveSourceID(forLinkToken: rawSourceID) else {
+            throw MCPError.notFound("No source has source_id \(rawSourceID).")
+        }
+        let without = try await Self.saveTalkPoints(points, of: id)
+        return try jsonString([
+            "source_id": id,
+            "point_count": points.count,
+            "slides_without_points": points.isEmpty ? [] : without,
+            "message": points.isEmpty
+                ? "The talk has no points any more; its slides show the sentences of the transcript."
+                : "The slides show these points now. A slide without any shows the sentences of the transcript.",
+        ] as [String: Any])
+    }
+
+    @MainActor
+    private static func saveTalkPoints(_ points: [TalkPoint], of sourceID: String) async throws -> [Int] {
+        try await AppModelBridge.requireStudio().saveTalkPoints(points, of: sourceID)
     }
 
     /// `extract_video_slides` with `cuts`: the slides of a captured deck cut out as someone

@@ -38,6 +38,8 @@ struct SlideDeckBrowser: View {
     let slides: [YouTubeSlideFrameContext]
     /// The transcript without the slide block, for the words under a slide.
     let transcript: String
+    /// The talk as points, shown in place of the words where it has some.
+    let points: [TalkPoint]
     /// The moment it was opened at.
     let startSeconds: Double?
     /// Opened by a quiz in a chat (`SlideQuiz`): the words under a slide wait for the learner.
@@ -83,6 +85,7 @@ struct SlideDeckBrowser: View {
         article: StudioArticle,
         slides: [YouTubeSlideFrameContext],
         transcript: String,
+        points: [TalkPoint] = [],
         startSeconds: Double?,
         isQuiz: Bool = false,
         startNumber: Int? = nil,
@@ -94,6 +97,7 @@ struct SlideDeckBrowser: View {
         self.article = article
         self.slides = slides
         self.transcript = transcript
+        self.points = points
         self.startSeconds = startSeconds
         self.isQuiz = isQuiz
         self.startNumber = startNumber
@@ -263,10 +267,9 @@ struct SlideDeckBrowser: View {
 
     private func spokenWords(for slide: YouTubeSlideFrameContext) -> some View {
         ScrollView {
-            Text(spoken[slide.index] ?? "")
+            SpokenWordsView(said: spoken[slide.index] ?? "", points: SourceImageCatalog.talkPoints(points, during: slides)[slide.index] ?? [])
                 .font(.body)
                 .lineSpacing(3)
-                .textSelection(.enabled)
                 .frame(maxWidth: Self.wordsMaxWidth, alignment: .leading)
                 .frame(maxWidth: .infinity)
                 .padding(.horizontal, StudioDesign.Spacing.large)
