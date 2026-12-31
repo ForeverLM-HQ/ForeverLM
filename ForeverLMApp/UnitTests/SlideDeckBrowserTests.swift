@@ -54,6 +54,11 @@ struct SlideDeckBrowserTests {
         #expect(SlideDeckBrowser.hasColumn(in: CGSize(width: 1100, height: 720)))
         #expect(SlideDeckBrowser.slideHeight(in: CGSize(width: 1400, height: 720)) == CGFloat(720 - 44 - 150))
         #expect(SlideDeckBrowser.slideHeight(in: .zero) == 0)
+        // Dragged: as asked, within what leaves both of them in sight.
+        let pane = CGSize(width: 1400, height: 720)
+        #expect(SlideDeckBrowser.slideHeight(300, in: pane) == 300)
+        #expect(SlideDeckBrowser.slideHeight(20, in: pane) == 120)
+        #expect(SlideDeckBrowser.slideHeight(900, in: pane) == CGFloat(720 - 44 - 60))
     }
 
     @Test("Videos are read one at a time, the one just opened first, none twice", .timeLimit(.minutes(1)))

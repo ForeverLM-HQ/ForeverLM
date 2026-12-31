@@ -65,6 +65,13 @@ struct SlideDeckBrowser: View {
     @State private var uncovered: Int?
     /// The papers printed on the slide shown, by its picture.
     @State private var papers: (path: String, areas: [SlidePaperArea]) = ("", [])
+    /// Where the learner dragged the line under the slide, and how large they read the
+    /// words below it (product owner, 2026-12-31: "i do need a way to make this text a bit
+    /// larger", "or move it up and down").
+    @PreferenceStorage(Prefs.Readers.talkSlideFraction) private var slideFraction
+    @PreferenceStorage(Prefs.Readers.talkWordsScale) private var wordsScale
+    @State private var draggedHeight: CGFloat?
+    @State private var dragStart: CGFloat?
     @FocusState private var keysFocused: Bool
     @State private var viewID = UUID()
     /// The slide alone on the whole display.
@@ -83,10 +90,34 @@ struct SlideDeckBrowser: View {
     /// room. The words take what is left, so in a narrow pane they follow the
     /// slide instead of standing apart from it.
     static func slideHeight(in pane: CGSize) -> CGFloat {
+        height(in: pane, words: min(150, pane.height * 0.24))
+    }
+
+    /// The same as the learner dragged it: never so tall that no line of the words is
+    /// left, nor so low that the slide is gone.
+    static func slideHeight(_ height: CGFloat, in pane: CGSize) -> CGFloat {
+        min(max(height, minSlideHeight), Self.height(in: pane, words: minWordsHeight))
+    }
+
+    private static let minSlideHeight: CGFloat = 120
+    private static let minWordsHeight: CGFloat = 60
+
+    /// The slide's height where `words` stays free under it.
+    private static func height(in pane: CGSize, words: CGFloat) -> CGFloat {
         let hasColumn = Self.hasColumn(in: pane)
         let widest = (pane.width - (hasColumn ? VideoSlideRail.width : 0) - 2 * StudioDesign.Spacing.large) * 9 / 16
-        let words = min(150, pane.height * 0.24)
         return max(0, min(widest, pane.height - controlsHeight - (hasColumn ? 0 : stripHeight) - words))
+    }
+
+    private func shownSlideHeight(in pane: CGSize) -> CGFloat {
+        if let draggedHeight { return Self.slideHeight(draggedHeight, in: pane) }
+        return slideFraction > 0 ? Self.slideHeight(pane.height * CGFloat(slideFraction), in: pane) : Self.slideHeight(in: pane)
+    }
+
+    private var wordsZoom: CGFloat { ArticleReaderZoom.clamped(CGFloat(wordsScale)) }
+
+    private func zoomWords(by amount: CGFloat) {
+        wordsScale = Double(ArticleReaderZoom.clamped(wordsZoom + amount))
     }
 
     /// The small slides stand beside the large one (product owner, 2026-12-31: "aligned
@@ -148,12 +179,13 @@ struct SlideDeckBrowser: View {
             let hasColumn = Self.hasColumn(in: geo.size)
             let layout = hasColumn ? AnyLayout(HStackLayout(spacing: 0)) : AnyLayout(VStackLayout(spacing: 0))
             VStack(spacing: 0) {
-                controls
+                controls(showsTextSize: geo.size.width >= 600)
                 layout {
                     VStack(spacing: 0) {
                         if let slide {
                             large(slide)
-                                .frame(height: Self.slideHeight(in: geo.size))
+                                .frame(height: shownSlideHeight(in: geo.size))
+                            resizeHandle(in: geo.size)
                             words(for: slide)
                                 .frame(maxHeight: .infinity)
                         }
@@ -165,6 +197,13 @@ struct SlideDeckBrowser: View {
             }
         }
         .background(Color(nsColor: .textBackgroundColor), ignoresSafeAreaEdges: [])
+        // ⌘+, ⌘− and ⌘0 size the words, not the transcript behind the slides.
+        .background(ReaderShortcutTarget(
+            zoomIn: { zoomWords(by: ArticleReaderZoom.step) },
+            zoomOut: { zoomWords(by: -ArticleReaderZoom.step) },
+            resetZoom: { wordsScale = 1 },
+            isPrimaryCandidate: false
+        ))
         .contentShape(Rectangle())
         .focusable()
         .focusEffectDisabled()
@@ -221,6 +260,19 @@ struct SlideDeckBrowser: View {
         .accessibilityIdentifier("studio.reader.slideDeck")
     }
 
+    private func resizeHandle(in pane: CGSize) -> some View {
+        VideoStackedResizeHandle(
+            paneLength: pane.height,
+            dragged: $draggedHeight,
+            dragStart: $dragStart,
+            current: { shownSlideHeight(in: pane) },
+            clamp: { Self.slideHeight($0, in: pane) },
+            onReset: { slideFraction = 0 },
+            onCommit: { slideFraction = $0 }
+        )
+        .help("Drag to give the slide or the words more room. Double-click for the usual size.")
+    }
+
     private func large(_ slide: YouTubeSlideFrameContext) -> some View {
         SlideDeckImage(slide: slide, maxPixel: 1_920, papers: papers.path == slide.imagePath ? papers.areas : [], openPaper: open)
             .accessibilityElement(children: .contain)
@@ -235,7 +287,7 @@ struct SlideDeckBrowser: View {
             .frame(maxWidth: .infinity)
     }
 
-    private var controls: some View {
+    private func controls(showsTextSize: Bool) -> some View {
         HStack(spacing: StudioDesign.Spacing.medium) {
             HStack(spacing: StudioDesign.Spacing.xSmall) {
                 StudioChromeIconButton(systemImage: "chevron.left", label: "Previous Slide") { step(-1) }
@@ -279,6 +331,19 @@ struct SlideDeckBrowser: View {
                 .help("Close the slides and play the talk from this one")
                 .accessibilityIdentifier("studio.reader.slideDeck.play")
             }
+            // A narrow pane has ⌘+ and ⌘− alone.
+            if showsTextSize {
+                HStack(spacing: 0) {
+                    StudioChromeIconButton(systemImage: "textformat.size.smaller", label: "Smaller Text (⌘−)") {
+                        zoomWords(by: -ArticleReaderZoom.step)
+                    }
+                    .disabled(wordsZoom <= ArticleReaderZoom.minScale + ArticleReaderZoom.tolerance)
+                    StudioChromeIconButton(systemImage: "textformat.size.larger", label: "Larger Text (⌘+)") {
+                        zoomWords(by: ArticleReaderZoom.step)
+                    }
+                    .disabled(wordsZoom >= ArticleReaderZoom.maxScale - ArticleReaderZoom.tolerance)
+                }
+            }
             StudioChromeIconButton(systemImage: "rectangle.inset.filled", label: "Full Screen", action: showFullScreen)
                 .accessibilityIdentifier("studio.reader.slideDeck.fullScreen")
             StudioChromeIconButton(systemImage: "xmark", label: "Close Slides", action: close)
@@ -306,10 +371,10 @@ struct SlideDeckBrowser: View {
 
     private func spokenWords(for slide: YouTubeSlideFrameContext) -> some View {
         ScrollView {
-            SpokenWordsView(said: speech?.words[slide.index] ?? "", points: speech?.points(points)[slide.index] ?? [])
+            SpokenWordsView(said: speech?.words[slide.index] ?? "", points: speech?.points(points)[slide.index] ?? [], scale: wordsZoom)
                 .font(.body)
                 .lineSpacing(3)
-                .frame(maxWidth: Self.wordsMaxWidth, alignment: .leading)
+                .frame(maxWidth: Self.wordsMaxWidth * max(1, wordsZoom), alignment: .leading)
                 .frame(maxWidth: .infinity)
                 .padding(.horizontal, StudioDesign.Spacing.large)
                 .padding(.vertical, StudioDesign.Spacing.medium)

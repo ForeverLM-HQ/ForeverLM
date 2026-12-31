@@ -1783,6 +1783,18 @@
       "synced": false
     },
     {
+      "name": "slides.talkSlideFraction",
+      "reason": "how this Mac's window divides a talk's slide and its words",
+      "scope": "device",
+      "synced": false
+    },
+    {
+      "name": "slides.talkWordsScale",
+      "reason": "how large the words read on this Mac's display",
+      "scope": "device",
+      "synced": false
+    },
+    {
       "name": "slides.writesTalkPoints",
       "reason": "which Mac does the work: two would each write every talk",
       "scope": "device",

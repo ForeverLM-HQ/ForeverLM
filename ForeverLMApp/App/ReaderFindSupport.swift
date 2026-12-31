@@ -1380,14 +1380,16 @@ final class ReaderShortcutRouter {
 
     private func entry(at windowPoint: CGPoint, in window: NSWindow?) -> Entry? {
         guard let window else { return nil }
+        var found: (entry: Entry, area: CGFloat)?
         for entry in entries where entry.window === window {
             guard let anchor = entry.anchor, anchor.window === window, !anchor.isHiddenOrHasHiddenAncestor else { continue }
             let anchorRect = anchor.convert(anchor.bounds, to: nil)
-            if !anchorRect.isEmpty, anchorRect.contains(windowPoint) {
-                return entry
-            }
+            guard !anchorRect.isEmpty, anchorRect.contains(windowPoint) else { continue }
+            // A talk's slides lie over its reader: the inner one, or the one opened last.
+            let area = anchorRect.width * anchorRect.height
+            if found.map({ area <= $0.area }) ?? true { found = (entry, area) }
         }
-        return nil
+        return found?.entry
     }
 
     /// The reader containing the current first responder, if any. A visible
