@@ -50,6 +50,11 @@ extension StorageService {
         scheduleCloudKitSync(.immediate)
     }
 
+    func reopenScheduledSourceIfPlannedAgain(sourceID: String, on day: Date) throws {
+        try knowledgeStore().reopenScheduledSourceIfPlannedAgain(sourceID: sourceID, on: day)
+        scheduleCloudKitSync(.immediate)
+    }
+
     /// Read-only: the History pane's day-by-day record of what was consumed.
     func loadSourceConsumptionHistory(limit: Int = 500, since: Date? = nil) throws -> [SourceConsumptionEntry] {
         try knowledgeStore().loadSourceConsumptionHistory(limit: limit, since: since)

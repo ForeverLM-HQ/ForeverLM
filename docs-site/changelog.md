@@ -6,10 +6,10 @@ ForeverLM follows [semantic versioning](https://semver.org) against its public s
 
 ## Unreleased
 
-- **Claude stops only once a Claude limit is reached.** It was refused when the most an answer could cost didn't fit any more, which with a long chat was many dollars early. The answer that reaches the limit can now end somewhat above it.
-- **A canvas opens on its cards.** When stacks stood too far apart to show whole, the canvas opened on the empty space between them, and **Back to Content** went there too. Both now go to where most cards are.
-- **A stack added beside a wide one moves clear by itself.** It used to push everything on its right along, again with each stack added, until the rest of the canvas was far out of sight.
-- **In podcast transcripts, a passage stands under the person who says it.** Older formatting could write a second name inside somebody's turn, so that part of a host's introduction or answer stood under the guest. Those episodes are corrected once after the update, from the audio's own speakers. Not a word of a transcript changes.
+- **ForeverLM says whether your day is on track.** The calendar button at the bottom left counts your own blocks and the sources put on today: "On track · 2 of 4 done". When a block of yours ends, ForeverLM asks once whether it got done, with **Done** and **Move to** the next free time. Turn it off in Settings › Learning › Day with **Ask if a planned block got done**.
+- **Today's sources to review are in one list, with one button.** **To review today**, under the calendar button, lists what you or an assistant put on today; **Review** goes through what is left.
+- **Review in ForeverLM, Claude or ChatGPT.** Choose the place beside **Review**, or under **Start Review** in Memory. Claude and ChatGPT open with the prompt filled in, and what you answer there is saved in ForeverLM.
+- **A source you finished before can be planned again.** Put on today or a later day, it starts as not done; it used to show as already finished.
 - **The ForeverLM logo is on the opening screen of the iPhone and iPad app.** The screen shown while the app starts now names the logo itself instead of the app icon, which iOS may not draw there.
 - **On the iPhone, buttons stay visible under a red screen filter.** With the red Color Filter some people read with at night, blue and green buttons went black on a dark screen. The player's controls are now white on dark and black on light, the app's blue is a pale blue in Dark Mode, and main buttons carry dark text on it. Marks for done, warnings and recording changed shade the same way.
 - **Your decks of slides are on the iPhone and iPad.** **Slides** in the Space lists them. Open a deck for its slides in order, each under the one it goes deeper into, tap one, and swipe through the rest, one slide at a time and nothing over it. Turn the phone on its side for a larger one, or enlarge it with two fingers.
@@ -52,6 +52,19 @@ ForeverLM follows [semantic versioning](https://semver.org) against its public s
 - **Links in a page on the iPhone are the app's blue**, not the web's old default.
 - **iPhone Home follows the text size you set in iOS.** Its menu, suggestions and composer stayed one size under Larger Text.
 - **iPhone Home in dark mode shows its edges:** the menu slides out from under a visible sheet, and the composer and round buttons are raised from the black. The composer grows up to five lines for a long question; Return starts a new line.
+
+## 1.7.48 (build 448) — 2026-12-31
+
+**Highlights:**
+- **Claude stops only once a Claude limit is reached**, not when an answer might pass it.
+- **In podcast transcripts, a passage stands under the person who says it.**
+- **A canvas opens on its cards**, also when its stacks stand far apart.
+- **A stack added beside a wide one moves clear by itself** instead of pushing the rest of the canvas away.
+
+- **Claude stops only once a Claude limit is reached.** It was refused when the most an answer could cost didn't fit any more, which with a long chat was many dollars early. The answer that reaches the limit can now end somewhat above it.
+- **A canvas opens on its cards.** When stacks stood too far apart to show whole, the canvas opened on the empty space between them, and **Back to Content** went there too. Both now go to where most cards are.
+- **A stack added beside a wide one moves clear by itself.** It used to push everything on its right along, again with each stack added, until the rest of the canvas was far out of sight.
+- **In podcast transcripts, a passage stands under the person who says it.** Older formatting could write a second name inside somebody's turn, so that part of a host's introduction or answer stood under the guest. Those episodes are corrected once after the update, from the audio's own speakers. Not a word of a transcript changes.
 
 ## 1.7.47 (build 447) — 2026-12-31
 

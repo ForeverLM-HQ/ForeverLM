@@ -134,6 +134,7 @@ extension MCPToolRegistry {
                 dayEndHour: try MCPDataStore.intArgument(arguments, "day_end_hour"),
                 suggestPlanningTheDay: arguments["suggest_planning_the_day"] as? Bool,
                 forcePlanningTheDay: arguments["force_planning_the_day"] as? Bool,
+                checkInAfterBlocks: arguments["check_in_after_blocks"] as? Bool,
                 requestNotifications: arguments["request_notifications"] as? Bool,
                 nudgeBackOnTrack: arguments["nudge_back_on_track"] as? Bool,
                 readScreen: arguments["read_screen"] as? Bool

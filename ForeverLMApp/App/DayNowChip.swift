@@ -216,6 +216,7 @@ private struct DayNowPopover: View {
 
     @Environment(StudioViewModel.self) private var vm
     @Environment(\.uiZoomScale) private var uiZoomScale
+    @AppStorage(Prefs.Planner.reviewPlace) private var storedReviewPlace: String?
     @State private var errorMessage: String?
     var body: some View {
         VStack(alignment: .leading, spacing: StudioDesign.Spacing.medium) {
@@ -234,6 +235,7 @@ private struct DayNowPopover: View {
                 )
             }
             heading
+            standingLine
             if let message = errorMessage ?? model.calendarErrorMessage {
                 Text(message)
                     .zoomedSystemFont(size: 11)
@@ -245,6 +247,7 @@ private struct DayNowPopover: View {
                 allDaySection
                 scheduleSection
             }
+            sourcesSection
             VStack(alignment: .leading, spacing: 0) {
                 menuRows
             }
@@ -332,6 +335,12 @@ private struct DayNowPopover: View {
                     model.requestStart(model.startRequest(forEvent: event, notebookID: notebookID, sourceIDs: sourceIDs))
                 }
                 .help("Start a Pomodoro timer for this block")
+            }
+            if isPlannedBlock(event) {
+                let isDone = model.dayAnswers[event.answerKey] == .done
+                action(isDone ? "Not Done" : "Done", identifier: "studio.now.blockDone") {
+                    model.answerBlock(event.answerKey, isDone ? nil : .done)
+                }
             }
             action("Open in Calendar", identifier: "studio.now.openEvent") {
                 AppleCalendarService.openInCalendarApp(event)
@@ -450,7 +459,21 @@ private struct DayNowPopover: View {
         }
     }
 
+    /// The event's row, and on a block of the learner's own plan the circle that ticks it.
     private func scheduleEventRow(_ event: AppleCalendarEvent, isNow: Bool) -> some View {
+        HStack(spacing: 0) {
+            scheduleEventButton(event, isNow: isNow)
+            if isPlannedBlock(event) {
+                let isDone = model.dayAnswers[event.answerKey] == .done
+                tick(isDone, title: DayNow.displayTitle(event), identifier: "studio.now.schedule.done") {
+                    model.answerBlock(event.answerKey, isDone ? nil : .done)
+                }
+            }
+        }
+        .id(event.occurrenceKey)
+    }
+
+    private func scheduleEventButton(_ event: AppleCalendarEvent, isNow: Bool) -> some View {
         let isBehind = event.end <= model.now
         return Button {
             AppleCalendarService.openInCalendarApp(event)
@@ -483,7 +506,6 @@ private struct DayNowPopover: View {
         .buttonStyle(.hoverWash(cornerRadius: StudioDesign.Radius.control, inset: 0, opacity: 0.1))
         .help("\(DayNow.rangeText(event)) · \(DayNow.displayTitle(event))\(event.calendarTitle.isEmpty ? "" : " · \(event.calendarTitle)")")
         .accessibilityIdentifier("studio.now.schedule.event")
-        .id(event.occurrenceKey)
     }
 
     /// Where the clock stands: the time, and a hairline to the row's end.
@@ -504,6 +526,126 @@ private struct DayNowPopover: View {
         .accessibilityLabel("Now, \(DayPlan.clockString(minute: model.nowMinute))")
         .accessibilityIdentifier("studio.now.schedule.now")
         .id(DayNowScheduleRow.now.id)
+    }
+
+    // MARK: On track, and what to review
+
+    private func isPlannedBlock(_ event: AppleCalendarEvent) -> Bool {
+        model.plannedBlocksToday.contains { $0.occurrenceKey == event.occurrenceKey }
+    }
+
+    /// The sources put on today, from the Schedule.
+    private var sourcesToday: [SchedulePlanItem] {
+        vm.unifiedScheduleDays(containing: model.now).first(where: \.isToday)?.items ?? []
+    }
+
+    /// "On track · 2 of 4 done": today's blocks and sources against what is ticked.
+    @ViewBuilder
+    private var standingLine: some View {
+        let sources = sourcesToday
+        if let line = model.standing(sourcesDone: sources.filter(\.isCompleted).count, sourcesPlanned: sources.count).line {
+            Text(line)
+                .zoomedSystemFont(size: 12, weight: .medium)
+                .monospacedDigit()
+                .foregroundStyle(.secondary)
+                .accessibilityIdentifier("studio.now.standing")
+        }
+    }
+
+    /// The sources to review today, each with its circle, and one button that reviews what is
+    /// left, in the place chosen beside it.
+    @ViewBuilder
+    private var sourcesSection: some View {
+        let items = sourcesToday
+        if !items.isEmpty {
+            let left = items.filter { !$0.isCompleted }
+            VStack(alignment: .leading, spacing: StudioDesign.Spacing.xSmall) {
+                HStack(spacing: StudioDesign.Spacing.small) {
+                    Text("To review today")
+                        .zoomedSystemFont(size: 11, weight: .medium)
+                        .foregroundStyle(.secondary)
+                    Spacer(minLength: 4)
+                    if !left.isEmpty {
+                        action("Review", identifier: "studio.now.review") { review(left) }
+                        ReviewPlaceMenu(identifier: "studio.now.reviewPlace")
+                    }
+                }
+                let list = VStack(alignment: .leading, spacing: 0) {
+                    ForEach(items) { sourceRow($0) }
+                }
+                Group {
+                    if items.count > sourcesVisibleRows {
+                        ScrollView(.vertical) { list }
+                            .frame(height: CGFloat(sourcesVisibleRows) * scheduleRowHeight * uiZoomScale)
+                    } else {
+                        list
+                    }
+                }
+                .padding(.horizontal, -menuRowInset)
+            }
+            .accessibilityElement(children: .contain)
+            .accessibilityIdentifier("studio.now.sources")
+            Divider()
+        }
+    }
+
+    private let sourcesVisibleRows = 6
+
+    private func sourceRow(_ item: SchedulePlanItem) -> some View {
+        HStack(spacing: 0) {
+            Button {
+                vm.task(in: windowState) { await vm.openSourceInReader(item.sourceID) }
+                dismiss()
+            } label: {
+                Text(item.title)
+                    .zoomedSystemFont(size: 12)
+                    .foregroundStyle(item.isCompleted ? Color.secondary : Color.primary)
+                    .lineLimit(1)
+                    .truncationMode(.tail)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.horizontal, menuRowInset)
+                    .frame(height: scheduleRowHeight * uiZoomScale)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.hoverWash(cornerRadius: StudioDesign.Radius.control, inset: 0, opacity: 0.1))
+            .help(item.title)
+            .accessibilityIdentifier("studio.now.source")
+            tick(item.isCompleted, title: item.title, identifier: "studio.now.source.done") {
+                Task {
+                    if item.isCompleted {
+                        await vm.reopenScheduleSource(sourceID: item.sourceID)
+                    } else {
+                        await vm.markScheduleSourceDone(sourceID: item.sourceID)
+                    }
+                }
+            }
+        }
+    }
+
+    private func review(_ items: [SchedulePlanItem]) {
+        let place = storedReviewPlace.flatMap(ReviewPlace.init(rawValue:)) ?? .foreverlm
+        if place == .foreverlm {
+            vm.inWindow(windowState) {
+                vm.startCompanionReview(goalID: nil, sourceIDs: items.map(\.sourceID), topic: "To review today")
+            }
+        } else {
+            place.open(prompt: ReviewPlace.sourcesPrompt(items.map { .init(id: $0.sourceID, title: $0.title) }))
+        }
+        dismiss()
+    }
+
+    private func tick(_ isDone: Bool, title: String, identifier: String, perform: @escaping () -> Void) -> some View {
+        Button(action: perform) {
+            Image(systemName: isDone ? "checkmark.circle.fill" : "circle")
+                .zoomedSystemFont(size: 13)
+                .foregroundStyle(isDone ? Color.accentColor : Color.secondary)
+                .frame(width: 28, height: scheduleRowHeight * uiZoomScale)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .help(isDone ? "Mark as not done" : "Mark as done")
+        .accessibilityLabel("\(title), \(isDone ? "done" : "not done")")
+        .accessibilityIdentifier(identifier)
     }
 
     // MARK: What can be done

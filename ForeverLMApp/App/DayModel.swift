@@ -95,6 +95,18 @@ final class DayModel {
     @ObservationIgnored private var askedOn: String?
     @ObservationIgnored private var chatOpenedOn: String?
 
+    /// What the learner said of today's planned blocks (`DayTrack`), by the block's `answerKey`.
+    private(set) var dayAnswers: [String: DayTrack.Answer] = [:]
+    /// The planned block that has ended and waits for its answer, or nil. The bell holds the
+    /// question (`DayCheckInCard`); a notification put it once.
+    private(set) var checkInBlock: AppleCalendarEvent?
+    /// Why the last Move did not work, or nil.
+    private(set) var checkInErrorMessage: String?
+    /// The day `dayAnswers` was read for, and the block last asked about, kept here because the
+    /// asked mark is written behind it (`keep`).
+    @ObservationIgnored private var answersReadFor: String?
+    @ObservationIgnored private var askedAboutBlock: String?
+
     private(set) var nowMinute: Int
     /// The moment of the last tick: what the chip's minutes, a bout's clock
     /// and a break's end are measured against.
@@ -241,6 +253,7 @@ final class DayModel {
         nowMinute = Self.minuteOfDay(now)
         self.now = now
         observePlanTheDay(now: now)
+        observeCheckIn(now: now)
         let today = DayPlan.dateString(for: now)
         guard today != knownToday else { return }
         let next = Self.selection(afterDayChange: selectedDate, from: knownToday, to: today)
@@ -464,6 +477,145 @@ final class DayModel {
     func stopAskingToPlanTheDay() {
         PlanTheDay.setEnabled(false)
         planTheDayAsk = nil
+    }
+}
+
+// MARK: - On track
+
+/// Whether today's plan is on track, and the question when a planned block ends (`DayTrack`).
+extension DayModel {
+
+    /// Today's blocks that are the learner's own plan.
+    var plannedBlocksToday: [AppleCalendarEvent] { DayTrack.blocks(todayEvents, on: now) }
+
+    /// Today's standing, with the sources put on today, which the library holds.
+    func standing(sourcesDone: Int, sourcesPlanned: Int) -> DayTrack.Standing {
+        DayTrack.standing(
+            blocks: plannedBlocksToday,
+            answers: dayAnswers,
+            sourcesDone: sourcesDone,
+            sourcesPlanned: sourcesPlanned,
+            now: now
+        )
+    }
+
+    private func observeCheckIn(now: Date) {
+        let today = DayPlan.dateString(for: now)
+        guard eventsReadFor == today else {
+            if checkInBlock != nil { checkInBlock = nil }
+            return
+        }
+        readAnswers(for: today)
+        let block = DayTrack.asks ? DayTrack.toCheck(plannedBlocksToday, answers: dayAnswers, now: now) : nil
+        if checkInBlock != block {
+            checkInBlock = block
+            checkInErrorMessage = nil
+        }
+        guard let block, now.timeIntervalSince(block.end) <= DayTrack.askWithin else { return }
+        let key = block.answerKey
+        guard askedAboutBlock != key else { return }
+        // Asked of someone at the Mac, as "Plan your day?" is.
+        let secondsSinceInput = CGEventSource.secondsSinceLastEventType(
+            .combinedSessionState,
+            eventType: CGEventType(rawValue: ~0)!
+        )
+        guard secondsSinceInput < PlanTheDay.presenceSeconds else { return }
+        askedAboutBlock = key
+        Self.keep { Preferences.set(key, for: Prefs.Planner.checkInAsked) }
+        logger.info("Asking whether a planned block got done")
+        let title = DayNow.displayTitle(block)
+        let hours = DayNow.rangeText(block)
+        let move = moveTitle(for: block)
+        Task {
+            await DayCheckInNotifications.shared.ask(
+                key: key,
+                title: "Did \u{201C}\(title)\u{201D} get done?",
+                detail: hours,
+                move: move
+            )
+        }
+    }
+
+    private func readAnswers(for day: String) {
+        guard answersReadFor != day else { return }
+        answersReadFor = day
+        dayAnswers = DayTrack.answers(in: Preferences.value(Prefs.Planner.checkInAnswers) ?? [], on: day)
+        if askedAboutBlock == nil { askedAboutBlock = Preferences.value(Prefs.Planner.checkInAsked) }
+    }
+
+    /// The learner's answer for a block; nil takes it back.
+    func answerBlock(_ key: String, _ answer: DayTrack.Answer?) {
+        let today = todayString
+        readAnswers(for: today)
+        dayAnswers[key] = answer
+        Preferences.set(DayTrack.lines(dayAnswers, on: today), for: Prefs.Planner.checkInAnswers)
+        DayCheckInNotifications.shared.withdraw(key: key)
+        observeCheckIn(now: Date())
+    }
+
+    /// Don't Ask Again: the switch is off, and the question goes with it.
+    func stopCheckingIn() { observeCheckIn(now: Date()) }
+
+    // MARK: Moving a block that did not get done
+
+    /// "Move to 17:00", or "Move to Tomorrow" when today has no room left for it. Nil for an event
+    /// ForeverLM may not change.
+    func moveTitle(for block: AppleCalendarEvent) -> String? {
+        guard block.isEditable else { return nil }
+        guard let start = startLaterToday(for: block) else { return "Move to Tomorrow" }
+        return "Move to \(DayNow.clockString(start))"
+    }
+
+    private func startLaterToday(for block: AppleCalendarEvent) -> Date? {
+        let now = Date()
+        let dayEnd = Calendar.current.startOfDay(for: now).addingTimeInterval(TimeInterval(PlannerDayHours.window.upperBound * 3600))
+        return DayTrack.freeStart(
+            for: block.end.timeIntervalSince(block.start), from: now, until: dayEnd,
+            among: todayEvents, without: block
+        )
+    }
+
+    /// Moves the block `key` names to the next free stretch today, or to the same hour or later
+    /// tomorrow. Only ever on the learner's click: it changes their calendar.
+    func moveBlock(_ key: String) async {
+        checkInErrorMessage = nil
+        do {
+            // A click on a banner can come before today's calendar has been read.
+            if eventsReadFor != todayString { todayEvents = try await events(on: todayString) }
+            guard let block = plannedBlocksToday.first(where: { $0.answerKey == key }), block.isEditable else { return }
+            let start: Date
+            if let later = startLaterToday(for: block) {
+                start = later
+            } else {
+                start = try await startTomorrow(for: block)
+            }
+            _ = try await calendar.updateEvent(
+                identifier: block.eventIdentifier,
+                occurrenceDate: nil,
+                changes: CalendarEventChanges(start: start, end: start.addingTimeInterval(block.end.timeIntervalSince(block.start))),
+                span: .thisEvent
+            )
+            DayCheckInNotifications.shared.withdraw(key: key)
+            refreshCalendar()
+        } catch {
+            checkInErrorMessage = "It could not be moved. \(error.localizedDescription)"
+            logger.error("Moving a block failed: \(error.localizedDescription)")
+        }
+    }
+
+    private func startTomorrow(for block: AppleCalendarEvent) async throws -> Date {
+        let system = Calendar.current
+        let today = system.startOfDay(for: Date())
+        guard let tomorrow = system.date(byAdding: .day, value: 1, to: today),
+              let sameHour = system.date(byAdding: .day, value: 1, to: block.start) else { return block.start }
+        let booked = try await events(on: DayPlan.dateString(for: tomorrow))
+        return DayTrack.freeStart(
+            for: block.end.timeIntervalSince(block.start),
+            from: sameHour,
+            until: tomorrow.addingTimeInterval(TimeInterval(PlannerDayHours.window.upperBound * 3600)),
+            among: booked,
+            without: block
+        ) ?? sameHour
     }
 }
 
