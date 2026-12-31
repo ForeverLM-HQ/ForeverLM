@@ -1077,6 +1077,25 @@ struct StudioSideChatSplitTests {
         #expect(StudioCenterTabGroups.fromPersisted(["reader*", "secondaryReader*"])?.groups.count == 1)
     }
 
+    @Test("a paper clicked on a talk's slide opens in a tab beside the talk's, which stays")
+    func slidePaperOpensInNewTab() throws {
+        let restore = Self.capturedLayout()
+        defer { restore() }
+        let vm = makeViewModel()
+        let window = vm.activeWindowState
+        vm.centerTabGroups = StudioCenterTabGroups(groups: [
+            .init(tabs: [.artifacts, .reader, .chat], activeTab: .reader, openTabs: [.reader, .chat]),
+        ])
+        window.readerArticleID = "talk-zeta"
+        let pane = try #require(vm.centerTabGroups.groups.first).id
+
+        vm.showInNewReaderTab("paper-zeta", inPane: pane, in: window)
+        #expect(vm.centerTabGroups.groups.map(\.openTabs) == [[.reader, .secondaryReader, .chat]])
+        #expect(vm.centerTabGroups.groups.map(\.activeTab) == [.secondaryReader])
+        #expect(window.sideReaderSources[pane] == "paper-zeta")
+        #expect(window.readerArticleID == "talk-zeta")
+    }
+
     @Test("the Browser splits into a side browser that knows the pane it came from")
     func browserSplitsIntoSideBrowser() {
         let restore = Self.capturedLayout()

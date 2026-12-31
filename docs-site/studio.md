@@ -436,7 +436,9 @@ ForeverLM finds these by itself when a slide comes in, and goes through the
 slides and talks you already have, those that name a paper first. The paper button at the top
 of a deck lists all of its papers, each with the slide it is on. The slides of a
 talk or meeting recording have the links too when you open its slides, and its
-papers are listed under **⋯ › Video** and beside the slide in the transcript. A line that names no journal or year, or that
+papers are listed under **⋯ › Video** and beside the slide in the transcript. There a paper
+opens in a new tab beside the talk's, and the slides stay on the slide you clicked; the
+next paper takes the same tab. A line that names no journal or year, or that
 fits more than one paper, stays plain text.
 
 For what you want to say with a slide, click the note button at the top of the
