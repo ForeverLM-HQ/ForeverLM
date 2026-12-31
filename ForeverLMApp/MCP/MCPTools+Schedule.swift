@@ -439,6 +439,7 @@ extension MCPDataStore {
                 // holds a source whether or not a Goal claims it.
                 try store.setScheduledSourcePlannedDate(sourceID: sourceID, plannedAt: targetDay)
             }
+            try store.reopenScheduledSourceIfPlannedAgain(sourceID: sourceID, on: targetDay)
         }
 
         let refreshed = try getSchedule(goalID: scheduleGoal?.id, includeCompleted: true)

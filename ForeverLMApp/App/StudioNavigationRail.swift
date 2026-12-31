@@ -568,6 +568,7 @@ struct StudioNavigationRail: View {
     private var activeNoticeKinds: [CornerNoticeKind] {
         var kinds: [CornerNoticeKind] = []
         if asksToPlanTheDay, DayModel.shared.planTheDayAsk != nil { kinds.append(.planTheDay) }
+        if DayModel.shared.checkInBlock != nil { kinds.append(.dayCheckIn) }
         if vm.cardsToCheckDetail != nil,
            vm.showsCardsToCheckCard(
                in: windowState,

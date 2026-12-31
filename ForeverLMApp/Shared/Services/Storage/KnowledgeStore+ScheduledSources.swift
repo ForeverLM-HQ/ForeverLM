@@ -457,6 +457,19 @@ extension KnowledgeStore {
         // transition is never propagated and the other device would re-complete it.
     }
 
+    /// A source finished before the day it is now put on is planned to be done again, so its circle
+    /// starts empty there. Only for today and later: a day gone by is a record, not a plan.
+    func reopenScheduledSourceIfPlannedAgain(sourceID: String, on day: Date) throws {
+        let now = Date()
+        let plannedDay = Calendar.current.startOfDay(for: day)
+        guard plannedDay >= Calendar.current.startOfDay(for: now) else { return }
+        try execBind("UPDATE scheduled_sources SET completed_at = NULL, updated_at = ? WHERE source_id = ? AND completed_at < ?") { stmt in
+            sqlite3_bind_double(stmt, 1, now.timeIntervalSinceReferenceDate)
+            bind(stmt, 2, sourceID)
+            sqlite3_bind_double(stmt, 3, plannedDay.timeIntervalSinceReferenceDate)
+        }
+    }
+
     /// Mirror a placement's completion onto `learning_goal_items.completed_at` for
     /// every goal the placement is tagged with.
     ///

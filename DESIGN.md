@@ -16,6 +16,11 @@ Rules for what the learner sees, on every client (Mac, iPhone, web). The general
 - **Prof's morning is slides, on one page:** new slides (one a source, deeper ones under it), a few to explain back, and one new slide that could go beside one on a canvas. No number of cards is on it, the slides to explain have no titles (a title gives the answer away), and nothing goes on a canvas without a click. At most one suggestion a day, none where two slides share too little to say why. Start My Morning is its one filled button. Why: "less cards, more slides etc", "canvas etc" (product owner, 2026-12-30).
 - **What an assistant writes for the learner is a sentence or it is not shown.** A tool call, a command or JSON written out as text is dropped, never stored or drawn (`ProfNote`). Why: a morning's report once read `get_review_session_transcript(chat_id=…)`.
 
+## The day's plan
+
+- **The learner says what got done; the app asks once** (`DayTrack`). When a block of their own ends, one notification and one card under the bell ask, with Done and Move. Nothing is marked done or moved without a click, and meetings and recurring events are not asked about. Why: the app sees only what happens in it, and a wrong "you are behind" is worse than a question.
+- **A review can be done where the learner likes** (`ReviewPlace`): ForeverLM, Claude or ChatGPT, chosen in a small menu beside the button that starts it, one choice for every review. The other apps open on a click, with the prompt filled in and not sent, and results come back through the ForeverLM tools. Why: the same review should count the same wherever it is done.
+
 ## A sent message looks sent
 
 - **A message sent in Chat is in the conversation from that moment,** as an ordinary bubble, also while a reply is being written: no "Queued" label, no line of its own above the composer, no buttons to send it again. The chat reads it at its next step. Why: follow-ups should "just go through", not sit "in this pending state" (product owner, 2026-12-30).

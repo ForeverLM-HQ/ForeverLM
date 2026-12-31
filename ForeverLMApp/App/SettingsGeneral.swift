@@ -183,6 +183,8 @@ struct SettingsDaySection: View {
     private var suggestPlanningTheDay: Bool
     @AppStorage(Prefs.Planner.forcePlanningTheDay)
     private var forcePlanningTheDay: Bool
+    @AppStorage(Prefs.Planner.checkInAfterBlocks)
+    private var checksInAfterBlocks: Bool
     /// This Mac's: it watches this Mac's screen.
     @AppStorage(Prefs.Planner.nudgeBackOnTrack)
     private var nudgesBackOnTrack: Bool
@@ -254,6 +256,15 @@ struct SettingsDaySection: View {
                         .toggleStyle(.switch)
                         .disabled(!suggestPlanningTheDay)
                         .accessibilityIdentifier("settings.general.forcePlanningTheDay")
+                }
+
+                SettingsLayout.rowDivider
+
+                SettingsRow("Ask if a planned block got done", detail: "When a block of your own on the calendar ends.") {
+                    Toggle("Ask if a planned block got done when it ends", isOn: $checksInAfterBlocks)
+                        .labelsHidden()
+                        .toggleStyle(.switch)
+                        .accessibilityIdentifier("settings.general.checkInAfterBlocks")
                 }
 
                 SettingsLayout.rowDivider

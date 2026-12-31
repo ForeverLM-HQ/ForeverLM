@@ -1335,6 +1335,24 @@
       "synced": false
     },
     {
+      "name": "planner.checkIn.answers",
+      "reason": "today's answers about calendar blocks; event identifiers are this Mac's",
+      "scope": "device",
+      "synced": false
+    },
+    {
+      "name": "planner.checkIn.asked",
+      "reason": "the block this Mac last asked about",
+      "scope": "device",
+      "synced": false
+    },
+    {
+      "name": "planner.checkInAfterBlocks",
+      "reason": "whether this Mac asks if a planned block got done; asked on the Mac being sat at",
+      "scope": "device",
+      "synced": false
+    },
+    {
       "name": "planner.dayHours.end.v1",
       "scope": "account",
       "synced": true,
@@ -1651,6 +1669,12 @@
     {
       "name": "retiredReminderNotificationsCleared.v1",
       "reason": "one-shot cleanup marker",
+      "scope": "device",
+      "synced": false
+    },
+    {
+      "name": "review.place",
+      "reason": "where this Mac opens a review; the apps installed are the Mac's own",
       "scope": "device",
       "synced": false
     },
