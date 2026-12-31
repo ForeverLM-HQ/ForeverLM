@@ -223,6 +223,33 @@ extension KnowledgeStore {
         )
     }
 
+    /// Episodes with both kinds of label, a turn's own line and one inside the
+    /// text; `withoutLabelsInsideTurns` finds those that contradict each other.
+    func podcastsWithLabelsInsideTurns() throws -> [String] {
+        var ids: [String] = []
+        try query("""
+            SELECT s.id FROM sources s
+            JOIN source_content sc ON sc.source_id = s.id
+            WHERE s.source_type = 'podcast' AND s.status = 'active'
+              AND instr(sc.content, ':**') > 0 AND instr(sc.content, char(10) || '[') > 0
+              AND NOT EXISTS (
+                  SELECT 1 FROM podcast_transcript_cleanup_queue c
+                  WHERE c.source_id = s.id AND c.format_input_sha256 IS NOT NULL
+                    AND c.attempt_count < \(Self.maximumPodcastTranscriptCleanupAttempts)
+              )
+            ORDER BY s.date_added DESC, s.id
+        """) { stmt in
+            if let id = string(stmt, 0) { ids.append(id) }
+        }
+        return ids
+    }
+
+    func removeLabelsInsideTurns(sourceID: String) throws -> Bool {
+        try relabelPodcastTranscript(
+            sourceID: sourceID, expected: nil, PodcastSpeakerNameInference.withoutLabelsInsideTurns
+        )
+    }
+
     private func relabelPodcastTranscript(
         sourceID: String,
         expected: String?,
@@ -296,6 +323,17 @@ extension StorageService {
     func removeNextAsSpeaker(sourceID: String) throws -> Bool {
         try ensureStoreExists()
         let changed = try knowledgeStore().removeNextAsSpeaker(sourceID: sourceID)
+        if changed {
+            removeFromSearchIndexes(sourceID)
+            scheduleCloudKitSync(.coalesced)
+        }
+        return changed
+    }
+
+    /// See `KnowledgeStore.podcastsWithLabelsInsideTurns`; the change is sent to the other devices.
+    func removeLabelsInsideTurns(sourceID: String) throws -> Bool {
+        try ensureStoreExists()
+        let changed = try knowledgeStore().removeLabelsInsideTurns(sourceID: sourceID)
         if changed {
             removeFromSearchIndexes(sourceID)
             scheduleCloudKitSync(.coalesced)

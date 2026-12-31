@@ -1002,6 +1002,50 @@ enum PodcastSpeakerNameInference {
         }
     }
 
+    /// The transcript with the audio's own speakers where formatting contradicted
+    /// them. Until 1.7.30 a model named paragraphs inside a turn the audio had
+    /// already named (`**Nick Stenson:**` under `[Peter Attia]`), at times after
+    /// the wrong person. Those labels go, and the turn's own holds for all of it;
+    /// a sentence one cut in two is whole again. Not a word changes.
+    ///
+    /// Only where the audio tells at least two people apart, and only labels of
+    /// people it knows: a name it never gave may be somebody it missed.
+    static func withoutLabelsInsideTurns(_ transcript: String) -> String {
+        var lines = transcript.components(separatedBy: "\n")
+        let own = lines.map { line -> String? in
+            guard line.first == "[", let found = leadingLabel(of: Substring(line)) else { return nil }
+            return canonicalLabel(found.label)
+        }
+        let speakers = Set(own.compactMap { $0 })
+        guard speakers.count >= 2 else { return transcript }
+
+        var turn: String?
+        var contradicted = false
+        for index in lines.indices {
+            if let speaker = own[index] {
+                turn = speaker
+                continue
+            }
+            guard let turn, lines[index].hasPrefix("**"),
+                  let found = leadingLabel(of: Substring(lines[index])) else { continue }
+            let label = canonicalLabel(found.label)
+            guard speakers.contains(label) || label == "Unlabeled" else { continue }
+            // One right above a turn's own label belongs to that turn.
+            let next = lines[(index + 1)...].firstIndex { !$0.allSatisfy(\.isWhitespace) }
+            if label != turn, !(found.rest.isEmpty && next.map { own[$0] != nil } ?? true) { contradicted = true }
+            lines[index] = "\u{1}" + found.rest
+        }
+        guard contradicted else { return transcript }
+        return [
+            (#"(?<=[^\]\s])\s*\x01[ \t]*(?=[,.;:?!])"#, ""),
+            (#"(?<=[\p{L}\p{N},;])\s+\x01[ \t]*(?=\p{Ll})"#, " "),
+            (#"\x01[ \t]*"#, ""),
+            (#"\n{3,}"#, "\n\n"),
+        ].reduce(lines.joined(separator: "\n")) { text, step in
+            text.replacingOccurrences(of: step.0, with: step.1, options: .regularExpression)
+        }
+    }
+
     private static func shortExcerpt(_ text: String, maxLength: Int) -> String {
         var excerpt = text
             .replacingOccurrences(of: #"\s+"#, with: " ", options: .regularExpression)
