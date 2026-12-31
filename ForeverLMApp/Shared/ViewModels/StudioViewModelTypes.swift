@@ -1356,11 +1356,12 @@ struct ReaderSelectionExplanationRequest: Identifiable, Equatable {
         sourceID: String,
         selectedText: String,
         imageAttachments: [ChatImageAttachment] = [],
-        researchUpdate: ReaderResearchUpdate? = nil
+        researchUpdate: ReaderResearchUpdate? = nil,
+        contextTitle: String? = nil
     ) {
         sourceIDs = [sourceID]
         self.selectedText = selectedText
-        contextTitle = nil
+        self.contextTitle = contextTitle
         artifactID = nil
         artifactRevision = nil
         artifactNotebookID = nil
