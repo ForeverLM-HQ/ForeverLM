@@ -45,6 +45,7 @@ extension StudioViewModel {
         do {
             for sourceID in sourceIDs {
                 try await storage.setScheduledSourcePlannedDate(sourceID: sourceID, plannedAt: day)
+                try await storage.reopenScheduledSourceIfPlannedAgain(sourceID: sourceID, on: day)
             }
             scheduledSources = try await storage.loadScheduledSources()
         } catch {
@@ -204,6 +205,17 @@ extension StudioViewModel {
         }
     }
 
+    /// Takes a tick back: the source is still to do on its day. What was read stays read.
+    func reopenScheduleSource(sourceID: String) async {
+        applyLocalScheduleCompletion(sourceID: sourceID, completedAt: nil)
+        do {
+            try await storage.setScheduledSourceCompletion(sourceID: sourceID, isCompleted: false)
+        } catch {
+            errorMessage = error.localizedDescription
+            logger.error("Failed to reopen schedule item: \(error.localizedDescription)")
+        }
+        await revertLocalScheduleCompletion()
+    }
 
     /// Optimistic half of mark-done: flip the completion the views read
     /// without waiting on the storage actor.

@@ -754,6 +754,8 @@ extension MCPDataStore {
             "force_planning_the_day": Preferences.value(Prefs.Planner.forcePlanningTheDay),
             "force_planning_note": "Off unless the learner turned on Make Me Plan: on, a morning with nothing planned opens the planning chat by itself the first time the learner is at the Mac, and the card cannot be closed until the calendar holds a plan. It does nothing while suggest_planning_the_day is false.",
             "suggest_planning_scope": planningScope,
+            "check_in_after_blocks": DayTrack.asks,
+            "check_in_note": "this Mac: when a timed event the learner planned (nobody else on it, not recurring) ends, one notification and the bell ask whether it got done: Done, or Move to the next free stretch today, else tomorrow. The day's popover counts the answers with the sources put on today, as on track or not.",
             "notifications_status": notifications.rawValue,
             "notifications_note": dayNotificationsNote(notifications),
             "nudge_back_on_track": FocusWatch.isEnabled,
@@ -811,6 +813,7 @@ extension MCPDataStore {
         dayEndHour: Int?,
         suggestPlanningTheDay: Bool? = nil,
         forcePlanningTheDay: Bool? = nil,
+        checkInAfterBlocks: Bool? = nil,
         requestNotifications: Bool? = nil,
         nudgeBackOnTrack: Bool? = nil,
         readScreen: Bool? = nil
@@ -818,8 +821,8 @@ extension MCPDataStore {
         // request_notifications is the pane's Allow Notifications button, not
         // a setting: only true presses it.
         let requestsNotifications = requestNotifications == true
-        guard dayStartHour != nil || dayEndHour != nil || suggestPlanningTheDay != nil || forcePlanningTheDay != nil || nudgeBackOnTrack != nil || readScreen != nil || requestsNotifications else {
-            throw MCPError.invalidInput("Pass at least one of day_start_hour, day_end_hour, suggest_planning_the_day, force_planning_the_day, nudge_back_on_track, read_screen, or request_notifications true.")
+        guard dayStartHour != nil || dayEndHour != nil || suggestPlanningTheDay != nil || forcePlanningTheDay != nil || checkInAfterBlocks != nil || nudgeBackOnTrack != nil || readScreen != nil || requestsNotifications else {
+            throw MCPError.invalidInput("Pass at least one of day_start_hour, day_end_hour, suggest_planning_the_day, force_planning_the_day, check_in_after_blocks, nudge_back_on_track, read_screen, or request_notifications true.")
         }
         if let message = await MainActor.run(body: { PlannerDayHours.validationMessage(start: dayStartHour, end: dayEndHour) }) {
             throw MCPError.invalidInput(message)
@@ -841,6 +844,10 @@ extension MCPDataStore {
             if let forcePlanningTheDay {
                 changed = Preferences.value(Prefs.Planner.forcePlanningTheDay) != forcePlanningTheDay || changed
                 PlanTheDay.setForced(forcePlanningTheDay)
+            }
+            if let checkInAfterBlocks {
+                changed = DayTrack.asks != checkInAfterBlocks || changed
+                DayTrack.setAsks(checkInAfterBlocks)
             }
             if let nudgeBackOnTrack {
                 changed = FocusWatch.isEnabled != nudgeBackOnTrack || changed

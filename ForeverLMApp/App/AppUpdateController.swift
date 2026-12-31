@@ -1198,6 +1198,23 @@ extension AppUpdateController: UNUserNotificationCenterDelegate {
             return
         }
 
+        // "Did … get done?": Done and Move answer from the banner, without
+        // bringing the app forward; a click on it only shows ForeverLM,
+        // where the bell and the day's list hold the question.
+        if identifier.hasPrefix(DayCheckInNotifications.identifierPrefix) {
+            let key = String(identifier.dropFirst(DayCheckInNotifications.identifierPrefix.count))
+            switch response.actionIdentifier {
+            case DayCheckInNotifications.doneActionIdentifier:
+                Task { @MainActor in DayModel.shared.answerBlock(key, .done) }
+            case DayCheckInNotifications.moveActionIdentifier:
+                Task { @MainActor in await DayModel.shared.moveBlock(key) }
+            case UNNotificationDefaultActionIdentifier:
+                DispatchQueue.main.async { NSApp.activate() }
+            default: break
+            }
+            return
+        }
+
         // Nudge Me Back on Track: Not a Distraction allows what was in front
         // for the rest of the goal, without bringing the app forward; a
         // click on the nudge itself only dismisses it.
