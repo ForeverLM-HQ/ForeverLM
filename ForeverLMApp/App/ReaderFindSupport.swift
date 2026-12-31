@@ -2057,7 +2057,7 @@ final class FindablePDFView: PDFView {
             // Links says (`WebLinkOpening`).
             if let url = ReaderPDFLinkHitTest.externalURL(of: hit.annotation),
                hit.coveredByMark || WebLinkOpening.isWebLink(url) {
-                WebLinkOpening.open(url)
+                WebLinkOpening.open(url, fromReader: true)
                 swallowingLinkClick = true
                 return
             }

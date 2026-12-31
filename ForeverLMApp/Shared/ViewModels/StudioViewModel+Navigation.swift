@@ -661,7 +661,8 @@ extension StudioViewModel {
             rawURL = citedURL
         }
 
-        if let sourceID = librarySourceID(forURL: rawURL.absoluteString) {
+        if let sourceID = savedPaperID(forLink: rawURL, title: rawTitle) ?? librarySourceID(forURL: rawURL.absoluteString),
+           !isPaywalledWithoutPDF(sourceID) {
             openSavedCopy(sourceID, in: destinationWindowState)
             return
         }

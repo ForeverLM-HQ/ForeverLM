@@ -87,6 +87,32 @@ struct LibraryURLIndexTests {
         #expect(vm.sidebarStore.libraryURLKeysBuilds == 1)
     }
 
+    @Test("A clicked link opens the paper the library holds, its preprint included, unless it is paywalled without a PDF")
+    func clickedLinkFindsTheSavedPaper() throws {
+        let vm = makeViewModel()
+        let title = "An example model of cellular energy budgets"
+        var preprint = makeArticle(url: "https://osf.io/preprints/osf/abcde_v1", title: title, sourceType: .paper, id: "preprint")
+        preprint.journal = "Example Journal"
+        var known = makeArticle(url: "https://www.biorxiv.org/content/10.1101/2025.01.01.000001v1", title: "Known", sourceType: .paper, id: "known")
+        known.publishedDOI = "10.1000/known"
+        var other = makeArticle(url: "https://doi.org/10.1000/other", title: "Another title of five words", sourceType: .paper, id: "other")
+        other.doi = "10.1000/other"
+        other.isPaywalled = true
+        vm.articles = [preprint, known, other]
+
+        let link = try #require(URL(string: "https://doi.org/10.1000/journal"))
+        let published = try #require(URL(string: "https://doi.org/10.1000/known"))
+        let paywalled = try #require(URL(string: other.url))
+        #expect(vm.savedPaperID(forLink: link, title: title) == "preprint")
+        #expect(vm.savedPaperID(forLink: link) == nil)
+        #expect(vm.savedPaperID(forLink: published) == "known")
+        // Another journal's paper of the same name is another paper.
+        #expect(vm.savedPaperID(forLink: link, title: other.title) == nil)
+        #expect(vm.savedPaperID(forLink: paywalled) == "other")
+        #expect(vm.isPaywalledWithoutPDF("other"))
+        #expect(!vm.isPaywalledWithoutPDF("preprint"))
+    }
+
     /// The product owner, 2026-09-20: a chat linked the MitoSpace paper by its PubMed
     /// page. The library held the paper under its Cell address, so the Reader
     /// opened PubMed as a live page and offered Add to Sources for a paper

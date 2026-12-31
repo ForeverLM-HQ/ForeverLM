@@ -484,7 +484,7 @@ final class BrowserWorkspace {
     }
 
     func load(_ address: URL, in tab: BrowserTab) {
-        let url = WebLinkOpening.removingUTMSource(address)
+        let url = WebContentFilter.filteredSearch(WebLinkOpening.removingUTMSource(address))
         tab.requestedURL = url
         tab.loadErrorMessage = nil
         tab.passkeyRequestURL = nil
@@ -1774,6 +1774,24 @@ extension BrowserTabController: WKNavigationDelegate {
             closeIfNothingLoaded(webView)
             return (.cancel, preferences)
         }
+        if let url = navigationAction.request.url {
+            switch await WebContentFilter.answer(for: url) {
+            case .allow: break
+            case .load(let filtered):
+                // A new window is asked again in its own web view.
+                if let frame = navigationAction.targetFrame {
+                    if frame.isMainFrame {
+                        DispatchQueue.main.async { [weak webView] in webView?.load(URLRequest(url: filtered)) }
+                        return (.cancel, preferences)
+                    }
+                    // A results page's own frames follow its setting.
+                    guard url.host == webView.url?.host else { return (.cancel, preferences) }
+                }
+            case .refuse(let message):
+                if isMainFrame { tab?.loadErrorMessage = message }
+                return (.cancel, preferences)
+            }
+        }
         if isMainFrame {
             navigationOriginURL = webView.url
             if navigationAction.navigationType == .linkActivated || navigationAction.navigationType == .formSubmitted {
@@ -2224,9 +2242,12 @@ enum WebLinkOpening {
         isWebLink(url) && destination == .browserPane && AppModelBridge.studio != nil
     }
 
-    /// Opens a clicked link where the setting says.
+    /// Opens a clicked link where the setting says, unless it names a paper of
+    /// the library: that opens in the Reader. `inLibrary` is false where the
+    /// button promises the publisher's page itself; `fromReader` is for a link
+    /// in what a Reader shows (`StudioViewModel.openSavedPaper`).
     @MainActor
-    static func open(_ url: URL, profileID: UUID? = nil) {
+    static func open(_ url: URL, profileID: UUID? = nil, inLibrary: Bool = true, fromReader: Bool = false) {
         // A library site's own file — a picture, another page — that the
         // site opens in a new window: macOS has nothing that reads
         // `foreverlm-site://` and asked which app should (product owner,
@@ -2240,6 +2261,7 @@ enum WebLinkOpening {
             return
         }
         if let vm = AppModelBridge.studio, vm.openAppLink(url) { return }
+        if inLibrary, let vm = AppModelBridge.studio, vm.openSavedPaper(forLink: url, exceptOnScreen: fromReader) { return }
         if opensInApp(url), let vm = AppModelBridge.studio {
             vm.openInBrowser(url, profileID: profileID)
             if let state = StudioWindowRegistry.shared.activeState,

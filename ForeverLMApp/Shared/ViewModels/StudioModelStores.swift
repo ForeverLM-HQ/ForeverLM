@@ -315,6 +315,10 @@ final class StudioSidebarStore {
     @ObservationIgnored var libraryURLKeysCacheKey: Int?
     @ObservationIgnored var libraryURLKeysCache: [String: String]?
     @ObservationIgnored var libraryURLKeysBuilds = 0
+    /// What `StudioViewModel.savedPaperID(forLink:title:)` looks a clicked paper
+    /// up in, memoized per articles revision like the keys above.
+    @ObservationIgnored var paperLinkKeysCacheKey: Int?
+    @ObservationIgnored var paperLinkKeysCache: [String: String]?
 
     func invalidateFilteredCache() {
         filteredSidebarCache = nil

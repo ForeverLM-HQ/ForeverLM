@@ -151,6 +151,11 @@ actor SlidePaperLinker {
         remembered().pictures[path].map { $0.hints ?? true } ?? false
     }
 
+    /// What the paper with this DOI is called, when a slide names it.
+    func title(ofPaper doi: String) -> String? {
+        remembered().papers.values.first { $0.link?.doi.caseInsensitiveCompare(doi) == .orderedSame }?.link?.title
+    }
+
     /// The papers on a talk's slide, its picture at `path` as the talk's text names
     /// it. None when the picture is not on this Mac or a paper can't be looked up now.
     func areas(onPictureAt path: String) async -> [SlidePaperArea] {

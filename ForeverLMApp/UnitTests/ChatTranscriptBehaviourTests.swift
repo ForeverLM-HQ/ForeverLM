@@ -86,6 +86,30 @@ struct LocalSiteWebAddressTests {
         #expect(MCPDataStore.siteHandle("http://127.0.0.1:8622/ab12-cd/") == "ab12-cd")
     }
 
+    @Test("The opening page's address on this Mac names the web link to open, and nothing else does")
+    func appLinkHandoff() {
+        func link(_ path: String, _ query: String = "", method: String = "GET", headers: [String: String] = [:]) -> String? {
+            let sent = ["host": "127.0.0.1:8622"].merging(headers) { $1 }
+            let request = HTTPRequest(method: method, path: path, queryString: query, headers: sent, body: Data())
+            return AppLinkHandoff.link(for: request, port: 8622)?.absoluteString
+        }
+        #expect(link("/open/site/ab12-cd") == "https://foreverlm.com/open/site/ab12-cd")
+        #expect(link("/open/site/ab12-cd", "card=11c3") == "https://foreverlm.com/open/site/ab12-cd#11c3")
+        #expect(link("/open/doc/d1") == "https://foreverlm.com/open/doc/d1")
+        #expect(link("/open/notebook/n%201") == "https://foreverlm.com/open/notebook/n%201")
+        #expect(link("/open/source/s1", "t=1%3A35&action=get-transcript") == "https://foreverlm.com/open/source/s1?t=1:35")
+        #expect(link("/open/canvas/c1", "card=slide%3A0A1B") == "https://foreverlm.com/open/canvas/c1#slide:0A1B")
+        #expect(link("/open/canvas/c1", "card=figure%3Asite%2Fone.html%23fig-1") == "https://foreverlm.com/open/canvas/c1#figure:site/one.html%23fig-1")
+        #expect(link("/open/site/a", headers: ["sec-fetch-dest": "document"]) != nil)
+
+        #expect(link("/open/site/a", headers: ["sec-fetch-dest": "image"]) == nil)
+        #expect(link("/open/site/a", headers: ["sec-purpose": "prefetch"]) == nil)
+        #expect(link("/open/site/a", headers: ["host": "evil.example:8622"]) == nil)
+        #expect(link("/open/site/a", method: "HEAD") == nil)
+        #expect(link("/open/settings/mcp") == nil)
+        #expect(link("/ab12-cd/") == nil)
+    }
+
     @Test("Only a loopback Host is answered, a bare site folder gets its slash, and pages are sandboxed")
     func serverAnswers() throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent("local-site-\(UUID().uuidString)", isDirectory: true)

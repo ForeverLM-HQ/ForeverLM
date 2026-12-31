@@ -280,7 +280,12 @@ private struct CitedPaperTitle: View {
     var body: some View {
         if let url {
             Button {
-                openURL(url)
+                if let vm = AppModelBridge.studio, let id = vm.savedPaperID(forLink: url, title: paper.title),
+                   !vm.isPaywalledWithoutPDF(id) {
+                    vm.openSavedCopy(id, in: vm.activeWindowState)
+                } else {
+                    openURL(url)
+                }
             } label: {
                 label.underline(isHovered)
             }

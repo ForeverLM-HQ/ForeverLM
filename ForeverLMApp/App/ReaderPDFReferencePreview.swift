@@ -683,12 +683,12 @@ final class ReaderPDFReferencePreview {
             return
         }
         if let href = stored?.linkURL?.absoluteString {
-            item.library = await status(ofReference: href, in: library)
+            item.library = await status(ofReference: href, title: item.summary?.title, in: library)
             return
         }
         let text = item.text
         if let doi = PDFReferenceEntries.doi(inReferenceEntry: text) {
-            item.library = await status(ofReference: "https://doi.org/\(doi)", in: library)
+            item.library = await status(ofReference: "https://doi.org/\(doi)", title: item.summary?.title, in: library)
             return
         }
         let titles = library.articles.map { (id: $0.id, title: $0.title) }
@@ -715,10 +715,14 @@ final class ReaderPDFReferencePreview {
         }
         // A paper Crossref matched is a link for an entry that prints none.
         if item.link == nil { item.link = URL(string: href) }
-        item.library = await status(ofReference: href, in: library)
+        item.library = await status(ofReference: href, title: item.summary?.title, in: library)
     }
 
-    private func status(ofReference href: String, in library: StudioViewModel) async -> ReaderReferenceEntryItem.Library {
+    private func status(ofReference href: String, title: String?, in library: StudioViewModel) async -> ReaderReferenceEntryItem.Library {
+        // The one a click on any other link to this paper opens, a saved preprint of it included.
+        if let url = URL(string: href), let id = library.savedPaperID(forLink: url, title: title) {
+            return .inLibrary(sourceID: id)
+        }
         if let id = await library.referenceLibraryStatuses(for: [href])[href]?.sourceID {
             return .inLibrary(sourceID: id)
         }
@@ -733,7 +737,11 @@ final class ReaderPDFReferencePreview {
         switch item.library {
         case .inLibrary(let sourceID):
             close()
-            openSource?(sourceID)
+            if let link = item.link, library?.isPaywalledWithoutPDF(sourceID) == true {
+                WebLinkOpening.open(link, inLibrary: false)
+            } else {
+                openSource?(sourceID)
+            }
         case .absent(let href):
             guard let library else { return }
             item.library = .adding

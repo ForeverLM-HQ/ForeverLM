@@ -1368,7 +1368,7 @@ struct ArchivedArticleReaderView: View {
                 } actions: {
                     Button("Retry") { retryRevision += 1 }
                     if let liveWebArticle, let url = URL(string: liveWebArticle.url), WebLinkOpening.isWebLink(url) {
-                        Button("Open in Browser") { WebLinkOpening.open(url) }
+                        Button("Open in Browser") { WebLinkOpening.open(url, inLibrary: false) }
                     }
                 }
             } else {
@@ -1961,7 +1961,7 @@ struct InlineEPUBReaderView: NSViewRepresentable {
 
         @MainActor
         func openLinkInBrowser(_ url: URL) {
-            WebLinkOpening.open(url)
+            WebLinkOpening.open(url, fromReader: true)
         }
 
         /// The URL this page was published at, for resolving site-relative links

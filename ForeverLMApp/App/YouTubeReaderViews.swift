@@ -1404,7 +1404,7 @@ struct YouTubeWatchPageView: NSViewRepresentable {
                 return .allow
             }
             switch YouTubeContainment.decision(for: url) {
-            case .notYouTube: return .allow
+            case .notYouTube: return await WebContentFilter.allows(url) ? .allow : .cancel
             case .video: return isAllowedVideo(url) ? .allow : .cancel
             case .refused: return .cancel
             }

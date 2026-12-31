@@ -391,9 +391,10 @@ extension KnowledgeMapCanvasView.Coordinator: WKNavigationDelegate, WKUIDelegate
 /// as itself, and any other address where Settings says links open.
 @MainActor
 enum SlideLinkOpening {
+    /// `title` is what a paper's link names it, where the caller knows.
     /// With `inNewTab` it opens as a tab of the pane at `paneID`, over which it would otherwise open.
     static func open(
-        _ url: URL, beside pane: StudioCenterTab, inNewTab: Bool = false, paneID: UUID? = nil,
+        _ url: URL, title: String? = nil, beside pane: StudioCenterTab, inNewTab: Bool = false, paneID: UUID? = nil,
         vm: StudioViewModel, in windowState: StudioWindowState
     ) {
         vm.task(in: windowState) {
@@ -403,9 +404,10 @@ enum SlideLinkOpening {
                     await vm.open(entity, at: ConceptCardLink.part(from: url))
                     return
                 }
-                if WebLinkOpening.isWebLink(url), let card = await vm.sourceCards(forWebAddresses: [url.absoluteString]).values.first {
+                if WebLinkOpening.isWebLink(url), let id = await savedSource(for: url, title: title, vm: vm),
+                   !vm.isPaywalledWithoutPDF(id) {
                     source = ChatSourceLink(
-                        sourceID: card.sourceID,
+                        sourceID: id,
                         passage: SourceWebAddressAnchor.passage(in: url),
                         figure: SourceWebAddressAnchor.figure(in: url)
                     )
@@ -437,5 +439,15 @@ enum SlideLinkOpening {
                 vm.browserOpenRequest = BrowserOpenRequest(url: address, windowID: windowState.id)
             }
         }
+    }
+
+    /// The library's source for a web link: a paper from memory, so the click
+    /// answers at once, and anything else from the store.
+    private static func savedSource(for url: URL, title: String?, vm: StudioViewModel) async -> String? {
+        if let id = vm.savedPaperID(forLink: url, title: title) { return id }
+        if title == nil, let doi = PaperService.extractDOI(from: url.absoluteString),
+           let printed = await SlidePaperLinker.shared.title(ofPaper: doi.removingPercentEncoding ?? doi),
+           let id = vm.savedPaperID(forLink: url, title: printed) { return id }
+        return await vm.sourceCards(forWebAddresses: [url.absoluteString]).values.first?.sourceID
     }
 }
