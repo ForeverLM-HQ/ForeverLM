@@ -127,9 +127,10 @@ extension KnowledgeStore {
     }
 
     /// Who speaks in the show's other episodes, most often first: names that
-    /// stand over turns in at least two of its 12 newest, and that the show's name
-    /// or somebody in one of those episodes says. Without the second, one wrong
-    /// name repeated in a show vouched for itself in the rest of it.
+    /// stand over turns in at least two of its 12 newest. One that nobody in them
+    /// says, and no title, may still be a host who never gives their name, but
+    /// not when it stands in another show too: that is how a wrong name looks
+    /// that a model keeps answering with.
     func usualPodcastSpeakers(showName: String, excluding sourceID: String) throws -> [String] {
         var episodesByName: [String: Int] = [:]
         var said = [showName]
@@ -152,10 +153,33 @@ extension KnowledgeStore {
                 episodesByName[name, default: 0] += 1
             }
         }
-        return episodesByName.filter { $0.value >= 2 }
-            .filter { name, _ in said.contains { PodcastSpeakerNameInference.isNamed(name, in: $0) } }
+        let repeated = try episodesByName.filter { $0.value >= 2 }.filter { name, _ in
+            if said.contains(where: { PodcastSpeakerNameInference.isNamed(name, in: $0) }) { return true }
+            return try !speaksInAnotherPodcast(name, than: showName)
+        }
+        return repeated
             .sorted { ($1.value, $0.key) < ($0.value, $1.key) }
             .prefix(8).map(\.key)
+    }
+
+    private func speaksInAnotherPodcast(_ name: String, than showName: String) throws -> Bool {
+        var found = false
+        try queryBind("""
+            SELECT EXISTS (
+                SELECT 1 FROM podcasts p
+                JOIN sources s ON s.id = p.source_id
+                JOIN source_content sc ON sc.source_id = p.source_id
+                WHERE \(Self.podcastShowSQL) != ? AND s.status = 'active'
+                  AND (instr(sc.content, ?) > 0 OR instr(sc.content, ?) > 0)
+            )
+        """, bind: { stmt in
+            bind(stmt, 1, showName)
+            bind(stmt, 2, "[\(name)]")
+            bind(stmt, 3, "**\(name):**")
+        }) { stmt in
+            found = sqlite3_column_int(stmt, 0) == 1
+        }
+        return found
     }
 
     /// Writes `names` over the transcript's numbers, and what follows any
@@ -167,13 +191,50 @@ extension KnowledgeStore {
     /// - Returns: whether the stored transcript changed.
     @discardableResult
     func namePodcastSpeakers(sourceID: String, names: [String: String], expected: String? = nil) throws -> Bool {
+        try relabelPodcastTranscript(sourceID: sourceID, expected: expected) {
+            names.isEmpty ? $0 : PodcastSpeakerNameInference.naming(names, in: $0)
+        }
+    }
+
+    /// Episodes where formatting wrote "NEXT" as a speaker. One still waiting
+    /// for its formatting gets a new text from that.
+    func podcastsWithNextAsSpeaker() throws -> [String] {
+        var ids: [String] = []
+        try query("""
+            SELECT s.id FROM sources s
+            JOIN source_content sc ON sc.source_id = s.id
+            WHERE s.source_type = 'podcast' AND s.status = 'active'
+              AND (instr(sc.content, '**NEXT:**') > 0 OR instr(sc.content, '**Next:**') > 0)
+              AND NOT EXISTS (
+                  SELECT 1 FROM podcast_transcript_cleanup_queue c
+                  WHERE c.source_id = s.id AND c.format_input_sha256 IS NOT NULL
+                    AND c.attempt_count < \(maximumPodcastTranscriptCleanupAttempts)
+              )
+            ORDER BY s.date_added DESC, s.id
+        """) { stmt in
+            if let id = string(stmt, 0) { ids.append(id) }
+        }
+        return ids
+    }
+
+    func removeNextAsSpeaker(sourceID: String) throws -> Bool {
+        try relabelPodcastTranscript(
+            sourceID: sourceID, expected: nil, PodcastSpeakerNameInference.withoutNextAsSpeaker
+        )
+    }
+
+    private func relabelPodcastTranscript(
+        sourceID: String,
+        expected: String?,
+        _ relabel: (String) -> String
+    ) throws -> Bool {
         try exec("BEGIN IMMEDIATE")
         do {
             guard let current = try loadSourceContent(sourceID), expected == nil || expected == current else {
                 try exec("COMMIT")
                 return false
             }
-            let named = names.isEmpty ? current : PodcastSpeakerNameInference.naming(names, in: current)
+            let named = relabel(current)
             if named != current {
                 try writeSourceContent(sourceID: sourceID, content: named)
                 try writeStoredWordCount(sourceID: sourceID, text: named)
@@ -224,6 +285,17 @@ extension StorageService {
     func namePodcastSpeakers(sourceID: String, names: [String: String], expected: String? = nil) throws -> Bool {
         try ensureStoreExists()
         let changed = try knowledgeStore().namePodcastSpeakers(sourceID: sourceID, names: names, expected: expected)
+        if changed {
+            removeFromSearchIndexes(sourceID)
+            scheduleCloudKitSync(.coalesced)
+        }
+        return changed
+    }
+
+    /// See `KnowledgeStore.podcastsWithNextAsSpeaker`; the change is sent to the other devices.
+    func removeNextAsSpeaker(sourceID: String) throws -> Bool {
+        try ensureStoreExists()
+        let changed = try knowledgeStore().removeNextAsSpeaker(sourceID: sourceID)
         if changed {
             removeFromSearchIndexes(sourceID)
             scheduleCloudKitSync(.coalesced)

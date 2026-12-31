@@ -944,6 +944,20 @@ enum PodcastSpeakerNameInference {
         return result
     }
 
+    /// The transcript without "NEXT" as a speaker, which a model wrote for the
+    /// paragraph after a break. Where it cut a sentence in two, the sentence is
+    /// whole again. Not a word changes.
+    static func withoutNextAsSpeaker(_ transcript: String) -> String {
+        let marker = #"\*\*(?:NEXT|Next):\*\*[ \t]*"#
+        return [
+            (#"\s*"# + marker + #"(?=[,.;:?!])"#, ""),
+            (#"(?<=[\p{L}\p{N},;])\s+"# + marker + #"(?=\p{Ll})"#, " "),
+            (marker, ""),
+        ].reduce(transcript) { text, step in
+            text.replacingOccurrences(of: step.0, with: step.1, options: .regularExpression)
+        }
+    }
+
     private static func shortExcerpt(_ text: String, maxLength: Int) -> String {
         var excerpt = text
             .replacingOccurrences(of: #"\s+"#, with: " ", options: .regularExpression)

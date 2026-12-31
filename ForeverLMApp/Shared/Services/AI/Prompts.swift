@@ -1850,7 +1850,8 @@ enum Prompts {
 
     Output ONLY a JSON array. Each element is an object with:
     - A paragraph-break object has "after": a short verbatim snippet (15-60 chars) after which a \
-    paragraph break should be inserted, plus optional "speaker" for the NEXT paragraph.
+    paragraph break should be inserted, plus optional "speaker": the name of whoever says the paragraph \
+    that follows.
     - An ad-removal object has "ad_start" and "ad_end": short verbatim snippets (15-60 chars) marking \
     the first and last words of one complete, contiguous advertising read.
 

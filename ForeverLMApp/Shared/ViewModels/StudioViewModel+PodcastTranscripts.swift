@@ -2007,7 +2007,8 @@ extension StudioViewModel {
     nonisolated static func normalizedPodcastTranscriptSpeakerLabelOffMain(_ label: String?) -> String? {
         guard let label else { return nil }
         let trimmed = label.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty, trimmed.count <= 60 else { return nil }
+        // "NEXT" is not a speaker: models copied it from the instructions.
+        guard !trimmed.isEmpty, trimmed.count <= 60, trimmed.lowercased() != "next" else { return nil }
         guard trimmed.range(of: #"\d{1,2}:\d{2}"#, options: .regularExpression) == nil else { return nil }
         guard trimmed.range(of: #"^[A-Za-z][A-Za-z0-9.'’_ -]{0,59}$"#, options: .regularExpression) != nil else {
             return nil

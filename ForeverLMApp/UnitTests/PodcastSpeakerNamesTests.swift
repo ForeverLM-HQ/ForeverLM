@@ -129,25 +129,54 @@ struct PodcastSpeakerNamesTests {
         #expect(!PodcastSpeakerNameInference.isValidPersonName("NEXT"))
     }
 
-    @Test("A show's usual speaker is one its episodes also say")
-    func usualSpeakersAreSaid() async throws {
+    @Test("A usual speaker nobody names counts only when no other show has them")
+    func usualSpeakersAreTheShowsOwn() async throws {
         let (storage, root) = try PodcastTranscriptAuditDrainTests.makeStorage("usual-speakers")
         defer { try? FileManager.default.removeItem(at: root) }
-        for number in 1...3 {
+        for number in 1...4 {
             let id = "episode-\(number)"
-            try await storage.saveSource(PodcastTranscriptAuditDrainTests.episode(id: id, trackID: Int64(number)))
+            var episode = PodcastTranscriptAuditDrainTests.episode(id: id, trackID: Int64(number))
+            if number == 4 { episode.domain = "Another Show" }
+            try await storage.saveSource(episode)
             try await storage.saveTranscript(id, """
             [Dwarkesh Patel]
             Welcome to episode \(number).
 
-            [Saloni Dattani]
-            I'm Saloni Dattani, and this is a show about medicine.
+            [\(number == 4 ? "Someone Else" : "Ti Morse")]
+            This is a show about medicine.
             """)
         }
         let usual = try await storage.performStoreWork {
             try $0.usualPodcastSpeakers(showName: "A Show", excluding: "episode-3")
         }
-        #expect(usual == ["Saloni Dattani"])
+        #expect(usual == ["Ti Morse"])
+    }
+
+    @Test("NEXT is taken out as a speaker, and a sentence it cut is whole again")
+    func nextIsNoSpeaker() async throws {
+        let text = """
+        [Peter Attia]
+        That is literally an operation
+
+        **NEXT:** that is only designed for throwers. The benefits are
+
+        **Next:** , as I said, clear.
+
+        **Next:** I drew a schematic.
+        """
+        #expect(PodcastSpeakerNameInference.withoutNextAsSpeaker(text) == """
+        [Peter Attia]
+        That is literally an operation that is only designed for throwers. The benefits are, as I said, clear.
+
+        I drew a schematic.
+        """)
+        #expect(StudioViewModel.normalizedPodcastTranscriptSpeakerLabelOffMain("NEXT") == nil)
+
+        let (storage, root) = try await makeStorage()
+        defer { try? FileManager.default.removeItem(at: root) }
+        try await storage.saveTranscript("agi", text)
+        #expect(await service(storage) { "{}" }.removeNextAsSpeaker() == ["agi"])
+        #expect(try await storage.performStoreWork { try $0.podcastsWithNextAsSpeaker() }.isEmpty)
     }
 
     @Test("An answer that can't be read is tried again later, and the transcript stays")
