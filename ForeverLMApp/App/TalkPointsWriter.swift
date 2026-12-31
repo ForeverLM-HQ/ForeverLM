@@ -372,6 +372,11 @@ extension StudioViewModel {
     /// About twenty requests a minute are allowed, for everything in the app.
     private static let talkPointsPace: Duration = .seconds(12)
     private static let triesPerTalkPart = 4
+    /// Requests to a model have no time limit of their own, and a free one can stay silent
+    /// for good: the very first request had no answer after seven minutes. Then another
+    /// is asked.
+    private nonisolated static let longestTalkPointsAnswer = 240.0
+    private nonisolated static let talkPointsLabel = "talk_points"
     private static let triesTalkAgain: TimeInterval = 30 * 86_400
 
     /// Has OpenRouter's free models write what was said in each talk with slides as nested
@@ -457,7 +462,7 @@ extension StudioViewModel {
         guard !AIDataPolicy.hidesTrainingModels else { return nil }
         let route = AITaskModelRoute(provider: .openRouter, model: AIModelDefaults.openRouterFreeRouter)
         var config = AIBackupModels.config(for: route, task: .transcriptFormatting)
-        config?.taskLabel = "talk_points"
+        config?.taskLabel = talkPointsLabel
         return config
     }
 
@@ -521,7 +526,12 @@ extension StudioViewModel {
                     )
                     talk.written[part.key] = TalkPoint.written(points)
                 } catch {
-                    if AITransientErrorClassifier.isCancellation(error) { return .goOn }
+                    if AITransientErrorClassifier.isCancellation(error) {
+                        // Stopped by the learner under Running in the background: asking on
+                        // would only be refused, at once and without end.
+                        guard AIInFlightCalls.shared.isStopped(Self.talkPointsLabel) else { return .goOn }
+                        return .wait(until: Date().addingTimeInterval(600), because: "The learner stopped this step.")
+                    }
                     if let wait = Self.waitAfter(error) { return wait }
                     talk.failures[part.key, default: 0] += 1
                     talkPointsLogger.notice("Part \(part.key, privacy: .public) of \(sourceID, privacy: .public), try \(talk.failures[part.key] ?? 0): \(error.localizedDescription, privacy: .public)")
@@ -582,15 +592,20 @@ extension StudioViewModel {
         let answer = try await AIUsageAttribution.withSource(source) {
             try await AIBackgroundRetry.run(config: model, backups: []) { config in
                 await count()
-                return try await aiService.call(
-                    config: config,
-                    system: TalkPart.instructions,
-                    user: request,
-                    maxTokens: 5_000,
-                    temperature: 0.2,
-                    allowsResponseCache: false,
-                    validateResponse: { _ = try part.read($0) }
-                )
+                return try await withDeadline(
+                    .seconds(longestTalkPointsAnswer),
+                    timeout: AIError.tookTooLong(model: config.model, seconds: longestTalkPointsAnswer)
+                ) {
+                    try await aiService.call(
+                        config: config,
+                        system: TalkPart.instructions,
+                        user: request,
+                        maxTokens: 5_000,
+                        temperature: 0.2,
+                        allowsResponseCache: false,
+                        validateResponse: { _ = try part.read($0) }
+                    )
+                }
             }
         }
         return try part.read(answer)
