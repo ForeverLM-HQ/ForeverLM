@@ -217,8 +217,10 @@ struct PodcastSpeakerNamesTests {
 
         let (storage, root) = try await makeStorage()
         defer { try? FileManager.default.removeItem(at: root) }
-        try await storage.saveTranscript("agi", text)
+        try await storage.saveTranscript("agi", text, allowsShorterTranscript: true)
         #expect(await service(storage) { "{}" }.removeNextAsSpeaker() == ["agi"])
+        #expect(try await storage.performStoreWork { try $0.loadSourceContent("agi") }
+            == PodcastSpeakerNameInference.withoutNextAsSpeaker(text))
         #expect(try await storage.performStoreWork { try $0.podcastsWithNextAsSpeaker() }.isEmpty)
     }
 
