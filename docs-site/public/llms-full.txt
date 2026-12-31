@@ -7262,10 +7262,6 @@ ForeverLM follows [semantic versioning](https://semver.org) against its public s
 
 ## Unreleased
 
-- **The open slide stands out in a deck's list.** On the Mac, the small slide on the left that is open has a blue ring around it, as beside a talk's video.
-- **A paper's tab dragged to the side keeps its paper.** A paper opened from a talk's slide stands in a tab beside the talk; dragged to the right for a side-by-side view, it showed an empty **Second reader**. It now shows the paper there, and so does **Split Right**. A second chat or a second browser moved between panes also keeps its conversation or its tabs.
-- **Show Transcript in a quiz on slides.** The button that uncovers the words under a slide you are asked about says what it shows.
-- **A slide's sources are one short line each.** The small window behind the Sources icon had a paragraph under every source. It now lists only the links, on the slides you already have too.
 - **The ForeverLM logo is on the opening screen of the iPhone and iPad app.** The screen shown while the app starts now names the logo itself instead of the app icon, which iOS may not draw there.
 - **On the iPhone, buttons stay visible under a red screen filter.** With the red Color Filter some people read with at night, blue and green buttons went black on a dark screen. The player's controls are now white on dark and black on light, the app's blue is a pale blue in Dark Mode, and main buttons carry dark text on it. Marks for done, warnings and recording changed shade the same way.
 - **Your decks of slides are on the iPhone and iPad.** **Slides** in the Space lists them. Open a deck for its slides in order, each under the one it goes deeper into, tap one, and swipe through the rest, one slide at a time and nothing over it. Turn the phone on its side for a larger one, or enlarge it with two fingers.
@@ -7308,6 +7304,19 @@ ForeverLM follows [semantic versioning](https://semver.org) against its public s
 - **Links in a page on the iPhone are the app's blue**, not the web's old default.
 - **iPhone Home follows the text size you set in iOS.** Its menu, suggestions and composer stayed one size under Larger Text.
 - **iPhone Home in dark mode shows its edges:** the menu slides out from under a visible sheet, and the composer and round buttons are raised from the black. The composer grows up to five lines for a long question; Return starts a new line.
+
+## 1.7.52 (build 452) — 2026-12-31
+
+**Highlights:**
+- **A paper's tab dragged to the side keeps its paper.** It showed an empty reader before. A second chat or browser moved between panes keeps what it shows too.
+- **The open slide has a blue ring** in a deck's list on the left.
+- **A slide's sources are one short line each**, on the slides you already have too.
+- **Show Transcript** is the new name of the button under a slide you are quizzed on.
+
+- **The open slide stands out in a deck's list.** On the Mac, the small slide on the left that is open has a blue ring around it, as beside a talk's video.
+- **A paper's tab dragged to the side keeps its paper.** A paper opened from a talk's slide stands in a tab beside the talk; dragged to the right for a side-by-side view, it showed an empty **Second reader**. It now shows the paper there, and so does **Split Right**. A second chat or a second browser moved between panes also keeps its conversation or its tabs.
+- **Show Transcript in a quiz on slides.** The button that uncovers the words under a slide you are asked about says what it shows.
+- **A slide's sources are one short line each.** The small window behind the Sources icon had a paragraph under every source. It now lists only the links, on the slides you already have too.
 
 ## 1.7.51 (build 451) — 2026-12-31
 
