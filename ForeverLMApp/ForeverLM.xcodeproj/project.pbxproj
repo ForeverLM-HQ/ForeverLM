@@ -1719,6 +1719,7 @@
 		AC08DB3DA16204C52E34FA9D /* KnowledgeStore+TextbookReadings.swift in Sources */ = {isa = PBXBuildFile; fileRef = 58DA2F6051F1E191C05FC77B /* KnowledgeStore+TextbookReadings.swift */; };
 		AC0D9F207FF438447100C864 /* SourceIdeaDrafting.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5671F00EDED1B266E3332599 /* SourceIdeaDrafting.swift */; };
 		AC1BF576EA69A3422D075010 /* ReaderSelectionCallout.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0751448635A6A676536271CE /* ReaderSelectionCallout.swift */; };
+		5E1EC7C4A7BA4D0091E6B702 /* SelectionChatBar.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5E1EC7C4A7BA4D0091E6B701 /* SelectionChatBar.swift */; };
 		AC30BE3A8AB4FC3D9A691D8A /* PaperIngestionDiagnostics.swift in Sources */ = {isa = PBXBuildFile; fileRef = BC7C3ED1C4812ACB5532815A /* PaperIngestionDiagnostics.swift */; };
 		AC5C8513CE67FD2DA74D5638 /* StudioViewModel+SpaceLists.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4B388A6C15389C1F47BAD98D /* StudioViewModel+SpaceLists.swift */; };
 		AC6317126B83AA0992872672 /* TestRequirements.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1659FBFED996D8365B8A9855 /* TestRequirements.swift */; };
@@ -2130,6 +2131,7 @@
 		013F0A643BDFF0573B830F0C /* SlideDeckViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = 059ED24207399D4801353AF5 /* SlideDeckViews.swift */; };
 		316841ACCC3B0B361B2F09E9 /* SlideDecks.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2541D378A40AB0661B5D9F4E /* SlideDecks.swift */; };
 		86E92BBF7BC267D96ECD3C9E /* SlidePaperLinker.swift in Sources */ = {isa = PBXBuildFile; fileRef = 34C288FB9D17277A19BC2426 /* SlidePaperLinker.swift */; };
+		5A0C3E71B9D24F6681E7A212 /* TalkPointsWriter.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A0C3E71B9D24F6681E7A211 /* TalkPointsWriter.swift */; };
 		BF976882DA0B1BA9E8F15EC7 /* LibraryDeckStage.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1F24A761ADDB5414FA871F11 /* LibraryDeckStage.swift */; };
 		55F9234DC01CA15D9D296A63 /* LibraryDeckPage.swift in Sources */ = {isa = PBXBuildFile; fileRef = 309B63607B2DB322651F0671 /* LibraryDeckPage.swift */; };
 		D672BC3E38D64A7923C6E438 /* PurgeHandlingTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = ECC5066F120D120FE09C0732 /* PurgeHandlingTests.swift */; };
@@ -2702,6 +2704,7 @@
 		06A9A8ABDA9D1E9483DEA114 /* MobileReadModels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MobileReadModels.swift; sourceTree = "<group>"; };
 		06FCD25C669232E8024F097B /* ScannedBookTextLayerTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ScannedBookTextLayerTests.swift; sourceTree = "<group>"; };
 		0751448635A6A676536271CE /* ReaderSelectionCallout.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReaderSelectionCallout.swift; sourceTree = "<group>"; };
+		5E1EC7C4A7BA4D0091E6B701 /* SelectionChatBar.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SelectionChatBar.swift; sourceTree = "<group>"; };
 		07516ECEDEFD6F72B35B4B07 /* SchemaShapeTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SchemaShapeTests.swift; sourceTree = "<group>"; };
 		077DE883921B274071D955E6 /* brave-sync-000005.ldb */ = {isa = PBXFileReference; path = "brave-sync-000005.ldb"; sourceTree = "<group>"; };
 		083543C3193E9D1ADE485913 /* ReaderHighlightTextViewSupport.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReaderHighlightTextViewSupport.swift; sourceTree = "<group>"; };
@@ -4911,6 +4914,7 @@
 		059ED24207399D4801353AF5 /* SlideDeckViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SlideDeckViews.swift; sourceTree = "<group>"; };
 		2541D378A40AB0661B5D9F4E /* SlideDecks.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SlideDecks.swift; sourceTree = "<group>"; };
 		34C288FB9D17277A19BC2426 /* SlidePaperLinker.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SlidePaperLinker.swift; sourceTree = "<group>"; };
+		5A0C3E71B9D24F6681E7A211 /* TalkPointsWriter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TalkPointsWriter.swift; sourceTree = "<group>"; };
 		1F24A761ADDB5414FA871F11 /* LibraryDeckStage.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LibraryDeckStage.swift; sourceTree = "<group>"; };
 		309B63607B2DB322651F0671 /* LibraryDeckPage.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LibraryDeckPage.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
@@ -6774,6 +6778,7 @@
 				B128EDC6B22FC6E332C82B30 /* ReaderReferenceHighlights.swift */,
 				C5B3644595E57307BFCA9406 /* ReaderReferencesPanel.swift */,
 				0751448635A6A676536271CE /* ReaderSelectionCallout.swift */,
+				5E1EC7C4A7BA4D0091E6B701 /* SelectionChatBar.swift */,
 				1F38780FDABDAE524421D7D7 /* ReaderSelectionImageResolver.swift */,
 				7A55A5E9C7F5003CC3E48BF6 /* ReaderWalkthroughSpotlight.swift */,
 				A4BFC487EFCFCAF1ED8A1689 /* ReadingListBrowser.swift */,
@@ -6821,6 +6826,7 @@
 				059ED24207399D4801353AF5 /* SlideDeckViews.swift */,
 				2541D378A40AB0661B5D9F4E /* SlideDecks.swift */,
 				34C288FB9D17277A19BC2426 /* SlidePaperLinker.swift */,
+				5A0C3E71B9D24F6681E7A211 /* TalkPointsWriter.swift */,
 				1F24A761ADDB5414FA871F11 /* LibraryDeckStage.swift */,
 				309B63607B2DB322651F0671 /* LibraryDeckPage.swift */,
 				6A84BC883B8F97B0197E7B0B /* SlowFreeModelOffer.swift */,
@@ -10244,6 +10250,7 @@
 				CAF127F7C052243794F780C9 /* ReaderReferenceHighlights.swift in Sources */,
 				F4A3657CF0E7280505F9196D /* ReaderReferencesPanel.swift in Sources */,
 				AC1BF576EA69A3422D075010 /* ReaderSelectionCallout.swift in Sources */,
+				5E1EC7C4A7BA4D0091E6B702 /* SelectionChatBar.swift in Sources */,
 				82756E05047BDFF7C819D421 /* ReaderSelectionImage.swift in Sources */,
 				6A7DBEC19CE7FFF48E978D80 /* ReaderSelectionImageResolver.swift in Sources */,
 				D8BD06A7FF4829D82F5EC143 /* ReaderWalkthroughSpotlight.swift in Sources */,
@@ -10376,6 +10383,7 @@
 				013F0A643BDFF0573B830F0C /* SlideDeckViews.swift in Sources */,
 				316841ACCC3B0B361B2F09E9 /* SlideDecks.swift in Sources */,
 				86E92BBF7BC267D96ECD3C9E /* SlidePaperLinker.swift in Sources */,
+				5A0C3E71B9D24F6681E7A212 /* TalkPointsWriter.swift in Sources */,
 				BF976882DA0B1BA9E8F15EC7 /* LibraryDeckStage.swift in Sources */,
 				55F9234DC01CA15D9D296A63 /* LibraryDeckPage.swift in Sources */,
 				C8567F6E4533F8CBC52128E6 /* SlideFrameExtraction.swift in Sources */,

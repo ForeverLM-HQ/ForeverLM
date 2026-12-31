@@ -1181,12 +1181,14 @@ extension StudioViewModel {
     /// is the reader's web view photographing a picture its page will not
     /// hand over any other way, and is nil for a selection recalled from ⇧⌘K
     /// or a saved mark. A picture that cannot be read is said so, and the
-    /// words (or the other pictures) still go.
+    /// words (or the other pictures) still go. `place` says where in the
+    /// source the words are ("slide 13 of 50, at 10:45"), for the model.
     func requestReaderSelectionExplanation(
         sourceID: String,
         selectedText: String,
         images: [ReaderSelectionImage] = [],
-        pictureSnapshot: ReaderSelectionImageResolver.Snapshot? = nil
+        pictureSnapshot: ReaderSelectionImageResolver.Snapshot? = nil,
+        place: String? = nil
     ) {
         let cleanedText = Self.cleanedReaderSelection(selectedText)
         guard !sourceID.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
@@ -1195,7 +1197,7 @@ extension StudioViewModel {
             return
         }
         guard !images.isEmpty else {
-            stageReaderSelection(sourceID: sourceID, cleanedText: cleanedText, attachments: [], unreadable: 0)
+            stageReaderSelection(sourceID: sourceID, cleanedText: cleanedText, attachments: [], unreadable: 0, place: place)
             return
         }
         Task { @MainActor in
@@ -1208,7 +1210,8 @@ extension StudioViewModel {
                 sourceID: sourceID,
                 cleanedText: cleanedText,
                 attachments: outcome.attachments,
-                unreadable: outcome.unreadable
+                unreadable: outcome.unreadable,
+                place: place
             )
         }
     }
@@ -1217,14 +1220,18 @@ extension StudioViewModel {
         sourceID: String,
         cleanedText: String,
         attachments: [ChatImageAttachment],
-        unreadable: Int
+        unreadable: Int,
+        place: String?
     ) {
         addSourceToContext(sourceID)
         revealChatBesideReader()
         readerSelectionExplanationRequest = ReaderSelectionExplanationRequest(
             sourceID: sourceID,
             selectedText: cleanedText,
-            imageAttachments: attachments
+            imageAttachments: attachments,
+            contextTitle: place.map { place in
+                [articlesById[sourceID]?.title, place].compactMap { $0 }.joined(separator: ", ")
+            }
         )
         let what: String
         if cleanedText.isEmpty {

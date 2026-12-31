@@ -163,6 +163,7 @@ enum AIUsageTaskNeed: Sendable, Equatable {
     static let otherTaskKeys: [String: AIUsageTaskNeed] = [
         "notebook_cover": .optional, "course_quiz_picture": .optional, "course_quiz_icon": .optional,
         "meeting_icon": .optional, "meeting_transcription": .optional,
+        "talk_points": .optional,
         "author_normalization": .needed, "content_cleanup": .needed,
         "podcast_transcription": .needed, "course_video_transcription": .needed,
     ]

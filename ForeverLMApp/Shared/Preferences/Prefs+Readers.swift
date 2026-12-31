@@ -56,6 +56,9 @@ extension Prefs {
         static let retiredVideosWithoutSlides = DeviceKey<Any?>.unread("reader.videosWithoutSlides", reason: "cache of an older rule; never read")
         /// Videos whose slides could not be read, once for each failed try, newest last.
         static let slideCaptureFailures = DeviceKey<[String]?>("reader.slideCaptureFailures", reason: "cache: which videos YouTube did not let this Mac read")
+        /// Whether free models write what was said in talks with slides as points
+        /// (`StudioViewModel.writeTalkPointsSoon(first:)`).
+        static let writesTalkPoints = DeviceKey<Bool>("slides.writesTalkPoints", default: false, reason: "which Mac does the work: two would each write every talk")
         static let retiredEnrichedChapterTitles = DeviceKey<Any?>.unread("enrichedChapterTitles", reason: "cache keyed by local PDF path")
         /// Synced until 2026-09-28: the Quiz me switch on a video's transcript
         /// bar. The checkpoint quiz it turned on is gone (a course quiz is taken
@@ -85,6 +88,7 @@ extension Prefs {
             videosWithoutSlides.erased,
             retiredVideosWithoutSlides.erased,
             slideCaptureFailures.erased,
+            writesTalkPoints.erased,
             retiredEnrichedChapterTitles.erased,
             retiredVideoQuizCheckpoints.erased,
             browserLinkedPageProfiles.erased,

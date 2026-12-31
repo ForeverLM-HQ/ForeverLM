@@ -1248,6 +1248,7 @@ struct StudioView: View {
         studioAccountEventContent
             .onReceive(NotificationCenter.default.publisher(for: .toggleStudioAssistant)) { note in
                 guard shouldHandleWindowCommand(note) else { return }
+                if SelectionChatBar.shared.takesChatShortcut() { return }
                 // Reopening a closed chat also restores the navigation rail,
                 // since closing chat hid both together.
                 let wasChatClosed = !vm.isChatTabActive

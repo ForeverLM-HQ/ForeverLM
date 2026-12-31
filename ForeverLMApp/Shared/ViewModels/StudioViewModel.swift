@@ -2323,6 +2323,7 @@ class StudioViewModel {
     /// Slides being taken from videos on their own (`captureSlidesAutomatically(for:)`).
     let automaticSlideCapture = AutomaticSlideCapture()
     let slidePaperPass = SlidePaperPass()
+    let talkPointsPass = TalkPointsPass()
     /// Teachable lecture source IDs whose audio is being downloaded and transcribed.
     var teachableTranscriptFetchInFlight: Set<String> = []
     /// Podcast source IDs currently importing captions from a learner-confirmed

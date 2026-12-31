@@ -731,6 +731,44 @@ extension MCPDataStore {
         ] as [String: Any])
     }
 
+    /// `extract_video_slides` with `write_points`: puts a talk first in line for the free
+    /// models, and says how far its points are.
+    func writeTalkPoints(sourceID rawSourceID: String) async throws -> String {
+        guard let id = try await notebookFileStorage.resolveSourceID(forLinkToken: rawSourceID) else {
+            throw MCPError.notFound("No source has source_id \(rawSourceID).")
+        }
+        let content = await notebookFileStorage.loadSourceContent(id) ?? ""
+        let parsed = YouTubeSlideContentParser.parse(content)
+        guard !parsed.slides.isEmpty else {
+            throw MCPError.invalidInput("This source has no captured slides. extract_video_slides without write_points takes them.")
+        }
+        guard parsed.points.isEmpty else {
+            return try jsonString([
+                "source_id": id, "status": "written", "point_count": parsed.points.count,
+                "message": "The slides show these points. To have them written again, take them away first: points with an empty text.",
+            ] as [String: Any])
+        }
+        let progress = try await Self.askForTalkPoints(of: id)
+        var answer: [String: Any] = [
+            "source_id": id, "status": progress.waitsUntil == nil ? "writing" : "waiting",
+            "parts": progress.parts, "parts_written": progress.partsWritten, "parts_left_as_said": progress.partsAsSaid,
+            "answers_refused": progress.refusedAnswers, "free_requests_today": progress.requestsToday,
+        ]
+        answer["waits_until"] = progress.waitsUntil?.ISO8601Format()
+        answer["problem"] = progress.problem
+        return try jsonString(answer)
+    }
+
+    @MainActor
+    private static func askForTalkPoints(of sourceID: String) throws -> TalkPointsProgress {
+        let studio = try AppModelBridge.requireStudio()
+        guard let article = studio.articlesById[sourceID], studio.canWriteTalkPoints(for: article) else {
+            throw MCPError.invalidInput("Only a YouTube talk in the library can be sent to the free models. Write its points yourself with points.")
+        }
+        if !studio.talkPointsPass.asked.contains(sourceID) { studio.writeTalkPointsSoon(first: sourceID) }
+        return studio.talkPointsProgress(of: sourceID)
+    }
+
     @MainActor
     private static func saveTalkPoints(_ points: [TalkPoint], of sourceID: String) async throws -> [Int] {
         try await AppModelBridge.requireStudio().saveTalkPoints(points, of: sourceID)

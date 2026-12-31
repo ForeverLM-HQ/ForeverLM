@@ -21,6 +21,8 @@ struct MobileSourcePDFView: View {
     /// "Listen from Here" on a selection: plays the source's narration from
     /// the passage that starts there.
     var onListenFromHere: ((String) -> Void)? = nil
+    /// "Chat" on a selection: a chat about those words.
+    var onAskAboutSelection: ((MobileReaderSelection) -> Void)? = nil
     /// The reader's find bar, when it has one; the PDF view is its performer
     /// while the document is on screen. See `MobileReaderFind.swift`.
     var find: MobileReaderFindState? = nil
@@ -54,7 +56,8 @@ struct MobileSourcePDFView: View {
                     referenceCards: referenceCards,
                     onCreateHighlight: onCreateHighlight,
                     onOpenHighlight: onOpenHighlight,
-                    onListenFromHere: onListenFromHere
+                    onListenFromHere: onListenFromHere,
+                    onAskAboutSelection: onAskAboutSelection
                 )
                     // A popover at the citation on iPad; a sheet on iPhone.
                     .popover(
@@ -134,6 +137,7 @@ final class MobileHighlightPDFView: PDFView {
     var onCreateHighlight: ((MobileReaderHighlightSelection) -> Void)?
     var onOpenHighlight: ((String) -> Void)?
     var onListenFromHere: ((String) -> Void)?
+    var onAskAboutSelection: ((MobileReaderSelection) -> Void)?
     /// A tap on a link inside the document — a citation, a figure — for the
     /// reference card; true when it was taken, so PDFKit does not also jump.
     var onTapInternalLink: ((PDFAnnotation) -> Bool)?
@@ -163,6 +167,13 @@ final class MobileHighlightPDFView: PDFView {
             self?.captureSelection()
         }
         var actions = [action]
+        if let onAskAboutSelection {
+            actions.append(UIAction(title: "Chat", image: UIImage(systemName: "text.bubble")) { [weak self] _ in
+                let words = MobileReaderText.cleanedSelection(self?.currentSelection?.string ?? "")
+                guard !words.isEmpty else { return }
+                onAskAboutSelection(MobileReaderSelection(id: UUID(), text: words))
+            })
+        }
         if let onListenFromHere,
            let passage = PDFListenPassage.passage(at: nil, on: nil, selection: currentSelection) {
             actions.append(UIAction(title: "Listen from Here", image: UIImage(systemName: "speaker.wave.2")) { _ in
@@ -288,6 +299,7 @@ private struct MobilePDFKitView: UIViewRepresentable {
     let onCreateHighlight: ((MobileReaderHighlightSelection) -> Void)?
     let onOpenHighlight: ((String) -> Void)?
     let onListenFromHere: ((String) -> Void)?
+    let onAskAboutSelection: ((MobileReaderSelection) -> Void)?
 
     func makeCoordinator() -> Coordinator { Coordinator() }
 
@@ -305,6 +317,7 @@ private struct MobilePDFKitView: UIViewRepresentable {
         view.onCreateHighlight = onCreateHighlight
         view.onOpenHighlight = onOpenHighlight
         view.onListenFromHere = onListenFromHere
+        view.onAskAboutSelection = onAskAboutSelection
         // Not a published property, so installing it here invalidates nothing.
         if let find, let performer = context.coordinator.findPerformer, find.performer !== performer {
             find.performer = performer

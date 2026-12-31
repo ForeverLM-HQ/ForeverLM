@@ -618,6 +618,7 @@ struct ForeverLMApp: App {
                     // The Settings-parity MCP tools reach the few pane actions
                     // that are view-model methods through this.
                     AppModelBridge.studio = studioViewModel
+                    SelectionChatBar.shared.install()
                     AppModelBridge.account = managedAIAccount
                     #if DEBUG
                     // Speaking to the Canvas listens for its eval from launch
@@ -755,6 +756,7 @@ struct ForeverLMApp: App {
                             if SlideDeckCutting.cutsStoredTalks { await studioViewModel.cutOutSlidesOfStoredTalks() }
                             await studioViewModel.joinSlideStepsOfStoredTalks()
                             studioViewModel.linkPapersOnSlidesSoon()
+                            studioViewModel.writeTalkPointsSoon()
                             await studioViewModel.captureSlidesOfStoredTalks()
                         }
                     }
@@ -766,6 +768,7 @@ struct ForeverLMApp: App {
                     if SlideDeckCutting.cutsStoredTalks { await studioViewModel.cutOutSlidesOfStoredTalks() }
                     await studioViewModel.joinSlideStepsOfStoredTalks()
                     studioViewModel.linkPapersOnSlidesSoon()
+                    studioViewModel.writeTalkPointsSoon()
                     await studioViewModel.captureSlidesOfStoredTalks()
                 }
                 .task {

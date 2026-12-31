@@ -11,7 +11,7 @@ import SwiftUI
 /// background attributes for saved highlights. The view is non-scrolling and
 /// sizes itself to its text at the width SwiftUI proposes, so the transcript's
 /// own layout — speaker column, slides, playhead wash — is untouched.
-final class TranscriptParagraphNSTextView: NSTextView {
+final class TranscriptParagraphNSTextView: NSTextView, OwnSelectionBar {
     weak var coordinator: TranscriptSelectionCoordinator?
     weak var findState: ReaderFindState?
     var key = TranscriptParagraphKey(segmentIndex: -1, field: .body, sourceUTF16Offset: 0)
