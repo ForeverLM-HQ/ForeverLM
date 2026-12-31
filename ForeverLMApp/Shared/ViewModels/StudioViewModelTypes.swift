@@ -718,7 +718,7 @@ enum PodcastSpeakerNameInference {
             .lowercased()
         let roleLabels: Set<String> = [
             "host", "cohost", "co host", "guest", "interviewer", "interviewee",
-            "narrator", "producer", "speaker", "transcript", "unknown"
+            "narrator", "producer", "speaker", "transcript", "unknown", "next"
         ]
         if roleLabels.contains(normalized) { return false }
         if normalized.range(of: #"^speaker\s*\d+$"#, options: .regularExpression) != nil { return false }
@@ -888,6 +888,39 @@ enum PodcastSpeakerNameInference {
         return !words.isDisjoint(with: parts)
     }
 
+    /// What is said in a transcript, without the labels over it: a name that
+    /// only stands as a label is no evidence for itself.
+    static func spokenText(of transcript: String) -> String {
+        let turns = labelledTurns(in: transcript)
+        return turns.isEmpty ? transcript : turns.map(\.text).joined(separator: "\n")
+    }
+
+    /// The names of `found` that the episode, its show or the show's usual
+    /// speakers bear out. Models have answered with a name from the prompt.
+    static func borneOut(
+        _ found: [String: String],
+        title: String?,
+        showName: String?,
+        transcript: String,
+        usual: [String] = []
+    ) -> [String: String] {
+        let words = nameWords(
+            in: ([title ?? "", withoutSubscriber(showName ?? ""), spokenText(of: transcript)] + usual).joined(separator: "\n")
+        )
+        return found.filter { isMentioned($0.value, among: words) }
+    }
+
+    /// A private feed's name says who it is for, "(🔓 for Robin Vale)": the
+    /// learner, who doesn't speak in it.
+    static func withoutSubscriber(_ showName: String) -> String {
+        showName.replacingOccurrences(of: #"\s*\(🔓[^)]*\)"#, with: "", options: .regularExpression)
+    }
+
+    /// Whether the whole name stands in `text`.
+    static func isNamed(_ name: String, in text: String) -> Bool {
+        text.range(of: name, options: [.caseInsensitive, .diacriticInsensitive]) != nil
+    }
+
     static func nameWords(in text: String) -> Set<String> {
         Set(text.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: nil)
             .split { !$0.isLetter }.map(String.init))
@@ -915,6 +948,20 @@ enum PodcastSpeakerNameInference {
             result = result.replacingOccurrences(of: "\u{1}\(index)\u{1}", with: entry.value)
         }
         return result
+    }
+
+    /// The transcript without "NEXT" as a speaker, which a model wrote for the
+    /// paragraph after a break. Where it cut a sentence in two, the sentence is
+    /// whole again. Not a word changes.
+    static func withoutNextAsSpeaker(_ transcript: String) -> String {
+        let marker = #"\*\*(?:NEXT|Next):\*\*[ \t]*"#
+        return [
+            (#"\s*"# + marker + #"(?=[,.;:?!])"#, ""),
+            (#"(?<=[\p{L}\p{N},;])\s+"# + marker + #"(?=\p{Ll})"#, " "),
+            (marker, ""),
+        ].reduce(transcript) { text, step in
+            text.replacingOccurrences(of: step.0, with: step.1, options: .regularExpression)
+        }
     }
 
     private static func shortExcerpt(_ text: String, maxLength: Int) -> String {

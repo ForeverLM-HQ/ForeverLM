@@ -6,8 +6,7 @@ ForeverLM follows [semantic versioning](https://semver.org) against its public s
 
 ## Unreleased
 
-- **Finding the papers on slides no longer stops ForeverLM.** For each paper found on a slide, the Mac app went through every address and book in your library, and drew an open reader again for each talk, which could freeze it for several seconds. It now looks each paper up once. It also knows more journals' short names, such as "NBT" and "Circ Res".
-- **Citations by name open in papers whose reference list is numbered.** Where a paper wrote "Yang et al. 2021" but numbered its list, a click on the citation did nothing.
+- **Podcast speakers aren't given a name from another show.** Some episodes named the wrong person as host, because an example in the app's own instructions was taken for the answer. A name is now used only when something in the episode or its show bears it out, and one wrong name no longer spreads to a show's other episodes. **NEXT** no longer stands in transcripts as if it were a speaker.
 - **The ForeverLM logo is on the opening screen of the iPhone and iPad app.** The screen shown while the app starts now names the logo itself instead of the app icon, which iOS may not draw there.
 - **On the iPhone, buttons stay visible under a red screen filter.** With the red Color Filter some people read with at night, blue and green buttons went black on a dark screen. The player's controls are now white on dark and black on light, the app's blue is a pale blue in Dark Mode, and main buttons carry dark text on it. Marks for done, warnings and recording changed shade the same way.
 - **Your decks of slides are on the iPhone and iPad.** **Slides** in the Space lists them. Open a deck for its slides in order, each under the one it goes deeper into, tap one, and swipe through the rest, one slide at a time and nothing over it. Turn the phone on its side for a larger one, or enlarge it with two fingers.
@@ -50,6 +49,16 @@ ForeverLM follows [semantic versioning](https://semver.org) against its public s
 - **Links in a page on the iPhone are the app's blue**, not the web's old default.
 - **iPhone Home follows the text size you set in iOS.** Its menu, suggestions and composer stayed one size under Larger Text.
 - **iPhone Home in dark mode shows its edges:** the menu slides out from under a visible sheet, and the composer and round buttons are raised from the black. The composer grows up to five lines for a long question; Return starts a new line.
+
+## 1.7.45 (build 445) — 2026-12-31
+
+**Highlights:**
+- **Finding the papers on slides no longer freezes ForeverLM.**
+- **Citations by name open in papers whose reference list is numbered.**
+- **Less work after a start**, while waiting downloads are looked up.
+
+- **Finding the papers on slides no longer stops ForeverLM.** For each paper found on a slide, the Mac app went through every address and book in your library, and drew an open reader again for each talk, which could freeze it for several seconds. It now looks each paper up once. It also knows more journals' short names, such as "NBT" and "Circ Res".
+- **Citations by name open in papers whose reference list is numbered.** Where a paper wrote "Yang et al. 2021" but numbered its list, a click on the citation did nothing.
 
 ## 1.7.44 (build 444) — 2026-12-30
 
