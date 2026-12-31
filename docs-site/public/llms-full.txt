@@ -603,8 +603,12 @@ moves or can be clicked on a slide works there. The arrow keys, **Page Up** and
 **Page Down**, **Home** and **End** go through the whole deck, and the arrow
 beside a small slide shows or hides the slides under it. Drag a small slide to
 move it: between two others, or onto one to put it under that one, with
-everything under it. Right-click for the same moves, **Add to Canvas**, and
-**Remove from Deck**, which leaves the slide in your library.
+everything under it. Right-click for the same moves and **Add to Canvas**.
+
+Press **Delete** to take the open slide out of the deck, or right-click ▸
+**Remove from Deck**. **⌘Z** puts it back where it was. Slides under it stay in
+the deck and move up a level, and the slide itself stays in your library and on
+the canvases it is on.
 
 **Export ▸** in a deck's menu saves it as **PowerPoint…**, a file for
 PowerPoint, Keynote or Google Slides in which each slide is a picture, or as
@@ -7262,6 +7266,7 @@ ForeverLM follows [semantic versioning](https://semver.org) against its public s
 
 ## Unreleased
 
+- **Delete a slide from a deck with the Delete key.** On the Mac, press **Delete** and the open slide leaves its deck; **⌘Z** puts it back where it was, also after **Remove from Deck**. Slides under it stay and move up a level.
 - **The ForeverLM logo is on the opening screen of the iPhone and iPad app.** The screen shown while the app starts now names the logo itself instead of the app icon, which iOS may not draw there.
 - **On the iPhone, buttons stay visible under a red screen filter.** With the red Color Filter some people read with at night, blue and green buttons went black on a dark screen. The player's controls are now white on dark and black on light, the app's blue is a pale blue in Dark Mode, and main buttons carry dark text on it. Marks for done, warnings and recording changed shade the same way.
 - **Your decks of slides are on the iPhone and iPad.** **Slides** in the Space lists them. Open a deck for its slides in order, each under the one it goes deeper into, tap one, and swipe through the rest, one slide at a time and nothing over it. Turn the phone on its side for a larger one, or enlarge it with two fingers.

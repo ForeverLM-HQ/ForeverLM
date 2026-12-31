@@ -26,14 +26,15 @@ struct LibraryDeckStage: NSViewRepresentable {
 
     static let handlerName = "deckStage"
 
-    /// In a slide's frame: the keys that turn the page, unless the slide used
+    /// In a slide's frame: the keys that turn the page or delete the slide, unless the slide used
     /// one itself or a field is being typed in.
     static let keyScript = """
     (function () {
       if (window === window.top) return;
       window.addEventListener('keydown', function (event) {
         if (event.defaultPrevented || event.metaKey || event.ctrlKey || event.altKey) return;
-        if (!/^(Arrow(Left|Right|Up|Down)|Page(Up|Down)|Home|End)$/.test(event.key)) return;
+        if (!/^(Arrow(Left|Right|Up|Down)|Page(Up|Down)|Home|End|Backspace|Delete)$/.test(event.key)) return;
+        if (event.repeat && /^(Backspace|Delete)$/.test(event.key)) return;
         var el = event.composedPath()[0];
         if (el && el.closest && (el.isContentEditable || el.closest('input, textarea, select, [role="slider"], video, audio'))) return;
         event.preventDefault();
