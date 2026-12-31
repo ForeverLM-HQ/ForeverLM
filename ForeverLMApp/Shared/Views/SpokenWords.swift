@@ -32,6 +32,70 @@ enum SpokenWords {
 
     private static let shortSentence = 5
 
+    /// A sentence of a talk as `points` gives it, and when it was said, in seconds.
+    struct TimedSentence: Equatable, Sendable {
+        let text: String
+        let start: Double
+        let end: Double
+    }
+
+    /// The sentences of a whole transcript, with times. Where in its captions a
+    /// sentence starts and ends says when, since captions break anywhere.
+    static func timedSentences(_ segments: [(start: Double, text: String)]) -> [TimedSentence] {
+        var joined = ""
+        var length = 0
+        var spots: [(from: Int, to: Int, start: Double, end: Double)] = []
+        for (index, segment) in segments.enumerated() {
+            let text = joiningCoughs(in: segment.text).split(whereSeparator: \.isWhitespace).joined(separator: " ")
+            guard !text.isEmpty else { continue }
+            if length > 0 {
+                joined += " "
+                length += 1
+            }
+            let end = index + 1 < segments.count ? max(segment.start, segments[index + 1].start) : segment.start + 25
+            let to = length + (text as NSString).length
+            spots.append((length, to, segment.start, end))
+            joined += text
+            length = to
+        }
+        guard !spots.isEmpty else { return [] }
+
+        var spot = 0
+        // Asked for in order, so the search never goes back.
+        func time(at offset: Int) -> Double {
+            while spot + 1 < spots.count, spots[spot + 1].from <= offset { spot += 1 }
+            let part = spots[spot]
+            let share = Double(offset - part.from) / Double(max(1, part.to - part.from))
+            return part.start + (part.end - part.start) * min(1, max(0, share))
+        }
+
+        let whole = joined as NSString
+        var sentences: [TimedSentence] = []
+        var from = 0
+        for gap in breaks(in: joined) + [NSRange(location: length, length: 0)] {
+            let words = points(in: whole.substring(with: NSRange(location: from, length: gap.location - from))).joined(separator: " ")
+            let start = time(at: from), end = time(at: gap.location)
+            from = NSMaxRange(gap)
+            guard !words.isEmpty else { continue }
+            sentences += pieces(of: TimedSentence(text: words, start: start, end: end))
+        }
+        return sentences
+    }
+
+    /// Captions without punctuation are one endless sentence: that is cut in lengths.
+    private static func pieces(of sentence: TimedSentence) -> [TimedSentence] {
+        let words = sentence.text.split(separator: " ")
+        guard words.count > 90 else { return [sentence] }
+        let seconds = (sentence.end - sentence.start) / Double(words.count)
+        return stride(from: 0, to: words.count, by: 40).map { first in
+            let last = min(first + 40, words.count)
+            return TimedSentence(
+                text: words[first..<last].joined(separator: " "),
+                start: sentence.start + seconds * Double(first), end: sentence.start + seconds * Double(last)
+            )
+        }
+    }
+
     private static func cleaned(_ sentence: String, removingFillers: Bool) -> String {
         var text = sentence.trimmingCharacters(in: .whitespacesAndNewlines)
         if text.hasPrefix(">>") { text = String(text.dropFirst(2)) }
@@ -185,8 +249,8 @@ struct SpokenPoint: Equatable, Sendable {
 
 /// A talk written down as points, with what supports a point under it
 /// (product owner, 2026-12-31: "nested bullet points where some bullets support
-/// the previous points"). An assistant writes them through
-/// `extract_video_slides`; the app makes no model call for them.
+/// the previous points"). OpenRouter's free models write them (`TalkPart`), or an
+/// assistant through `extract_video_slides`; never a model that costs money.
 ///
 /// Each point has its time in the talk and not a slide's number, so slides can
 /// be cut, merged or taken again and still show the points said over them.

@@ -646,6 +646,8 @@ struct AIActivitySettingsSection: View {
             return (.imagesQuizPictures, "Settings › Images › Course quizzes › Draw pictures for new quizzes")
         case "paper_reference_extraction":
             return (.papersReadReferences, "Settings › Background › Papers › Find unlinked references with AI")
+        case "talk_points":
+            return (.talksWritePoints, "Settings › Background › Talks › Write what was said as points")
         case "transcript_formatting":
             return (.youTubeFormatTranscripts, "Plugins › YouTube › Format new transcripts automatically")
         default:

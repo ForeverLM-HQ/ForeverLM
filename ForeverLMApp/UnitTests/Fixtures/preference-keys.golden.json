@@ -1783,6 +1783,12 @@
       "synced": false
     },
     {
+      "name": "slides.writesTalkPoints",
+      "reason": "which Mac does the work: two would each write every talk",
+      "scope": "device",
+      "synced": false
+    },
+    {
       "name": "sourceIdeas.extractionFailures.v1",
       "reason": "device-local retry backoff for idea extraction",
       "scope": "device",
