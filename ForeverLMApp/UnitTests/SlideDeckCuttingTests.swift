@@ -184,6 +184,64 @@ struct SlideDeckCuttingTests {
         #expect(try await vm.joinSlideSteps(of: video.id, named: [[1, 3]]) == 2)
     }
 
+    /// The deck: 1 lacks its label, 2 is finished, 3 is cut out of its frame and lacks its label,
+    /// 4 is hidden, 5 is followed by another slide in the same time, 6 can't be had any more.
+    @Test("Pictures taken again replace those that lack something, and nothing else about the deck changes")
+    func retakenDeck() async throws {
+        let root = Self.temporaryFolder()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let service = StorageService(storeRoot: root)
+        var video = StudioArticle(url: "https://www.youtube.com/watch?v=again-\(UUID().uuidString.prefix(6))", title: "Talk", sourceType: .video)
+        var frames = try Self.frames([1, 2, 3, 4, 5, 6], in: root.appendingPathComponent("talk"))
+        func file(_ number: Int) -> URL { URL(fileURLWithPath: frames[number - 1].localImagePath) }
+        for number in [1, 3] { try SlideFrameExtraction.writeJPEG(Self.labelled(false), to: file(number)) }
+        try SlideFrameExtraction.writeJPEG(Self.labelled(true), to: file(2))
+        let lowerHalf = SlideCutout.Quad(
+            topLeft: CGPoint(x: 0, y: 0.5), topRight: CGPoint(x: 1, y: 0.5), bottomRight: CGPoint(x: 1, y: 1), bottomLeft: CGPoint(x: 0, y: 1)
+        )
+        _ = SlideDeckCutting.cutFrames(at: [frames[2].localImagePath]) { _, _ in [.cut(lowerHalf)] }
+        frames[2].cut = lowerHalf
+        frames[3].isShown = false
+        video.content = "[0:00] Hello.\n\n" + SlideFrameExtraction.formatSlideMarkdown(frames)
+        video.state = .ready
+        try await service.saveSource(video)
+        let vm = StudioViewModel(storageService: service, observeCloudKitChanges: false)
+        vm.articles = [video]
+        let finished = try Self.labelled(true), another = try Self.build(6, steps: 3)
+        vm.automaticSlideCapture.retakes = { _, slides in
+            #expect(slides.map(\.index) == [1, 2, 3, 5, 6])
+            return slides.filter { $0.index != 6 }.map {
+                .init(imagePath: $0.imagePath, seconds: Double($0.index * 60 - 7), image: $0.index == 5 ? another : finished)
+            }
+        }
+        let before = try [1, 2, 4, 5, 6].map { try Data(contentsOf: file($0)) }
+
+        let result = try await vm.retakeSlides(of: video.id)
+        #expect(result == StudioViewModel.RetakenSlides(replaced: [1, 3], unchanged: [2], different: [5], missed: [6]))
+        let after = try [1, 2, 4, 5, 6].map { try Data(contentsOf: file($0)) }
+        #expect(zip(before, after).map { $0 == $1 } == [false, true, true, true, true])
+        // The cut one is cut from its new frame, the same way.
+        let cut = try #require(SlideDeckCutting.picture(at: file(3).path, whole: false))
+        #expect(cut.height == 360)
+        #expect(SlideDeckCutting.SlidePicture(cut).hasAll(of: SlideDeckCutting.SlidePicture(try #require(SlideCutout.cut(finished, to: lowerHalf)))))
+        #expect(SlideDeckCutting.picture(at: file(3).path, whole: true)?.height == 720)
+
+        let text = try #require(await service.loadSourceContent(video.id))
+        let was = YouTubeSlideContentParser.parse(try #require(video.content)).slides, now = YouTubeSlideContentParser.parse(text).slides
+        #expect(now.map(\.takenSeconds) == [53, 113, 173, nil, nil, nil])
+        #expect(now.map(\.windows) == was.map(\.windows))
+        #expect(now.map(\.imagePath) == was.map(\.imagePath))
+        #expect(now.map(\.cut) == was.map(\.cut))
+        #expect(now.map(\.isNonSlide) == was.map(\.isNonSlide))
+        #expect(!SlideFrameExtraction.assistantFacingContent(text).contains("Taken: "))
+        // Cutting the deck later keeps the line.
+        let recut = try #require(SlideDeckCutting.applying([file(1).path: .init(cut: Self.corner)], to: text))
+        #expect(YouTubeSlideContentParser.parse(recut).slides.first?.takenSeconds == 53)
+
+        #expect(try await vm.retakeSlides(of: video.id).replaced.isEmpty)
+        #expect(await service.loadSourceContent(video.id) == text)
+    }
+
     @Test("Two people talking have no slides, and their frames are left alone")
     func onlyPeople() throws {
         let folder = Self.temporaryFolder()

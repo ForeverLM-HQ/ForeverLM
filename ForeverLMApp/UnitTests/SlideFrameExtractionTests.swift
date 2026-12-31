@@ -503,6 +503,79 @@ struct SlideFrameExtractionTests {
         #expect(missing == [SlideFrameExtraction.StoredFrame(relativePath: absent, seconds: 42)])
     }
 
+    /// The other Mac took the picture again: this one has the picture of the second in the name.
+    @Test("A picture of another second than the deck names is taken again, once")
+    func outdatedFrames() throws {
+        let sourceID = "src_test_\(UUID().uuidString)"
+        let folder = try SlideFrameExtraction.prepareOutputDirectory(sourceID: sourceID)
+        defer { try? FileManager.default.removeItem(at: folder.deletingLastPathComponent()) }
+        let path = "Videos/\(sourceID)/Slides/slide_002_000042s.jpg"
+        let picture = try Self.page(labels: 1)
+        try SlideFrameExtraction.writeJPEG(picture, to: folder.appendingPathComponent("slide_002_000042s.jpg"))
+        func deck(_ taken: Int?) -> [YouTubeSlideFrameContext] {
+            [YouTubeSlideFrameContext(
+                index: 2, timeSeconds: 30, windows: [SlideTimeWindow(start: 30, end: 90)], imagePath: path, recognizedText: "", takenSeconds: taken
+            )]
+        }
+        #expect(SlideFrameExtraction.missingFrames(deck(nil)).isEmpty)
+        #expect(SlideFrameExtraction.missingFrames(deck(42)).isEmpty)
+        let outdated = SlideFrameExtraction.missingFrames(deck(83))
+        #expect(outdated == [SlideFrameExtraction.StoredFrame(relativePath: path, seconds: 83, isOutdated: true)])
+        try SlideFrameExtraction.storeRestoredFrame(picture, for: #require(outdated.first))
+        #expect(SlideFrameExtraction.missingFrames(deck(83)).isEmpty)
+    }
+
+    /// Samples every 10 seconds, three slides, the one at 0:50 too short to be one, and a
+    /// video that ends at 1:32.
+    @Test("A stored slide is taken again at the moments a new deck's is")
+    func retakeMoments() throws {
+        let scans = (0...9).map { SlideFrameExtraction.TileScan(tileIndex: $0, timeSeconds: Double($0 * 10), hash: .init(words: [0])) }
+        let runs = [(0, 2), (3, 4), (6, 9)].map {
+            SlideFrameExtraction.SlideRun(startIndex: $0.0, endIndex: $0.1, representativeIndex: $0.1, hash: .init(words: [0]))
+        }
+        let new = SlideFrameExtraction.endings(
+            of: runs, at: runs.map { SlideFrameExtraction.captureSeconds(for: $0, scans: scans, videoSeconds: 92) },
+            scans: scans, interval: 10, videoSeconds: 92
+        )
+        #expect(new.map(\.seconds) == [18, 38, 88])
+        #expect(new.map(\.later) == [[20, 22, 24, 26, 28], [40, 42, 44, 46, 48, 50, 52, 54, 56, 58], [90]])
+
+        let stored = runs.enumerated().map { index, run in
+            let window = SlideFrameExtraction.slideWindow(for: run, scans: scans, tileIntervalSeconds: 10)
+            return slide("slide_\(index)", start: window?.start ?? 0, end: window?.end)
+        }
+        let again = SlideFrameExtraction.retakes(of: stored, interval: 10, videoSeconds: 92)
+        #expect(again.map(\.imagePath) == ["slide_0", "slide_1", "slide_2"])
+        #expect(again.map(\.ending.seconds) == new.map(\.seconds))
+        #expect(again.map(\.ending.later) == new.map(\.later))
+        #expect(SlideFrameExtraction.retakes(of: [slide("a", end: nil)], interval: 10, videoSeconds: 92).isEmpty)
+    }
+
+    /// Of four slides: one gets two more labels after its last sample, one is finished, one
+    /// gets a label only as it fades into the next slide, and one has no picture.
+    @Test("A slide is followed until it leaves the screen, but not into the next one")
+    func followsASlideToItsEnd() async throws {
+        let one = try Self.page(labels: 1), two = try Self.page(labels: 2), three = try Self.page(labels: 3)
+        let other = try Self.page(labels: 0, other: true)
+        func ending(_ last: Double) -> SlideFrameExtraction.SlideEnding {
+            .init(seconds: last - 2, last: last, next: last + 10, interval: 10, videoSeconds: nil)
+        }
+        let shown: [Double: CGImage] = [
+            20: one, 22: two, 24: three, 26: three, 28: other,
+            120: two, 122: two, 124: two, 126: other, 128: other,
+            220: one, 222: one, 224: three, 226: other, 228: other,
+        ]
+        let key = SlideFrameExtraction.frameTimeKey, images = [key(18): one, key(118): two, key(218): one]
+        var asked: [Double] = []
+        let finished = await SlideFrameExtraction.finished([20, 120, 220, 320].map(ending), from: images) { times in
+            asked += times
+            return Dictionary(uniqueKeysWithValues: times.compactMap { time in shown[time].map { (key(time), $0) } })
+        }
+        #expect(asked == shown.keys.sorted())
+        #expect(finished.mapValues(\.seconds) == [key(18): 24])
+        #expect(finished[key(18)]?.image === three)
+    }
+
     // MARK: Is it a slide deck
 
     @Test("A slide's text counts as one; a name, a logo and a subtitle do not")

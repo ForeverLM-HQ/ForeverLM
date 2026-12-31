@@ -23,6 +23,10 @@ final class AutomaticSlideCapture {
             onlyIfTalkHasSlides: true
         )
     }
+    /// Takes the frames of a stored deck again, or throws. A test puts its own here.
+    @ObservationIgnored var retakes: @MainActor (StudioArticle, [YouTubeSlideFrameContext]) async throws -> [SlideFrameExtraction.Retake] = { video, slides in
+        try await YouTubeSlideExtractionService.shared.retakes(of: slides, videoURL: video.url)
+    }
     /// How the last look at each video ended, until the library sweep has read it.
     @ObservationIgnored var outcomes: [String: Outcome] = [:]
     /// Whether the library is being gone through (`StudioViewModel.captureSlidesOfStoredTalks()`),

@@ -1207,6 +1207,8 @@ extension StorageService {
                   let frame = SourceImageCatalog.slideFrame(for: reference, in: content) else {
                 return failure("‘\(article.title)’ has no slide \(index) captured")
             }
+            // Taken again on the other Mac: the picture here is the one from before.
+            if frame.takenSeconds != nil { await SlideFrameRestorer.shared.restore([frame], of: article, storage: self) }
             let rendered = await Task.detached(priority: .userInitiated) {
                 SourceImageCatalog.renderSlideFrame(frame, crop: reference.crop)
             }.value
@@ -1222,8 +1224,7 @@ extension StorageService {
             }
             // Failing that, the slide is the frame of the video at the second
             // it was captured, so that moment is captured instead.
-            guard let seconds = SourceImageReference.SlideFramePath(pathOrURL: frame.imagePath)?.fileNameSeconds
-                ?? frame.timeSeconds.map({ Int($0.rounded()) }) else {
+            guard let seconds = SlideFrameExtraction.capturedSeconds(of: frame).map({ Int($0.rounded()) }) else {
                 return failure("slide \(index) of ‘\(article.title)’ is not on this Mac")
             }
             return await renderedMoment(

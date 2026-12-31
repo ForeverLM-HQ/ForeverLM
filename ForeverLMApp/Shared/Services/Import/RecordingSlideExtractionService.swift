@@ -155,6 +155,10 @@ actor RecordingSlideExtractionService {
         // One generator, every run's moment in a single pass.
         let times = runs.map { SlideFrameExtraction.captureSeconds(for: $0, scans: scans, videoSeconds: duration.seconds) }
         let captured = await captureFrames(asset: asset, timesSeconds: times.compactMap { $0 })
+        let finished = await SlideFrameExtraction.finished(
+            SlideFrameExtraction.endings(of: runs, at: times, scans: scans, interval: interval, videoSeconds: duration.seconds),
+            from: captured
+        ) { await captureFrames(asset: asset, timesSeconds: $0) }
 
         var collector = SlideFrameExtraction.SlideCollector(
             directory: try SlideFrameExtraction.prepareOutputDirectory(sourceID: sourceID)
@@ -176,7 +180,8 @@ actor RecordingSlideExtractionService {
                 missedCaptures += 1
                 continue
             }
-            try collector.add(image, timeSeconds: time, window: window)
+            let done = finished[SlideFrameExtraction.frameTimeKey(time)]
+            try collector.add(done?.image ?? image, timeSeconds: done?.seconds ?? time, window: window)
         }
 
         let frames = collector.frames

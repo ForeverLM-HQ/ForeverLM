@@ -78,12 +78,13 @@ extension StudioViewModel {
     }
 
     enum SlideCuttingError: LocalizedError {
-        case noSlides, busy, unknownFrames([Int]), missingPictures([Int])
+        case noSlides, busy, notYouTube, unknownFrames([Int]), missingPictures([Int])
 
         var errorDescription: String? {
             switch self {
             case .noSlides: "This source has no captured slides."
             case .busy: "The slides of this source are being cut right now. Try again in a minute."
+            case .notYouTube: "Only the slides of a YouTube video can be taken again."
             case .unknownFrames(let numbers): "Nothing was changed: there are no slides numbered \(numbers.map(String.init).joined(separator: ", "))."
             case .missingPictures(let numbers): "Nothing was changed: the pictures of slides \(numbers.map(String.init).joined(separator: ", ")) are not on this Mac and could not be fetched again."
             }
@@ -149,18 +150,8 @@ extension StudioViewModel {
         guard capture.cutting.insert(sourceID).inserted else { throw SlideCuttingError.busy }
         defer { capture.cutting.remove(sourceID) }
         guard let content = await storage.loadSourceContent(sourceID),
-              let text = TalkPoint.storing(points, in: content),
-              let index = articles.firstIndex(where: { $0.id == sourceID }) else { throw SlideCuttingError.noSlides }
-        if text != content {
-            var saved = articles[index]
-            saved.content = text
-            saved.wordCount = text.split(separator: " ").count
-            try await storage.saveSourceKeepingDerivedData(saved)
-            if let index = articles.firstIndex(where: { $0.id == sourceID }) {
-                if articles[index].content != nil { articles[index].content = text }
-                articles[index].wordCount = saved.wordCount
-            }
-        }
+              let text = TalkPoint.storing(points, in: content) else { throw SlideCuttingError.noSlides }
+        if text != content { try await saveDeckText(text, of: sourceID) }
         let parsed = YouTubeSlideContentParser.parse(text)
         let slides = parsed.displaySlides
         let shown = SlideSpeech(slides: slides, transcript: parsed.transcriptContent).points(points)
@@ -293,20 +284,11 @@ extension StudioViewModel {
         stepsJoined: Bool = false,
         redraws: Bool = true
     ) async throws -> String {
-        guard let index = articles.firstIndex(where: { $0.id == sourceID }) else { throw SlideCuttingError.noSlides }
         let applied = SlideDeckCutting.applying(changes, to: content, shownAgain: shownAgain, stepsJoined: stepsJoined)
         let text = applied ?? StoredSlideFrames.removed(from: content)
-        var saved = articles[index]
-        saved.content = text
-        saved.wordCount = text.split(separator: " ").count
-        try await storage.saveSourceKeepingDerivedData(saved)
+        let url = try await saveDeckText(text, of: sourceID)
         moveScores(of: sourceID, changes, from: content, to: text)
-        if applied == nil, YouTubeTranscriptService.isYouTubeURL(saved.url) { Self.rememberVideoWithoutSlides(sourceID) }
-        if let index = articles.firstIndex(where: { $0.id == sourceID }) {
-            // A video nobody has open keeps its text on disk only.
-            if articles[index].content != nil { articles[index].content = text }
-            articles[index].wordCount = saved.wordCount
-        }
+        if applied == nil, YouTubeTranscriptService.isYouTubeURL(url) { Self.rememberVideoWithoutSlides(sourceID) }
         let before = Dictionary(slides.map { ($0.imagePath, $0.cut) }, uniquingKeysWith: { first, _ in first })
         let redrawn = slides.filter { slide in
             guard redraws, let change = changes[slide.imagePath], change.isShown else { return false }
@@ -318,6 +300,79 @@ extension StudioViewModel {
             NotificationCenter.default.post(name: SlideDeckCutting.picturesChanged, object: sourceID)
         }
         return text
+    }
+
+    /// Saves the text of a talk whose slide block was rewritten. Returns the talk's address.
+    @discardableResult
+    private func saveDeckText(_ text: String, of sourceID: String) async throws -> String {
+        guard var saved = articles.first(where: { $0.id == sourceID }) else { throw SlideCuttingError.noSlides }
+        saved.content = text
+        saved.wordCount = text.split(separator: " ").count
+        try await storage.saveSourceKeepingDerivedData(saved)
+        if let index = articles.firstIndex(where: { $0.id == sourceID }) {
+            // A video nobody has open keeps its text on disk only.
+            if articles[index].content != nil { articles[index].content = text }
+            articles[index].wordCount = saved.wordCount
+        }
+        return saved.url
+    }
+
+    // MARK: Pictures taken again
+
+    /// What became of a deck, by slide number.
+    struct RetakenSlides: Equatable {
+        var replaced: [Int] = []
+        /// Finished already.
+        var unchanged: [Int] = []
+        /// Something on the slide is gone at the end of its time on screen.
+        var different: [Int] = []
+        /// No frame of the video could be had.
+        var missed: [Int] = []
+    }
+
+    /// Takes the pictures of a stored deck again, near the end of each slide's time on screen:
+    /// before 2027 they were taken halfway, when a slide that builds up in small steps was not
+    /// finished. Numbers, times, cuts, hidden slides and scores stay as they are.
+    func retakeSlides(of sourceID: String) async throws -> RetakenSlides {
+        let capture = automaticSlideCapture
+        guard capture.cutting.insert(sourceID).inserted else { throw SlideCuttingError.busy }
+        defer { capture.cutting.remove(sourceID) }
+        guard let article = articles.first(where: { $0.id == sourceID }),
+              let content = await storage.loadSourceContent(sourceID),
+              SlideFrameExtraction.containsSlideSection(content) else { throw SlideCuttingError.noSlides }
+        guard YouTubeTranscriptService.isYouTubeURL(article.url) else { throw SlideCuttingError.notYouTube }
+        let slides = YouTubeSlideContentParser.parse(content).displaySlides
+        await SlideFrameRestorer.shared.restore(slides, of: article, storage: storage)
+        let retakes = try await capture.retakes(article, slides)
+        let retaken = try await Task.detached(priority: .userInitiated) {
+            try SlideDeckCutting.replacePictures(of: slides, with: retakes)
+        }.value
+
+        // The text can have changed meanwhile (its chapters, a paper scan).
+        guard let current = await storage.loadSourceContent(sourceID), SlideFrameExtraction.containsSlideSection(current) else {
+            throw SlideCuttingError.noSlides
+        }
+        let text = SlideDeckCutting.noting(taken: retaken.seconds, in: current)
+        if text != current { try await saveDeckText(text, of: sourceID) }
+        if !retaken.replaced.isEmpty {
+            let replaced = YouTubeSlideContentParser.parse(text).slides.filter { retaken.replaced.contains($0.imagePath) }
+            await updateCutPictures(of: replaced, sourceID: sourceID)
+            NotificationCenter.default.post(name: SlideDeckCutting.picturesChanged, object: sourceID)
+        }
+        slideCuttingLogger.notice("\(sourceID, privacy: .public): \(retaken.replaced.count) of \(slides.count) slide(s) have a finished picture now, \(retaken.different.count) differ at their end")
+        var result = RetakenSlides()
+        for slide in slides {
+            if retaken.replaced.contains(slide.imagePath) {
+                result.replaced.append(slide.index)
+            } else if retaken.different.contains(slide.imagePath) {
+                result.different.append(slide.index)
+            } else if retaken.seconds[slide.imagePath] != nil {
+                result.unchanged.append(slide.index)
+            } else {
+                result.missed.append(slide.index)
+            }
+        }
+        return result
     }
 
     /// The slides of this talk that were put on canvases or in decks before it was cut

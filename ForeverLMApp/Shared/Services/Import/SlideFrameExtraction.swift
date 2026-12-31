@@ -194,6 +194,10 @@ enum SlideFrameExtraction {
     /// sample proves the slide was up only until a second before its time, and the capture
     /// can land a second late.
     static let captureLeadSeconds: Double = 2
+    /// How far apart a slide is looked at after its last sample (`SlideEnding`).
+    static let endingStepSeconds: Double = 2
+    /// Frames held at a time while slides are looked at to their end: 1080p ones are 8 MB each.
+    static let endingBatchFrames = 30
 
     // MARK: - Detection
 
@@ -258,6 +262,82 @@ enum SlideFrameExtraction {
               let first = scans[run.startIndex].timeSeconds,
               let last = scans[run.endIndex].timeSeconds else { return nil }
         return max(first, min(last, videoSeconds ?? last) - captureLeadSeconds)
+    }
+
+    /// A slide's picture, taken at `seconds`, and the moments after it at which the slide may
+    /// have more on it.
+    ///
+    /// What a speaker adds last is often up for a few seconds only: it comes after the slide's
+    /// last sample, or fills one sample alone, too short a stretch to be a run. In one 50-slide
+    /// talk seven slides ended like that, and a whole part was missing from each.
+    struct SlideEnding {
+        let seconds: Double
+        let later: [Double]
+        /// Where the slide is in the frame, when that is known.
+        var cut: SlideCutout.Quad?
+
+        /// `last` is the slide's last sample, and `next` the first one of the slide after it.
+        init(seconds: Double, last: Double, next: Double?, interval: Double, videoSeconds: Double?, cut: SlideCutout.Quad? = nil) {
+            self.seconds = seconds
+            self.cut = cut
+            let end = min(next ?? .infinity, last + 3 * interval, videoSeconds ?? .infinity)
+            later = interval > 0 ? Array(stride(from: max(last, seconds + endingStepSeconds), to: end, by: endingStepSeconds)) : []
+        }
+    }
+
+    /// The endings of a scan's `runs`, whose pictures are taken at `moments`.
+    static func endings(
+        of runs: [SlideRun], at moments: [Double?], scans: [TileScan], interval: Double?, videoSeconds: Double?
+    ) -> [SlideEnding] {
+        guard let interval else { return [] }
+        return runs.indices.compactMap { index in
+            guard let seconds = moments[index], let last = scans[runs[index].endIndex].timeSeconds else { return nil }
+            let next = runs.indices.contains(index + 1) ? scans[runs[index + 1].startIndex].timeSeconds : nil
+            return SlideEnding(seconds: seconds, last: last, next: next, interval: interval, videoSeconds: videoSeconds)
+        }
+    }
+
+    /// The slides that have more on them later than in `images`, their pictures so far, by the
+    /// `frameTimeKey` of the moment those were taken: the last moment with more, and its picture.
+    ///
+    /// A slide is followed for as long as everything on it stays. A frame counts only when the
+    /// one after it still has all of it, since one caught fading into the next slide has both on it.
+    static func finished(
+        _ endings: [SlideEnding], from images: [Int64: CGImage], capture: ([Double]) async -> [Int64: CGImage]
+    ) async -> [Int64: (seconds: Double, image: CGImage)] {
+        var result: [Int64: (seconds: Double, image: CGImage)] = [:]
+        var waiting = endings.filter { $0.later.count > 1 && images[frameTimeKey($0.seconds)] != nil }[...]
+        while !waiting.isEmpty, !Task.isCancelled {
+            var batch: [SlideEnding] = [], count = 0
+            while let ending = waiting.first, batch.isEmpty || count + ending.later.count <= endingBatchFrames {
+                batch.append(ending)
+                count += ending.later.count
+                waiting.removeFirst()
+            }
+            let frames = await capture(batch.flatMap(\.later))
+            for ending in batch {
+                autoreleasepool {
+                    func look(_ image: CGImage) -> SlideDeckCutting.SlidePicture {
+                        .init(ending.cut.flatMap { SlideCutout.cut(image, to: $0) } ?? image)
+                    }
+                    guard let first = images[frameTimeKey(ending.seconds)] else { return }
+                    let start = look(first)
+                    var best = start, before: (seconds: Double, image: CGImage, look: SlideDeckCutting.SlidePicture)?
+                    for seconds in ending.later {
+                        guard let image = frames[frameTimeKey(seconds)] else { continue }
+                        let now = look(image)
+                        if let before, now.hasAll(of: before.look), before.look.isBetter(than: best) {
+                            best = before.look
+                            result[frameTimeKey(ending.seconds)] = (before.seconds, before.image)
+                        }
+                        // Against the start too, or a little lost each time would add up.
+                        guard now.hasAll(of: best), now.hasAll(of: start) else { break }
+                        before = (seconds, image, now)
+                    }
+                }
+            }
+        }
+        return result
     }
 
     /// Which kept frame a frame about to be stored repeats, if any.
@@ -585,6 +665,8 @@ enum SlideFrameExtraction {
         let seconds: Double
         /// The slide in the frame, where only that is kept.
         var cut: SlideCutout.Quad?
+        /// This Mac has a picture here, but of another second than the deck now shows.
+        var isOutdated = false
 
         // Written out: a CGPoint hashes only from macOS 15 on.
         func hash(into hasher: inout Hasher) {
@@ -596,7 +678,9 @@ enum SlideFrameExtraction {
     /// The frames of `slides` this Mac does not hold, with the second each
     /// was captured at. A block names frames by a path under the content
     /// root, and that root is local to each Mac, so a deck captured on the
-    /// other Mac arrives here as a listing of files that are not on disk.
+    /// other Mac arrives here as a listing of files that are not on disk. A
+    /// picture the other Mac took again (`takenSeconds`) is missing here too
+    /// while this Mac still has the one from before.
     /// Stats the filesystem: keep it off the main actor.
     static func missingFrames(_ slides: [YouTubeSlideFrameContext]) -> [StoredFrame] {
         slides.compactMap { slide in
@@ -604,18 +688,23 @@ enum SlideFrameExtraction {
             // Only a frame kept under the content root can be put back where
             // every reader of the block looks for it.
             guard !relativePath.hasPrefix("/"), !relativePath.contains("://"),
-                  StorageService.locateSourceFile(slide.imagePath) == nil,
                   let seconds = capturedSeconds(of: slide) else { return nil }
-            return StoredFrame(relativePath: relativePath, seconds: seconds, cut: slide.cut)
+            guard let file = StorageService.locateSourceFile(slide.imagePath) else {
+                return StoredFrame(relativePath: relativePath, seconds: seconds, cut: slide.cut)
+            }
+            guard let taken = slide.takenSeconds, takenSeconds(ofPictureAt: URL(fileURLWithPath: file)) != taken else { return nil }
+            return StoredFrame(relativePath: relativePath, seconds: seconds, cut: slide.cut, isOutdated: true)
         }
     }
 
-    /// The second a slide's frame was taken at: the one its file name records
+    /// The second a slide's frame was taken at: the one its block names, when
+    /// it was taken again, or else the one its file name records
     /// (`slide_013_000450s.jpg` → 450), which is near the end of the run the
     /// slide was found in, or its middle in a deck taken before 2027, not the
     /// moment it came on screen. A name without one falls back to the middle
     /// of the slide's first window.
     static func capturedSeconds(of slide: YouTubeSlideFrameContext) -> Double? {
+        if let seconds = slide.takenSeconds { return Double(seconds) }
         if let seconds = SourceImageReference.SlideFramePath(pathOrURL: slide.imagePath)?.fileNameSeconds {
             return Double(seconds)
         }
@@ -629,11 +718,74 @@ enum SlideFrameExtraction {
     static func storeRestoredFrame(_ image: CGImage, for frame: StoredFrame) throws {
         let url = URL(fileURLWithPath: StorageService.absoluteSourcePath(frame.relativePath))
         try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
-        guard let quad = frame.cut, let slide = SlideCutout.cut(image, to: quad) else { return try writeJPEG(image, to: url) }
+        let slide = frame.cut.flatMap { SlideCutout.cut(image, to: $0) }
         let whole = SlideDeckCutting.wholeFrameURL(for: url)
-        try FileManager.default.createDirectory(at: whole.deletingLastPathComponent(), withIntermediateDirectories: true)
-        try writeJPEG(image, to: whole)
-        try writeJPEG(slide, to: url)
+        // Also where a cut was taken back: the next one is made from the whole frame.
+        if slide != nil || FileManager.default.fileExists(atPath: whole.path) {
+            try FileManager.default.createDirectory(at: whole.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try writeJPEG(image, to: whole)
+        }
+        try writeJPEG(slide ?? image, to: url)
+        try noteTaken(Int(frame.seconds.rounded()), ofPictureAt: url)
+    }
+
+    // MARK: - Frames taken again
+
+    /// Beside a deck's pictures: the second each was taken at, by file name, where its name
+    /// says another. Like the pictures it is this Mac's own.
+    private static func takenSecondsFile(besidePictureAt file: URL) -> URL {
+        file.deletingLastPathComponent().appendingPathComponent("taken.json")
+    }
+
+    private static func takenSeconds(besidePictureAt file: URL) -> [String: Int] {
+        guard let data = try? Data(contentsOf: takenSecondsFile(besidePictureAt: file)) else { return [:] }
+        return (try? JSONDecoder().decode([String: Int].self, from: data)) ?? [:]
+    }
+
+    /// The second of the video that the picture this Mac has at `file` shows.
+    static func takenSeconds(ofPictureAt file: URL) -> Int? {
+        takenSeconds(besidePictureAt: file)[file.lastPathComponent]
+            ?? SourceImageReference.SlideFramePath(pathOrURL: file.path)?.fileNameSeconds
+    }
+
+    static func noteTaken(_ seconds: Int, ofPictureAt file: URL) throws {
+        guard takenSeconds(ofPictureAt: file) != seconds else { return }
+        var taken = takenSeconds(besidePictureAt: file)
+        taken[file.lastPathComponent] = seconds
+        try JSONEncoder().encode(taken).write(to: takenSecondsFile(besidePictureAt: file), options: .atomic)
+    }
+
+    /// A frame of a stored slide taken again.
+    struct Retake: Sendable {
+        /// The slide, as its block names it.
+        let imagePath: String
+        let seconds: Double
+        let image: CGImage
+    }
+
+    /// When to take the pictures of stored `slides` again, by image path: just before the end of
+    /// each time one was on screen, as for a new deck (`captureSeconds(for:scans:videoSeconds:)`),
+    /// and after that until the next slide (`SlideEnding`). A stored time ends halfway between two
+    /// samples of the scan, which are `interval` seconds apart, and the last one of a video a
+    /// whole `interval` after its last sample (`slideWindow(for:scans:tileIntervalSeconds:)`).
+    static func retakes(
+        of slides: [YouTubeSlideFrameContext], interval: Double, videoSeconds: Double?
+    ) -> [(imagePath: String, ending: SlideEnding)] {
+        let starts = slides.flatMap { $0.windows.map(\.start) }.sorted(), length = videoSeconds ?? .infinity
+        return slides.flatMap { slide in
+            slide.windows.compactMap { window in
+                guard let end = window.end else { return nil }
+                let last = min(end >= length ? end - interval : end - interval / 2, length)
+                return (slide.imagePath, SlideEnding(
+                    seconds: max(window.start, last - captureLeadSeconds),
+                    last: last,
+                    next: starts.first { $0 >= end }.map { $0 + interval / 2 },
+                    interval: interval,
+                    videoSeconds: videoSeconds,
+                    cut: slide.cut
+                ))
+            }
+        }
     }
 
     /// Decodes the one frame at `seconds`. The tolerance is tight on purpose:
@@ -698,7 +850,8 @@ enum SlideFrameExtraction {
                     return line
                 }
                 // How the pictures were cut is for this app only.
-                if line == SlideDeckCutting.marker || line == SlideDeckCutting.stepsMarker || line.hasPrefix(SlideDeckCutting.cutPrefix) { return nil }
+                if line == SlideDeckCutting.marker || line == SlideDeckCutting.stepsMarker || line.hasPrefix(SlideDeckCutting.cutPrefix)
+                    || SlideDeckCutting.takenSeconds(fromLine: line) != nil { return nil }
                 // The transcript above says the same in full.
                 if line.hasPrefix(TalkPoint.linePrefix) { return nil }
                 if line.hasPrefix("Representative slide screenshots") {
@@ -785,12 +938,12 @@ actor SlideFrameRestorer {
     private var running: [String: (token: UUID, task: Task<Bool, Never>)] = [:]
     /// Frames already asked for this launch. A video YouTube no longer serves,
     /// or a recording no longer reachable, is not asked again on every open.
-    private var attempted: Set<String> = []
+    private var attempted: Set<SlideFrameExtraction.StoredFrame> = []
 
     /// Restores whichever of `slides` this Mac lacks, from the YouTube video
     /// or, given `storage` to find it through, the meeting's recording. True
     /// when any frame was written. Free when every frame is on disk: that
-    /// costs one stat per frame.
+    /// costs one stat per frame, and a small read for one taken again.
     @discardableResult
     func restore(_ slides: [YouTubeSlideFrameContext], of article: StudioArticle, storage: StorageService?) async -> Bool {
         let isYouTube = YouTubeTranscriptService.isYouTubeURL(article.url)
@@ -804,11 +957,11 @@ actor SlideFrameRestorer {
             }
             let missing = await Task.detached(priority: .utility) {
                 SlideFrameExtraction.missingFrames(slides)
-            }.value.filter { !attempted.contains($0.relativePath) }
+            }.value.filter { !attempted.contains($0) }
             // The stat let another call in; if it started a capture, wait on that.
             if running[article.id] != nil { continue }
             guard !missing.isEmpty else { return restoredAny }
-            attempted.formUnion(missing.map(\.relativePath))
+            attempted.formUnion(missing)
 
             let token = UUID()
             let logger = logger
@@ -818,6 +971,9 @@ actor SlideFrameRestorer {
                     guard written > 0 else { return false }
                     await MainActor.run {
                         NotificationCenter.default.post(name: Self.framesRestored, object: article.id)
+                        if missing.contains(where: \.isOutdated) {
+                            NotificationCenter.default.post(name: SlideDeckCutting.picturesChanged, object: article.id)
+                        }
                     }
                     return true
                 } catch {

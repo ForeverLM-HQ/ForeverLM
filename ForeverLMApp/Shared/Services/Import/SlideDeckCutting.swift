@@ -129,6 +129,56 @@ enum SlideDeckCutting {
         return changes
     }
 
+    // MARK: - Pictures taken again
+
+    /// What became of a stored deck whose pictures were taken again.
+    struct Retaken: Equatable, Sendable {
+        /// The second each slide's picture now shows, by the path its block names. Those whose
+        /// picture was finished already are here too: it looks the same at that second.
+        var seconds: [String: Int] = [:]
+        /// The slides that have a new picture.
+        var replaced: Set<String> = []
+        /// The slides that keep theirs because no new one had all of it.
+        var different: Set<String> = []
+    }
+
+    /// Puts the finished picture of each of `slides` in place of the one stored, cut the same
+    /// way and under the same name. Pictures from halfway through a slide lack what the speaker
+    /// added after (`SlideFrameExtraction.captureSeconds(for:scans:videoSeconds:)`). A new one is
+    /// taken only when everything on the old one is still there: one scan can take two slides
+    /// for one, and a slide must not turn into another under its number.
+    /// Reads and writes many files: keep it off the main actor.
+    static func replacePictures(of slides: [YouTubeSlideFrameContext], with retakes: [SlideFrameExtraction.Retake]) throws -> Retaken {
+        let byPath = Dictionary(grouping: retakes, by: \.imagePath)
+        var result = Retaken()
+        for slide in slides {
+            try autoreleasepool {
+                guard let takes = byPath[slide.imagePath], let file = StorageService.locateSourceFile(slide.imagePath),
+                      let stored = picture(at: slide.imagePath, whole: false).map({ SlidePicture($0) }) else { return }
+                var best: (take: SlideFrameExtraction.Retake, picture: SlidePicture)?, same: Double?
+                for take in takes {
+                    let picture = SlidePicture(slide.cut.flatMap { SlideCutout.cut(take.image, to: $0) } ?? take.image)
+                    guard picture.hasAll(of: stored) else { continue }
+                    if picture.isBetter(than: best?.picture ?? stored) { best = (take, picture) }
+                    same = take.seconds
+                }
+                if let best {
+                    try SlideFrameExtraction.storeRestoredFrame(best.take.image, for: .init(
+                        relativePath: StorageService.relativeSourcePath(file), seconds: best.take.seconds, cut: slide.cut
+                    ))
+                    result.replaced.insert(slide.imagePath)
+                } else if let same {
+                    try SlideFrameExtraction.noteTaken(Int(same.rounded()), ofPictureAt: URL(fileURLWithPath: file))
+                } else {
+                    result.different.insert(slide.imagePath)
+                    return
+                }
+                result.seconds[slide.imagePath] = Int((best?.take.seconds ?? same ?? 0).rounded())
+            }
+        }
+        return result
+    }
+
     // MARK: - Slides that build up
 
     /// A picture of a slide, as two of the same slide are compared.
@@ -149,6 +199,12 @@ enum SlideDeckCutting {
             if 2 * area > 3 * kept.area { return true }
             guard 3 * area >= 2 * kept.area, let look, let other = kept.look else { return false }
             return look.showsMore(than: other)
+        }
+
+        /// Whether everything on `other` is on this one, at no less than about its size.
+        func hasAll(of other: SlidePicture) -> Bool {
+            guard 3 * area >= 2 * other.area, let look, let before = other.look else { return false }
+            return before.isKept(on: look)
         }
     }
 
@@ -417,6 +473,31 @@ enum SlideDeckCutting {
         }
         guard corners.count == 4 else { return nil }
         return SlideCutout.Quad(topLeft: corners[0], topRight: corners[1], bottomRight: corners[2], bottomLeft: corners[3])
+    }
+
+    /// The second a picture taken again shows, as the block keeps it. The other Mac takes its
+    /// own copy from the video at that second (`SlideFrameRestorer`).
+    private static let takenPrefix = "Taken: "
+
+    static func takenSeconds(fromLine line: String) -> Int? {
+        guard line.hasPrefix(takenPrefix), let seconds = Int(line.dropFirst(takenPrefix.count)), seconds >= 0 else { return nil }
+        return seconds
+    }
+
+    /// `content` with the second each slide's picture now shows, by the path its block names.
+    static func noting(taken: [String: Int], in content: String) -> String {
+        guard let header = content.range(of: StoredSlideFrames.header) else { return content }
+        let separator = "\n### Slide frame "
+        let parts = String(content[header.lowerBound...]).components(separatedBy: separator)
+        let blocks = parts.dropFirst().map { block -> String in
+            var lines = block.components(separatedBy: "\n")
+            guard let imageLine = lines.firstIndex(where: { $0.hasPrefix("Image:") }),
+                  let seconds = taken[lines[imageLine].dropFirst("Image:".count).trimmingCharacters(in: .whitespaces)] else { return block }
+            lines.removeAll { takenSeconds(fromLine: $0) != nil }
+            lines.insert(takenPrefix + String(seconds), at: imageLine + 1)
+            return lines.joined(separator: "\n")
+        }
+        return String(content[..<header.lowerBound]) + ([parts[0]] + blocks).joined(separator: separator)
     }
 
     /// `content` with `changes` written into its slide block: the cuts, the frames that
