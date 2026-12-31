@@ -1,3 +1,4 @@
+import CoreGraphics
 import Foundation
 import Testing
 @testable import ForeverLM
@@ -130,14 +131,92 @@ struct SlideFrameExtractionTests {
         #expect(runs[1].endIndex == 5)
     }
 
-    @Test("Samples the representative frame from mid-run")
-    func picksMidRunRepresentative() {
-        let hashes = [hash(bitsSet: 0), hash(bitsSet: 0), hash(bitsSet: 0)]
+    // MARK: - When a slide's picture is taken
 
-        let runs = SlideFrameExtraction.detectSlideRuns(hashes: hashes)
+    /// Samples every `interval` seconds from 0, with the runs found among them.
+    private func scanned(
+        _ hashes: [SlideFrameExtraction.PerceptualHash], every interval: Double
+    ) -> (runs: [SlideFrameExtraction.SlideRun], scans: [SlideFrameExtraction.TileScan]) {
+        let scans = hashes.enumerated().map {
+            SlideFrameExtraction.TileScan(tileIndex: $0.offset, timeSeconds: Double($0.offset) * interval, hash: $0.element)
+        }
+        return (SlideFrameExtraction.detectSlideRuns(hashes: hashes, tileIntervalSeconds: interval), scans)
+    }
+
+    @Test("A slide that holds still is taken two seconds before its last sample")
+    func capturesStaticRunNearItsEnd() {
+        let (runs, scans) = scanned(Array(repeating: hash(bitsSet: 0), count: 6), every: 10)
 
         #expect(runs.count == 1)
-        #expect(runs[0].representativeIndex == 1)
+        #expect(SlideFrameExtraction.captureSeconds(for: runs[0], scans: scans) == 48)
+        #expect(runs[0].representativeIndex == 5)
+    }
+
+    /// Eighteen samples of one slide, 14 bits from first to last and never more than 32 at a
+    /// step: the shape of the diagram that was stored without the gauge its arrows point at.
+    @Test("A slide built up in small steps is one run, taken after the last of them")
+    func capturesGradualBuildAfterItsLastStep() throws {
+        let hashes = (0..<18).map { hash(bitsSet: $0 < 10 ? 0 : 20 * ($0 - 9)) }
+        #expect(hashes[0].distance(to: hashes[17]) > SlideFrameExtraction.transitionDistance)
+        let (runs, scans) = scanned(hashes, every: 10)
+
+        #expect(runs.count == 1)
+        let seconds = try #require(SlideFrameExtraction.captureSeconds(for: runs[0], scans: scans))
+        #expect(seconds == 168)
+        // After the last step but one, which the middle of the run (90 s) is before.
+        #expect(seconds > 160)
+    }
+
+    @Test("A slide followed by another is taken clear of the change, and its window is as before")
+    func capturesBeforeTransition() throws {
+        let slideA = hash(bitsSet: 0), slideB = hash(bitsSet: 80)
+        let (runs, scans) = scanned([slideA, slideA, slideA, slideA, slideB, slideB, slideB], every: 10)
+
+        #expect(runs.count == 2)
+        let seconds = try #require(SlideFrameExtraction.captureSeconds(for: runs[0], scans: scans))
+        // The change is after the sample at 30 s. That sample may show a frame a second
+        // earlier, and the capture may land a second later.
+        #expect(seconds + 1 <= 30 - 1)
+        #expect(SlideFrameExtraction.captureSeconds(for: runs[1], scans: scans) == 58)
+        #expect(SlideFrameExtraction.slideWindow(for: runs[0], scans: scans, tileIntervalSeconds: 10) == SlideTimeWindow(start: 0, end: 35))
+        #expect(SlideFrameExtraction.slideWindow(for: runs[1], scans: scans, tileIntervalSeconds: 10) == SlideTimeWindow(start: 35, end: 70))
+    }
+
+    @Test("The shortest run is taken after it starts, on every grid", arguments: [1.0, 2, 4, 5, 10, 12])
+    func capturesShortRunInsideIt(interval: Double) throws {
+        let length = max(2, Int((8 / interval).rounded(.up)))
+        let hashes = Array(repeating: hash(bitsSet: 0), count: 3) + Array(repeating: hash(bitsSet: 80), count: length)
+            + Array(repeating: hash(bitsSet: 160), count: 3)
+        let (runs, scans) = scanned(hashes, every: interval)
+
+        let run = try #require(runs.first { $0.startIndex == 3 })
+        let seconds = try #require(SlideFrameExtraction.captureSeconds(for: run, scans: scans))
+        #expect(seconds == Double(2 + length) * interval - 2)
+        #expect(seconds >= 3 * interval + 1)
+        // The sample that stands in for the picture is the one nearest to it.
+        #expect(abs(Double(run.representativeIndex) * interval - seconds) <= max(interval / 2, 2))
+        #expect((run.startIndex...run.endIndex).contains(run.representativeIndex))
+    }
+
+    /// A video of 16:35 whose storyboard's last tile is dated 16:40.
+    @Test("The last slide is taken inside the video")
+    func capturesLastRunInsideVideo() {
+        let (runs, scans) = scanned(Array(repeating: hash(bitsSet: 0), count: 101), every: 10)
+
+        #expect(SlideFrameExtraction.captureSeconds(for: runs[0], scans: scans) == 998)
+        #expect(SlideFrameExtraction.captureSeconds(for: runs[0], scans: scans, videoSeconds: 995) == 993)
+        // A length that is past the last sample changes nothing.
+        #expect(SlideFrameExtraction.captureSeconds(for: runs[0], scans: scans, videoSeconds: 1_009) == 998)
+    }
+
+    @Test("Samples without times have no moment to take")
+    func capturesNothingWithoutTimes() {
+        let still = hash(bitsSet: 0)
+        let scans = (0..<3).map { SlideFrameExtraction.TileScan(tileIndex: $0, timeSeconds: nil, hash: still) }
+        let runs = SlideFrameExtraction.detectSlideRuns(hashes: scans.map(\.hash))
+
+        #expect(runs.first?.representativeIndex == 2)
+        #expect(SlideFrameExtraction.captureSeconds(for: runs[0], scans: scans) == nil)
     }
 
     @Test("Ignores footage that never settles")
@@ -259,6 +338,81 @@ struct SlideFrameExtractionTests {
         }
 
         #expect(SlideFrameExtraction.boundedRuns(runs).count == 10)
+    }
+
+    // MARK: - Which picture of a slide is kept
+
+    /// A white page with a heading, a figure and `labels` of the four labels that come up
+    /// beside it one by one. `other` is a different page.
+    private static func page(labels: Int, other: Bool = false, width: Int = 1280) throws -> CGImage {
+        let height = width * 9 / 16
+        let context = try #require(CGContext(
+            data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0,
+            space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue
+        ))
+        context.scaleBy(x: CGFloat(width) / 1280, y: CGFloat(width) / 1280)
+        context.setFillColor(gray: 1, alpha: 1)
+        context.fill(CGRect(x: 0, y: 0, width: 1280, height: 720))
+        context.setFillColor(gray: 0.1, alpha: 1)
+        if other {
+            for row in 0..<8 { context.fill(CGRect(x: 100 + row * 60, y: 60 + row * 80, width: 500, height: 40)) }
+        } else {
+            context.fill(CGRect(x: 80, y: 620, width: 700, height: 50))
+            context.fillEllipse(in: CGRect(x: 80, y: 120, width: 420, height: 420))
+        }
+        for label in 0..<labels { context.fill(CGRect(x: 900, y: 480 - label * 110, width: 260, height: 40)) }
+        return try #require(context.makeImage())
+    }
+
+    private static func collector() throws -> (collector: SlideFrameExtraction.SlideCollector, folder: URL) {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("slides-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        return (SlideFrameExtraction.SlideCollector(directory: folder), folder)
+    }
+
+    private static func files(in folder: URL) throws -> [String] {
+        try FileManager.default.contentsOfDirectory(atPath: folder.path).sorted()
+    }
+
+    @Test("Labels coming up do not make a new slide, and the picture with more of them is the better one")
+    func comparesPicturesOfOneSlide() throws {
+        let pictures = try (0...4).map { SlideDeckCutting.SlidePicture(try Self.page(labels: $0)) }
+        let early = try #require(pictures[1].hash), last = try #require(pictures[4].hash)
+        #expect(SlideFrameExtraction.isRepeat(last, of: [early]))
+        for (earlier, later) in zip(pictures, pictures.dropFirst()) {
+            #expect(later.isBetter(than: earlier))
+            #expect(!earlier.isBetter(than: later))
+        }
+        #expect(!pictures[2].isBetter(than: pictures[2]))
+        // Another page has something new too, and lacks what was there.
+        let other = SlideDeckCutting.SlidePicture(try Self.page(labels: 0, other: true))
+        #expect(!other.isBetter(than: pictures[4]))
+        // Four labels on a thumbnail do not replace a picture that can be read.
+        let thumbnail = SlideDeckCutting.SlidePicture(try Self.page(labels: 4, width: 160))
+        #expect(!thumbnail.isBetter(than: pictures[0]))
+        #expect(pictures[0].isBetter(than: thumbnail))
+    }
+
+    @Test("A slide that comes back finished takes the unfinished one's place, under its number")
+    func keepsFinishedRepeat() throws {
+        var (slides, folder) = try Self.collector()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        try slides.add(Self.page(labels: 1), timeSeconds: 48, window: SlideTimeWindow(start: 0, end: 55))
+        try slides.add(Self.page(labels: 0, other: true), timeSeconds: 98, window: SlideTimeWindow(start: 55, end: 105))
+        try slides.add(Self.page(labels: 4), timeSeconds: 148, window: SlideTimeWindow(start: 105, end: 155))
+
+        #expect(slides.frames.map(\.index) == [1, 2])
+        #expect(slides.frames.map(\.timeSeconds) == [148, 98])
+        #expect(slides.frames[0].windows == [SlideTimeWindow(start: 0, end: 55), SlideTimeWindow(start: 105, end: 155)])
+        #expect(slides.repeatCount == 1)
+        #expect(try Self.files(in: folder) == ["slide_001_000148s.jpg", "slide_002_000098s.jpg"])
+
+        // Started over from its first state, it is still that slide, and stays finished.
+        try slides.add(Self.page(labels: 1), timeSeconds: 198, window: SlideTimeWindow(start: 155, end: 205))
+        #expect(slides.frames.count == 2)
+        #expect(slides.frames[0].timeSeconds == 148)
+        #expect(slides.frames[0].windows.count == 3)
+        #expect(try Self.files(in: folder) == ["slide_001_000148s.jpg", "slide_002_000098s.jpg"])
     }
 
     // MARK: - Slide window timing

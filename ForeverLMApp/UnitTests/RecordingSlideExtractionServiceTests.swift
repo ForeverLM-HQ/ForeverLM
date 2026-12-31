@@ -1,6 +1,7 @@
 import AVFoundation
 import CoreGraphics
 import Foundation
+import ImageIO
 import Testing
 @testable import ForeverLM
 
@@ -62,7 +63,7 @@ struct RecordingSlideExtractionServiceTests {
 
     @Test("Extracts one frame per slide from a recording file")
     func extractsSlidesFromRecordingFile() async throws {
-        let patterns = (0..<3).map(Self.slidePattern(index:))
+        let patterns = (0..<3).map { Self.slidePattern(index: $0) }
         // If the drawn pages do not separate, nothing downstream can: assert the premise
         // before blaming the decoder for a merged run.
         let hashes = patterns.compactMap(SlideFrameExtraction.perceptualHash)
@@ -88,7 +89,7 @@ struct RecordingSlideExtractionServiceTests {
 
         #expect(frames.count == 3)
         #expect(frames.map(\.index) == [1, 2, 3])
-        // Each page holds for twelve seconds, so the representative frames land inside
+        // Each page holds for twelve seconds, so the frames land near the ends of
         // successive thirds of the recording rather than bunching at the start.
         let times = frames.compactMap(\.timeSeconds)
         #expect(times.count == 3)
@@ -100,6 +101,46 @@ struct RecordingSlideExtractionServiceTests {
             #expect(path != nil, "slide \(frame.index) was recorded but not written")
             #expect(frame.windows.count == 1)
         }
+    }
+
+    /// A page that gains a box every twelve seconds, then another page. Stored from the
+    /// middle of its run, it had one box of three.
+    @Test("A slide that builds up is stored finished")
+    func storesFinishedSlide() async throws {
+        let steps = (0...3).map { Self.slidePattern(index: 0, boxes: $0) }
+        let next = Self.slidePattern(index: 1)
+        let pictures = (steps + [next]).map { SlideDeckCutting.SlidePicture($0) }
+        let hashes = try pictures.map { try #require($0.hash) }
+        // The premise: no step looks like a new slide, and the next page does.
+        for step in 0..<3 {
+            try #require(hashes[step].distance(to: hashes[step + 1]) <= SlideFrameExtraction.transitionDistance)
+            try #require(pictures[step + 1].isBetter(than: pictures[step]))
+        }
+        try #require(hashes[3].distance(to: hashes[4]) > SlideFrameExtraction.transitionDistance)
+
+        let recordingURL = try await Self.writeRecording(pages: steps + [next], secondsPerPage: 12)
+        defer { try? FileManager.default.removeItem(at: recordingURL) }
+        let sourceID = "test_recording_build_\(UUID().uuidString)"
+        defer {
+            if let directory = try? SlideFrameExtraction.prepareOutputDirectory(sourceID: sourceID) {
+                try? FileManager.default.removeItem(at: directory.deletingLastPathComponent())
+            }
+        }
+
+        let frames = try await RecordingSlideExtractionService.shared.extractSlides(
+            from: recordingURL, sourceID: sourceID, videoTitle: "Synthetic build"
+        )
+
+        #expect(frames.map(\.index) == [1, 2])
+        let built = try #require(frames.first)
+        // The last sample that shows it is at 44 s, and the next page comes at 48 s.
+        #expect(built.timeSeconds == 42)
+        #expect(built.windows == [SlideTimeWindow(start: 0, end: 46)])
+        let path = try #require(StorageService.locateSourceFile(built.localImagePath))
+        let source = try #require(CGImageSourceCreateWithURL(URL(fileURLWithPath: path) as CFURL, nil))
+        let stored = SlideDeckCutting.SlidePicture(try #require(CGImageSourceCreateImageAtIndex(source, 0, nil)))
+        #expect(stored.isBetter(than: pictures[2]))
+        #expect(!pictures[3].isBetter(than: stored))
     }
 
     @Test("Reports an audio-only recording as having no slides")
@@ -142,7 +183,10 @@ struct RecordingSlideExtractionServiceTests {
     /// of their layout landed 28 bits apart, under the 32 that means "the picture changed".
     /// A per-page cell pattern on the hash's own grid separates them by roughly half the
     /// signature, which is the margin a real deck's pages have.
-    private static func slidePattern(index: Int) -> CGImage {
+    ///
+    /// With `boxes`, the pattern stops halfway down, over that many boxes of the three that
+    /// come up under it.
+    private static func slidePattern(index: Int, boxes: Int? = nil) -> CGImage {
         let width = Int(frameSize.width)
         let height = Int(frameSize.height)
         let context = CGContext(
@@ -163,7 +207,7 @@ struct RecordingSlideExtractionServiceTests {
         let cellHeight = height / grid
         for row in 0..<grid {
             for column in 0..<grid {
-                guard Self.patternBit(index: index, row: row, column: column) else { continue }
+                guard boxes == nil || row >= grid / 2, Self.patternBit(index: index, row: row, column: column) else { continue }
                 context.fill(CGRect(
                     x: column * cellWidth,
                     y: row * cellHeight,
@@ -171,6 +215,9 @@ struct RecordingSlideExtractionServiceTests {
                     height: cellHeight
                 ))
             }
+        }
+        for box in 0..<(boxes ?? 0) {
+            context.fill(CGRect(x: 40 + box * 200, y: 60, width: 140, height: 50))
         }
         return context.makeImage()!
     }

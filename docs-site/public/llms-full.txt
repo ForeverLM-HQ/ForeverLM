@@ -7311,6 +7311,31 @@ ForeverLM follows [semantic versioning](https://semver.org) against its public s
 - **iPhone Home follows the text size you set in iOS.** Its menu, suggestions and composer stayed one size under Larger Text.
 - **iPhone Home in dark mode shows its edges:** the menu slides out from under a visible sheet, and the composer and round buttons are raised from the black. The composer grows up to five lines for a long question; Return starts a new line.
 
+## 1.7.51 (build 451) — 2026-12-31
+
+**Highlights:**
+- **A talk's slides are taken when they are finished**, with everything the speaker added on them. This is for talks whose slides are taken from now on.
+- **A chat waiting behind another tab survives every restart.**
+
+- **A chat waiting behind another tab survives every restart.** Restarting twice without opening the Chat tab used to leave it empty.
+- **A talk's slides are taken when they are finished.** The picture of a slide came from the middle of the time it was on screen, so a slide that fills up as the speaker talks could be stored half empty, with arrows that pointed at nothing. It now comes from just before the next slide, with everything on it. When a speaker comes back to a slide, the fuller of the two pictures is kept. This is for talks and recordings whose slides are taken from now on; the slides you already have stay as they are.
+
+## 1.7.50 (build 450) — 2026-12-31
+
+**Highlights:**
+- **Larger words, and more room for them, under a talk's slide.** Drag the line between them, or press ⌘+ and ⌘−.
+- **A paper you have opens in your library, wherever you click it.**
+- **ForeverLM links open from Claude and ChatGPT**, also from the browser pane inside those apps.
+- **Back undoes a jump inside a book**, and a minimized window stays minimized after a restart.
+- **Web content filtering in the built-in browser.**
+
+- **More room and larger letters for what was said under a slide.** Drag the line between a talk's slide and its words up or down to divide the space as you like; double-click it for the usual size. Two buttons above the slide, or **⌘+** and **⌘−**, make the words larger or smaller. Both stay that way for every talk.
+- **Back undoes a jump inside a book.** Choose a chapter in Contents or go to a page, and Back returns to the line you were reading.
+- **A minimized window stays minimized after a restart.** It used to come back open.
+- **A paper you have opens in your library, wherever you click it.** A link to a paper on a slide, on a canvas, in a chat, in a Page or in another paper now asks your library first, at the moment you click. That finds papers you added after the link was made, and a preprint you saved of a paper that has since been published, which used to open in the browser. A paper marked as paywalled that has no PDF still opens on the publisher's page.
+- **ForeverLM links open from a chat app's own browser pane.** A foreverlm.com link clicked in a chat app could stop at "Opening ForeverLM…", with a button that did nothing, because the pane inside the app opens no other apps. The page now asks ForeverLM on your Mac to open the link itself: decks and their cards, Pages, notebooks, sources and canvases.
+- **Web content filtering in the built-in browser.** A site's name is looked up with Cloudflare's filtered DNS before its page is shown, searches run with the engine's strict setting, and a page the filter holds back says so.
+
 ## 1.7.49 (build 449) — 2026-12-31
 
 **Highlights:**
