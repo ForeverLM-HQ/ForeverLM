@@ -89,5 +89,38 @@ try {
     assert.deepEqual(errors, [])
     await page.close()
   }
+  // A slide put under one that stands beside a wide stack: the new stack moves
+  // clear of the wide one by itself, and the stack far to the right stays.
+  {
+    const page = await browser.newPage({ viewport: { width: 1400, height: 900 } })
+    await page.addInitScript(() => { window.posts = []; window.webkit = { messageHandlers: { knowledgeMap: { postMessage: (message) => window.posts.push(JSON.parse(JSON.stringify(message))) } } } })
+    await page.goto(url)
+    const nodes = [], placements = {}
+    for (const [ref, x, y] of [['w', 0, 135], ['n', 1000, 0], ['s', 1000, -900], ['far', 9000, 0]]) {
+      nodes.push({ ref, kind: 'figure', type: 'figure', slide: true, title: ref, sub: '', detail: [], shore: '', h: 135 })
+      placements[ref] = { x, y, w: 720, h: 405, at: 1 }
+    }
+    const regions = { rw: { id: 'rw', name: '', color: '#888780', slide: 'w', x: 0, y: 600, w: 5000, h: 1500, collapsed: true } }
+    const post = await page.evaluate(async ({ nodes, layout }) => {
+      const map = window.knowledgeMap, canvas = document.getElementById('map')
+      const rest = (ms) => new Promise((done) => setTimeout(done, ms))
+      map.setContent({ nodes, links: [], notebooks: [] }); map.setLayout(layout); map.fit(); await rest(700)
+      const { cards, camera } = map.drawn()
+      const at = (ref) => [(cards[ref].x + cards[ref].w / 2) * camera.scale + camera.ox, (cards[ref].y + cards[ref].h / 2) * camera.scale + camera.oy]
+      const [x, y] = at('s'), [tx, ty] = at('n')
+      const send = (type, px, py) => canvas.dispatchEvent(new PointerEvent(type, { clientX: px, clientY: py, pointerId: 1, bubbles: true, button: 0 }))
+      send('pointerdown', x, y)
+      for (let i = 1; i <= 10; i++) { send('pointermove', x + (tx - x) * i / 10, y + (ty - y) * i / 10); await rest(30) }
+      await rest(700)
+      send('pointermove', tx, ty); send('pointerup', tx, ty)
+      return window.posts.filter((p) => p.type === 'branchMoved').pop()
+    }, { nodes, layout: { version: 1, placements, regions, edges: {}, removed: {} } })
+    assert.ok(post && post.regions.some((r) => r.slide === 'n'), 's went under n')
+    const x = (ref) => (post.items.find((item) => item.ref === ref && item.x !== undefined) || placements[ref]).x
+    assert.equal(x('w'), 0)
+    assert.ok(x('n') >= 5000 && x('n') < 9000, 'n stands clear of the wide stack: ' + x('n'))
+    assert.equal(x('far'), 9000, 'nothing else moved')
+    await page.close()
+  }
   console.log('ok: a stack keeps its own slides wherever it is dropped')
 } finally { await browser.close() }
