@@ -421,6 +421,28 @@ extension MCPDataStore {
                 }
             ),
             AppSettingEntry(
+                id: "talks.slide_fraction",
+                pane: "Reader › Videos (no pane)",
+                title: "Slide's share of the pane",
+                detail: "How much of the pane's height a talk's large slide takes, above what was said, from 0 to 1; 0 means automatic. The learner drags the line under the slide for the same.",
+                reach: .thisMac,
+                kind: .number(min: 0, max: 1, step: nil),
+                preferenceKeys: [Prefs.Readers.talkSlideFraction.name],
+                read: { Preferences.value(Prefs.Readers.talkSlideFraction) },
+                write: { Preferences.set(try AppSettingEntry.number($0, "talks.slide_fraction"), for: Prefs.Readers.talkSlideFraction) }
+            ),
+            AppSettingEntry(
+                id: "talks.words_scale",
+                pane: "Reader › Videos (no pane)",
+                title: "Text size of what was said",
+                detail: "How large the words under a talk's slide are, from 0.7 to 1.8; 1 is the app's own text size.",
+                reach: .thisMac,
+                kind: .number(min: 0.7, max: 1.8, step: nil),
+                preferenceKeys: [Prefs.Readers.talkWordsScale.name],
+                read: { Preferences.value(Prefs.Readers.talkWordsScale) },
+                write: { Preferences.set(try AppSettingEntry.number($0, "talks.words_scale"), for: Prefs.Readers.talkWordsScale) }
+            ),
+            AppSettingEntry(
                 id: "mcp.show_status_light",
                 pane: "MCP",
                 title: "Show the MCP status light in the account button",

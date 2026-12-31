@@ -302,6 +302,8 @@ struct SpokenWordsView: View {
     var points: [SpokenPoint] = []
     /// On the dark ground of a review, in that view's rounded letters.
     var isInReview = false
+    /// The learner's own text size for these words, on the Mac.
+    var scale: CGFloat = 1
 
     fileprivate static let marks = ["•", "◦", "–"]
     fileprivate static let indent: CGFloat = 18
@@ -309,7 +311,7 @@ struct SpokenWordsView: View {
     var body: some View {
         let lines = points.isEmpty ? SpokenWords.points(in: said).map { SpokenPoint(level: 0, text: $0) } : points
         #if os(macOS)
-        SpokenPointsText(lines: lines, isInReview: isInReview)
+        SpokenPointsText(lines: lines, isInReview: isInReview, scale: scale)
             .frame(maxWidth: .infinity, alignment: .leading)
         #else
         VStack(alignment: .leading, spacing: 8) {
@@ -337,6 +339,7 @@ struct SpokenWordsView: View {
 private struct SpokenPointsText: NSViewRepresentable {
     let lines: [SpokenPoint]
     let isInReview: Bool
+    let scale: CGFloat
 
     @Environment(\.uiZoomScale) private var zoom
     @Environment(\.lineSpacing) private var lineSpacing
@@ -365,7 +368,7 @@ private struct SpokenPointsText: NSViewRepresentable {
 
     func updateNSView(_ view: SpokenPointsTextView, context: Context) {
         StudioKeptPaneTabs.apply(isShown: context.environment.studioPaneTabIsShown, to: view)
-        let look = Look(lines: lines, isInReview: isInReview, zoom: zoom, lineSpacing: lineSpacing)
+        let look = Look(lines: lines, isInReview: isInReview, zoom: zoom * scale, lineSpacing: lineSpacing)
         // Setting the text again would drop the learner's selection.
         guard context.coordinator.look != look else { return }
         let isSameText = context.coordinator.look?.lines == lines
