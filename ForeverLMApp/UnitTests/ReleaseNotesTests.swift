@@ -227,6 +227,35 @@ struct ReleaseNotesTests {
         #expect(!center.presentPending(in: first), "nothing is pending after Continue")
     }
 
+    @Test("An update over an open What's New leaves its notes unread, and the next launch shows both versions")
+    @MainActor
+    func updateOverTheOpenSheet() {
+        let defaults = UserDefaults(suiteName: "ReleaseNotesTests.\(UUID().uuidString)")!
+        defer { defaults.removePersistentDomain(forName: defaults.description) }
+        guard let build = WhatsNewCenter.currentBuild else {
+            Issue.record("the test host carries no CFBundleVersion")
+            return
+        }
+        let markdown = """
+        ## \(WhatsNewCenter.currentVersion) (build \(build)) — 2026-09-04
+
+        **Highlights:**
+        - **Something new.** With a detail
+
+        ## 0.0.1 (build \(build - 1)) — 2026-09-03
+
+        **Highlights:**
+        - **Something older.** With a detail
+        """
+        // The build before this one had its sheet open, without Continue, when
+        // the app restarted: the last one read is still the build before that.
+        defaults.set(build - 2, forKey: WhatsNewCenter.lastSeenBuildKey)
+        let center = WhatsNewCenter(defaults: defaults, changelogLoader: { ReleaseNotesChangelog.parse(markdown) }, activeWindow: { nil })
+        center.presentAfterLaunchIfNeeded(in: StudioWindowState(), isExistingInstall: true)
+        #expect(center.pendingEntries.map(\.build) == [build, build - 1])
+        #expect(defaults.integer(forKey: WhatsNewCenter.lastSeenBuildKey) == build - 2)
+    }
+
     @Test("Notes read in the update dialog are not shown again after the update")
     @MainActor
     func readBeforeInstall() {
