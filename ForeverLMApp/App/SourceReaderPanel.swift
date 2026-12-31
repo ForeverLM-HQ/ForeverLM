@@ -68,6 +68,31 @@ struct ReaderLocalContentUnavailableView: View {
     }
 }
 
+/// The window's Reader, with the ones it left mounted behind it, so Back shows
+/// a source exactly as it was left (`StudioWindowState.keptReaderPanels`).
+/// Kept Readers are hidden the way a pane's other tabs are
+/// (`StudioKeptPaneTabs`): a video pauses, nothing takes the keyboard.
+struct StudioReaderStack: View {
+    @Environment(StudioViewModel.self) private var vm
+    @Environment(StudioWindowState.self) private var windowState
+    @Environment(\.studioPaneTabIsShown) private var paneTabIsShown
+
+    var body: some View {
+        let shown = windowState.readerPanel.id
+        ZStack {
+            ForEach(windowState.keptReaderPanels + [windowState.readerPanel]) { panel in
+                let isShown = panel.id == shown
+                SourceReaderPanel(keptSourceID: isShown ? nil : panel.sourceID)
+                    .environment(\.studioPaneTabIsShown, paneTabIsShown && isShown)
+                    .modifier(StudioKeptPaneTabVisibility(isShown: isShown))
+            }
+        }
+        // A note's card belongs to the page it was opened on.
+        .onChange(of: shown) { _, _ in vm.dismissReaderHighlightCard() }
+        .onDisappear { windowState.forgetKeptReaderPanels() }
+    }
+}
+
 /// Inline source reader panel for the Studio 4-panel layout.
 /// Shows the selected source's content (web article, PDF, or text transcript).
 /// Includes a pop-out button to open the reader in a separate window.
@@ -134,11 +159,18 @@ struct SourceReaderPanel: View {
     /// When true, this is a secondary reader that should NOT fall back to the primary selection.
     var isSecondaryReader: Bool = false
 
+    /// Set on a Reader kept behind the one on screen (`StudioReaderStack`):
+    /// the source it was left at. It shows that and moves nothing.
+    var keptSourceID: String? = nil
+
+    private var isKeptBehind: Bool { keptSourceID != nil }
+
     private var displayedArticle: StudioArticle? {
         if let id = overrideArticleId {
             return vm.articles.first { $0.id == id }
         }
         if isSecondaryReader { return nil }
+        if let keptSourceID { return vm.articlesById[keptSourceID] }
         if let external = windowState.externalReaderPage {
             return external.article
         }
@@ -147,6 +179,7 @@ struct SourceReaderPanel: View {
     }
 
     private var trackedId: String? {
+        if let keptSourceID { return keptSourceID }
         if overrideArticleId == nil,
            !isSecondaryReader,
            let external = windowState.externalReaderPage {
@@ -156,7 +189,7 @@ struct SourceReaderPanel: View {
     }
 
     private var isDisplayingExternalPage: Bool {
-        overrideArticleId == nil && !isSecondaryReader && windowState.externalReaderPage != nil
+        overrideArticleId == nil && !isSecondaryReader && !isKeptBehind && windowState.externalReaderPage != nil
     }
 
     private func bestMatchTaskKey(for article: StudioArticle) -> String {
@@ -168,23 +201,7 @@ struct SourceReaderPanel: View {
     }
 
     private func readerContentIdentity(for article: StudioArticle) -> String {
-        if article.isPDF, let group = article.parentGroup {
-            return "pdf-book:\(group)"
-        }
-        if article.cachedIsEPUBChapter, let group = article.parentGroup {
-            return "epub-book:\(group)"
-        }
-        // One player for a course, the way a book keeps one document: moving
-        // between its videos — a click in the Lectures list, or the playlist
-        // handing the player on to the next lecture — changes what the player
-        // shows without tearing the player down. Remounting would give the
-        // next lecture a fresh web view, and a fresh web view cannot inherit a
-        // page that is already playing: the video would restart at the top,
-        // paused. A source in two courses keys on the first of them, so the
-        // pair it is watched between still shares one player.
-        if article.isYouTubeURL, let course = vm.courseGroupIDs(for: article).min() {
-            return "course-video:\(course)"
-        }
+        if let shared = vm.sharedReaderIdentity(for: article) { return shared }
         return "\(article.id)|navigation:\(readerReloadRevision(for: article))"
     }
 
@@ -384,6 +401,7 @@ struct SourceReaderPanel: View {
                     }
                     if !isSameBookChapterSwitch(from: oldId, to: trackedId) {
                         bookNavigationBridge.clear()
+                        bookNavigationBridge.forgetFollowedLinks()
                     }
                     articleReaderChrome.reset()
                     // The live address survives a switch the player made
@@ -407,6 +425,7 @@ struct SourceReaderPanel: View {
                     selectedText = ""
                     findState.resetForDocumentChange()
                     bookNavigationBridge.clear()
+                    bookNavigationBridge.forgetFollowedLinks()
                     articleReaderChrome.reset()
                     youtubeWatchPageURL = nil
                     archivedArticlePageURL = nil
@@ -421,7 +440,7 @@ struct SourceReaderPanel: View {
                     speech.takeMadeNarration(article)
                 }
                 .onChange(of: speech.finishedListeningArticleID) { _, finishedID in
-                    guard let finishedID,
+                    guard !isKeptBehind, let finishedID,
                           let finished = vm.articles.first(where: { $0.id == finishedID }),
                           finished.parentGroup != nil,
                           (bookNavigationBridge.navigation?.currentItem.flatMap(readerChapterSource(for:))?.id ?? article.id) == finishedID,
@@ -598,7 +617,8 @@ struct SourceReaderPanel: View {
         return AdaptiveReaderToolbar {
             SourceReaderStableNavigation(
                 showsBrowserNavigation: showsBrowserNavigation(article),
-                canGoBack: articleReaderChrome.canGoBack || canNavigateToPreviousSource
+                canGoBack: articleReaderChrome.canGoBack || bookNavigationBridge.canReturnFromLink
+                    || canNavigateToPreviousSource
                     || backReturnsToCoveredPane,
                 canGoForward: articleReaderChrome.canGoForward,
                 backHelp: backHelp,
@@ -721,6 +741,11 @@ struct SourceReaderPanel: View {
 
     private var canNavigateToPreviousSource: Bool {
         if isDisplayingExternalPage { return true }
+        if isSecondaryReader {
+            return paneGroupID.flatMap { windowState.sideReaderBackSources[$0] }?.contains { sourceID in
+                sourceID != trackedId && vm.articlesById[sourceID] != nil
+            } == true
+        }
         return windowState.readerBackStack.reversed().contains { sourceID in
             sourceID != trackedId && vm.articlesById[sourceID] != nil
         }
@@ -733,7 +758,7 @@ struct SourceReaderPanel: View {
     private var backReturnsToCoveredPane: Bool {
         guard !isSecondaryReader, overrideArticleId == nil, !vm.readerPoppedOut,
               windowState.memoryCardSession == nil,
-              !articleReaderChrome.canGoBack, !isDisplayingExternalPage,
+              !articleReaderChrome.canGoBack, !bookNavigationBridge.canReturnFromLink, !isDisplayingExternalPage,
               windowState.readerCover != nil else { return false }
         return windowState.readerBackReturnsToCover || !canNavigateToPreviousSource
     }
@@ -755,8 +780,16 @@ struct SourceReaderPanel: View {
             articleReaderChrome.goBack()
             return
         }
+        // A link inside the document was followed: back to the very line.
+        if bookNavigationBridge.returnFromLink() { return }
         if isDisplayingExternalPage {
             windowState.externalReaderPage = nil
+            return
+        }
+        if isSecondaryReader {
+            if let paneGroupID {
+                windowState.navigateSideReaderBack(inPane: paneGroupID) { vm.articlesById[$0] != nil }
+            }
             return
         }
         if backReturnsToCoveredPane, let cover = windowState.readerCover {
@@ -770,7 +803,7 @@ struct SourceReaderPanel: View {
         guard let sourceID = windowState.navigateReaderBack(where: {
             vm.articlesById[$0] != nil
         }) else { return }
-        Task { await vm.selectArticle(sourceID, in: windowState) }
+        Task { await vm.selectArticle(sourceID, in: windowState, returning: true) }
     }
 
     private func addPageToolbarState(for pageURL: URL) -> ReaderAddPageToolbarState {
@@ -1353,7 +1386,7 @@ struct SourceReaderPanel: View {
     /// leaves the Reader where it is, with Add to Sources over the page, the
     /// way any other address reached inside a reader is treated.
     private func followWatchPageToSavedVideo(_ pageURL: URL?, from article: StudioArticle) {
-        guard overrideArticleId == nil, !isSecondaryReader, !isDisplayingExternalPage,
+        guard overrideArticleId == nil, !isSecondaryReader, !isKeptBehind, !isDisplayingExternalPage,
               article.isYouTubeURL,
               let movedTo = YouTubeWatchPageIdentity.videoNavigatedAwayFrom(
                   sourceURL: article.url,
@@ -1369,6 +1402,16 @@ struct SourceReaderPanel: View {
         // learner did not ask for anything — a video ended. Following it must
         // not bring the Reader to the front of a pane they moved off.
         Task { await vm.selectArticle(sourceID, in: windowState) }
+    }
+
+    /// A book scrolled into its next chapter. One kept behind another source,
+    /// laid out again as the window changes size, takes the Reader nowhere.
+    private func followReading(to chapter: StudioArticle) {
+        guard overrideArticleId == nil, !isSecondaryReader, !isKeptBehind else { return }
+        // Reading on is no step: Back leaves the book, where it now is.
+        windowState.readOnInReader(to: chapter.id, shareKey: vm.readerShareKey(for: chapter.id))
+        vm.selectedArticleIds = [chapter.id]
+        Task { await vm.selectArticle(chapter.id, in: windowState) }
     }
 
     private func startTextToSpeech(_ article: StudioArticle) {
@@ -1609,7 +1652,7 @@ struct SourceReaderPanel: View {
                     zoomScale: readerZoomScale,
                     bookNavigationBridge: bookNavigationBridge,
                     chapterChanged: { chapter in
-                        Task { await vm.selectReaderSource(chapter.id) }
+                        followReading(to: chapter)
                     },
                     pageChanged: { chapter, page, pageCount in vm.updateReadingPosition(for: chapter.id, page: page, pageCount: pageCount) },
                     zoomScaleChanged: setReaderZoomScale,
@@ -1639,7 +1682,7 @@ struct SourceReaderPanel: View {
                         readerTheme: .system,
                         bookNavigationBridge: bookNavigationBridge,
                         chapterChanged: { chapter in
-                            Task { await vm.selectReaderSource(chapter.id) }
+                            followReading(to: chapter)
                         },
                         zoomInAction: { setReaderZoomScale(readerZoomScale + ArticleReaderZoom.step) },
                         zoomOutAction: { setReaderZoomScale(readerZoomScale - ArticleReaderZoom.step) },

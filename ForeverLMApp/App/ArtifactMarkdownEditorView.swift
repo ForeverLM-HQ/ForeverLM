@@ -275,7 +275,7 @@ struct ArtifactGroundingAttachment: Identifiable, Equatable {
 /// opened beside Chat or Reader. `WKWebView` otherwise contributes a large
 /// AppKit fitting width to the representable; SwiftUI then centers that width
 /// inside a narrower split and the page is clipped on both sides.
-final class ArtifactEditorWebView: WKWebView {
+final class ArtifactEditorWebView: WKWebView, OwnSelectionBar {
     enum HistoryAction: String {
         case undo
         case redo
@@ -845,6 +845,11 @@ struct ArtifactMarkdownEditorView: NSViewRepresentable {
     /// The doc's id, under which its folds are kept (`ArtifactOutlineFolds`);
     /// `nil` keeps none, and every doc opens unfolded.
     var foldDocumentID: String? = nil
+    /// Where the doc was scrolled to when it was left, asked once as it opens;
+    /// nil opens it at its top.
+    var returnsTo: (() -> Double?)? = nil
+    /// The doc was scrolled this far down.
+    var onScroll: ((Double) -> Void)? = nil
     /// The notes graph's way between the pane and the editor: what the pane
     /// knows of the doc's graph goes in through it, and the editor's requests
     /// — block search, a block given an id, a page made, a reference followed
@@ -958,6 +963,8 @@ struct ArtifactMarkdownEditorView: NSViewRepresentable {
             onError: onError
         )
         coordinator.foldDocumentID = foldDocumentID
+        coordinator.returnsTo = returnsTo
+        coordinator.onScroll = onScroll
         coordinator.notesGraph = notesGraph
         coordinator.onPageWidthChange = onPageWidthChange
         return coordinator
@@ -977,6 +984,9 @@ struct ArtifactMarkdownEditorView: NSViewRepresentable {
             if configuration.preferences.responds(to: Selector(("_setShouldAllowUserInstalledFonts:"))) {
                 configuration.preferences.setValue(false, forKey: "shouldAllowUserInstalledFonts")
             }
+            contentController.addUserScript(WKUserScript(
+                source: Self.scrollScript, injectionTime: .atDocumentEnd, forMainFrameOnly: true
+            ))
             webView = ArtifactEditorWebView(frame: .zero, configuration: configuration)
             webView.setValue(false, forKey: "drawsBackground")
             webView.allowsMagnification = false
@@ -1013,6 +1023,8 @@ struct ArtifactMarkdownEditorView: NSViewRepresentable {
         context.coordinator.onCommentAnchorClicked = onCommentAnchorClicked
         context.coordinator.onCommentAnchorsDetached = onCommentAnchorsDetached
         context.coordinator.onAIEditWritten = onAIEditWritten
+        context.coordinator.returnsTo = returnsTo
+        context.coordinator.onScroll = onScroll
         context.coordinator.openFoldDocument(foldDocumentID)
         context.coordinator.useNotesGraph(notesGraph)
         context.coordinator.update(
@@ -1087,6 +1099,33 @@ struct ArtifactMarkdownEditorView: NSViewRepresentable {
         }
     }
 
+    /// Reports how far down the page is, once scrolling rests, and goes back
+    /// to a place: pictures above it arrive late, so it is held until the page
+    /// is long enough or the learner scrolls.
+    private static let scrollScript = """
+    (() => {
+      let timer = null, hold = null;
+      const page = () => document.scrollingElement;
+      const letGo = () => { clearInterval(hold); hold = null; };
+      ['wheel', 'mousedown', 'keydown'].forEach((name) => window.addEventListener(name, letGo, { passive: true, capture: true }));
+      window.addEventListener('scroll', () => {
+        clearTimeout(timer);
+        timer = setTimeout(() => {
+          if (!hold) window.webkit.messageHandlers.artifactEditor.postMessage({ type: 'pageScrolled', top: page().scrollTop });
+        }, 150);
+      }, { passive: true });
+      window.foreverLMScrollPageTo = (top) => {
+        letGo();
+        let tries = 0;
+        hold = setInterval(() => {
+          page().scrollTop = top;
+          if (++tries > 30) letGo();
+        }, 50);
+      };
+      window.foreverLMLetPageGo = letGo;
+    })();
+    """
+
     private func loadEditor(into webView: WKWebView, coordinator: Coordinator) {
         let bundledURL = Bundle.main.url(
             forResource: "artifact-editor",
@@ -1109,6 +1148,8 @@ struct ArtifactMarkdownEditorView: NSViewRepresentable {
 
         /// The notes graph's bridge to the pane; see `notesGraph` on the view.
         fileprivate(set) var notesGraph: ArtifactNotesGraphBridge?
+        fileprivate var returnsTo: (() -> Double?)?
+        fileprivate var onScroll: ((Double) -> Void)?
         private var markdown: Binding<String>
         private var latestSwiftMarkdown: String
         private var lastEditorMarkdown: String
@@ -1656,6 +1697,8 @@ struct ArtifactMarkdownEditorView: NSViewRepresentable {
                 if let webView = message.webView {
                     markReady(in: webView)
                 }
+            case "pageScrolled":
+                if let top = (payload["top"] as? NSNumber)?.doubleValue { onScroll?(top) }
             case "historyFocusChanged":
                 (message.webView as? ArtifactEditorWebView)?.pageHistoryHasFocus = (payload["page"] as? Bool) == true
             case "pageWidthChanged":
@@ -1972,6 +2015,11 @@ struct ArtifactMarkdownEditorView: NSViewRepresentable {
             lastEditorMarkdown = latestSwiftMarkdown
             foldDocumentChanged = false
             webView.evaluateJavaScript(setMarkdownScript())
+            if let top = returnsTo?(), top > 0 {
+                webView.evaluateJavaScript("window.foreverLMScrollPageTo && window.foreverLMScrollPageTo(\(top));")
+            } else {
+                webView.evaluateJavaScript("window.foreverLMLetPageGo && window.foreverLMLetPageGo();")
+            }
             deliveredLive = nil
             deliverLive(in: webView)
             deliverCommentAnchors(in: webView)

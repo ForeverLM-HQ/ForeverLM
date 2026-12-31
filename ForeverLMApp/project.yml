@@ -487,6 +487,7 @@ targets:
       # A story's cards explained back, one question at a time: the review, its screen and the phone's model.
       - Shared/Models/SlideReview.swift
       - Shared/Views/SlideReviewView.swift
+      - Shared/Views/SpokenWords.swift
       - Shared/Views/SlideSittingView.swift
       # Prof's morning: the new slides, those to explain, and the phone's own reading of them.
       - Shared/Models/ProfMorning.swift

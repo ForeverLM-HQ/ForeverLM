@@ -60,6 +60,9 @@ final class ReaderPDFReferencePreview {
     /// Opens a library source: the Reader's own navigation, or a window of its
     /// own when the PDF is in a Source Reader window.
     var openSource: ((String) -> Void)?
+    /// A link was followed inside the document, with the way back to the very
+    /// place it was clicked at.
+    var linkFollowed: ((@escaping () -> Bool) -> Void)?
     /// Saves the words selected on the card as a highlight of the same words
     /// on the PDF's page: the reader that owns this view makes it exactly as
     /// it makes a highlight of a selection (`configureHighlighting`). Nil
@@ -256,6 +259,18 @@ final class ReaderPDFReferencePreview {
     /// else the destination PDFKit itself holds for the link.
     private func go(to landing: PDFReferenceEntries.Landing?, orFollow annotation: PDFAnnotation, in document: PDFDocument) {
         guard let pdfView, pdfView.document === document else { return }
+        if let content = pdfView.documentView {
+            let origin = content.visibleRect.origin
+            let scale = pdfView.scaleFactor
+            linkFollowed? { [weak pdfView, weak document] in
+                guard let pdfView, let document, pdfView.document === document,
+                      let content = pdfView.documentView else { return false }
+                // Zoomed since, the same place lies further along.
+                let factor = scale > 0 ? pdfView.scaleFactor / scale : 1
+                content.scroll(CGPoint(x: origin.x * factor, y: origin.y * factor))
+                return true
+            }
+        }
         if let landing, let page = document.page(at: landing.pageIndex) {
             pdfView.go(to: PDFDestination(page: page, at: landing.point))
         } else if let destination = annotation.destination ?? (annotation.action as? PDFActionGoTo)?.destination {

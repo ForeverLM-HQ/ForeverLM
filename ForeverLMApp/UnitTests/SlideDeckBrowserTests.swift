@@ -49,8 +49,10 @@ struct SlideDeckBrowserTests {
     func sharesThePane() {
         // 420 wide: the slide is as tall as its width makes it.
         #expect(SlideDeckBrowser.slideHeight(in: CGSize(width: 420, height: 720)) == CGFloat(388) * 9 / 16)
-        // Wide: the slide stops where its words need 150 points.
-        #expect(SlideDeckBrowser.slideHeight(in: CGSize(width: 1100, height: 720)) == CGFloat(720 - 44 - 96 - 150))
+        // Wide: the small slides stand beside it, and the slide stops where its words need 150 points.
+        #expect(!SlideDeckBrowser.hasColumn(in: CGSize(width: 420, height: 720)))
+        #expect(SlideDeckBrowser.hasColumn(in: CGSize(width: 1100, height: 720)))
+        #expect(SlideDeckBrowser.slideHeight(in: CGSize(width: 1400, height: 720)) == CGFloat(720 - 44 - 150))
         #expect(SlideDeckBrowser.slideHeight(in: .zero) == 0)
     }
 

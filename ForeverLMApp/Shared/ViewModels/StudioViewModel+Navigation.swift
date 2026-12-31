@@ -33,16 +33,49 @@ extension StudioViewModel {
                 .isEmpty != false
     }
 
+    /// What the sources read in one Reader have in common: a book's chapters
+    /// are one document, a course's videos share one player. Any other source
+    /// has a Reader of its own.
+    func readerShareKey(for sourceID: String) -> String {
+        guard let article = articlesById[sourceID] else { return sourceID }
+        return sharedReaderIdentity(for: article) ?? sourceID
+    }
+
+    /// The Reader `article` shares with others, or nil when it has its own.
+    func sharedReaderIdentity(for article: StudioArticle) -> String? {
+        if article.isPDF, let group = article.parentGroup {
+            return "pdf-book:\(group)"
+        }
+        if article.cachedIsEPUBChapter, let group = article.parentGroup {
+            return "epub-book:\(group)"
+        }
+        // One player for a course, the way a book keeps one document: moving
+        // between its videos — a click in the Lectures list, or the playlist
+        // handing the player on to the next lecture — changes what the player
+        // shows without tearing the player down. Remounting would give the
+        // next lecture a fresh web view, and a fresh web view cannot inherit a
+        // page that is already playing: the video would restart at the top,
+        // paused. A source in two courses keys on the first of them, so the
+        // pair it is watched between still shares one player.
+        if article.isYouTubeURL, let course = courseGroupIDs(for: article).min() {
+            return "course-video:\(course)"
+        }
+        return nil
+    }
+
     /// `destinationWindowState` names the window whose Reader shows the source;
     /// nil means the key window. A view acting inside a window passes its own
     /// state and `revealingReader: true` — the registry's notion of the key
     /// window can lag the click that focused a second window, and a Sources
     /// row must never read in a window other than the one it was clicked in.
+    /// `returning` is Back or Forward: the Reader shows the source as it was
+    /// left, so nothing is loaded again (`StudioWindowState.keptReaderPanels`).
     func selectArticle(
         _ articleId: String,
         updateContext: Bool = false,
         in destinationWindowState: StudioWindowState? = nil,
-        revealingReader: Bool = false
+        revealingReader: Bool = false,
+        returning: Bool = false
     ) async {
         // A team Notebook or Doc card names the team's copy; the list shows the
         // learner's own row at that address, so select that one.
@@ -64,15 +97,15 @@ extension StudioViewModel {
         if !destination.ownsReaderSelection,
            let selectedArticleId,
            selectedArticleId != articleId {
-            destination.readerArticleID = selectedArticleId
+            destination.showInReader(selectedArticleId, shareKey: readerShareKey(for: selectedArticleId))
         }
-        destination.readerArticleID = articleId
+        destination.showInReader(articleId, shareKey: readerShareKey(for: articleId))
         // That window's Sources list highlights what its Reader now shows. In
         // the acting window the gesture that got here already set the row.
         if destination !== active {
             destination.sidebarSelectedSourceIDs = [articleId]
         }
-        readerNavigationRevisionsBySourceID[articleId, default: 0] &+= 1
+        if !returning { readerNavigationRevisionsBySourceID[articleId, default: 0] &+= 1 }
         selectedArticleId = articleId
         currentCardIndex = 0
 
@@ -1148,12 +1181,14 @@ extension StudioViewModel {
     /// is the reader's web view photographing a picture its page will not
     /// hand over any other way, and is nil for a selection recalled from ⇧⌘K
     /// or a saved mark. A picture that cannot be read is said so, and the
-    /// words (or the other pictures) still go.
+    /// words (or the other pictures) still go. `place` says where in the
+    /// source the words are ("slide 13 of 50, at 10:45"), for the model.
     func requestReaderSelectionExplanation(
         sourceID: String,
         selectedText: String,
         images: [ReaderSelectionImage] = [],
-        pictureSnapshot: ReaderSelectionImageResolver.Snapshot? = nil
+        pictureSnapshot: ReaderSelectionImageResolver.Snapshot? = nil,
+        place: String? = nil
     ) {
         let cleanedText = Self.cleanedReaderSelection(selectedText)
         guard !sourceID.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
@@ -1162,7 +1197,7 @@ extension StudioViewModel {
             return
         }
         guard !images.isEmpty else {
-            stageReaderSelection(sourceID: sourceID, cleanedText: cleanedText, attachments: [], unreadable: 0)
+            stageReaderSelection(sourceID: sourceID, cleanedText: cleanedText, attachments: [], unreadable: 0, place: place)
             return
         }
         Task { @MainActor in
@@ -1175,7 +1210,8 @@ extension StudioViewModel {
                 sourceID: sourceID,
                 cleanedText: cleanedText,
                 attachments: outcome.attachments,
-                unreadable: outcome.unreadable
+                unreadable: outcome.unreadable,
+                place: place
             )
         }
     }
@@ -1184,14 +1220,18 @@ extension StudioViewModel {
         sourceID: String,
         cleanedText: String,
         attachments: [ChatImageAttachment],
-        unreadable: Int
+        unreadable: Int,
+        place: String?
     ) {
         addSourceToContext(sourceID)
         revealChatBesideReader()
         readerSelectionExplanationRequest = ReaderSelectionExplanationRequest(
             sourceID: sourceID,
             selectedText: cleanedText,
-            imageAttachments: attachments
+            imageAttachments: attachments,
+            contextTitle: place.map { place in
+                [articlesById[sourceID]?.title, place].compactMap { $0 }.joined(separator: ", ")
+            }
         )
         let what: String
         if cleanedText.isEmpty {

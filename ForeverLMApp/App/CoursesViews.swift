@@ -21,14 +21,14 @@ struct CoursesPane: View {
     @State private var actions = CourseActionsModel()
 
     var body: some View {
-        Group {
-            // A team's course page shows while its team's library is open;
-            // leaving that library goes back to the list.
-            if let courseID = windowState.coursePageID,
-               vm.allCourseGroupNames.contains(courseID),
-               vm.courseOpensInActiveLibrary(courseID) {
+        // A team's course page shows while its team's library is open;
+        // leaving that library goes back to the list.
+        let shown = windowState.coursePageID.flatMap {
+            vm.allCourseGroupNames.contains($0) && vm.courseOpensInActiveLibrary($0) ? $0 : nil
+        }
+        KeptPlaces(place: shown) { course, _ in
+            if let courseID = course {
                 CoursePageView(courseID: courseID)
-                    .id(courseID)
             } else {
                 // The courses are in the Space: its sidebar beside the list.
                 SpaceFrame(hub: .courses) {
@@ -97,6 +97,7 @@ struct CoursesHomeView: View {
         ScrollView {
             list
                 .spacePlaceColumn()
+                .remembersScroll("courses")
         }
         .accessibilityIdentifier("studio.courses.home")
     }
@@ -387,6 +388,7 @@ struct CoursePageView: View {
             .padding(StudioDesign.Spacing.xLarge)
             .frame(maxWidth: 880, alignment: .leading)
             .frame(maxWidth: .infinity, alignment: .center)
+            .remembersScroll("course:\(courseID)")
         }
         .overlay {
             StudioDropZoneOverlay(

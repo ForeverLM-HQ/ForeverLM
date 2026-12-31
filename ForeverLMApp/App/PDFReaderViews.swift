@@ -664,7 +664,8 @@ struct PDFBookReaderView: View {
                     chapterFiles: assembly.map.chapters,
                     pageTurns: pageTurns,
                     pageViewed: { page in pageIndicator.current = page },
-                    pointerNearFootChanged: { near in pageIndicator.pointerNearFoot = near }
+                    pointerNearFootChanged: { near in pageIndicator.pointerNearFoot = near },
+                    linkFollowed: { goBack in bookNavigationBridge?.followedLink(goBack: goBack) }
                 )
                 .readerPageColorsButton()
                 .overlay(alignment: .bottom) {
@@ -951,6 +952,65 @@ struct PDFBookReaderView: View {
         jump(to: page)
         selectedText = ""
         syncBookNavigationBridge()
+    }
+}
+
+/// Where a PDF is scrolled and zoomed to, to the point, kept for a restart
+/// (`StudioWindowState.viewMarks`): the stored reading position holds the page.
+@MainActor
+final class ReaderPDFPlace {
+    private weak var windowState: StudioWindowState?
+    private weak var pdfView: PDFView?
+    private weak var followed: PDFDocument?
+    private var sourceID = ""
+    private var revision = -1
+    private var observer: NSObjectProtocol?
+
+    nonisolated init() {}
+
+    func follow(_ pdfView: PDFView, sourceID: String, in windowState: StudioWindowState?, revision: Int) {
+        self.sourceID = sourceID
+        guard let windowState, let document = pdfView.document else { return }
+        guard document !== followed || revision != self.revision else { return }
+        self.windowState = windowState
+        self.pdfView = pdfView
+        self.revision = revision
+        followed = document
+        if let mark = windowState.takeResumedMark("pdf:\(sourceID)") { Task { await self.go(to: mark, in: document) } }
+        stop()
+        guard let clip = pdfView.documentView?.enclosingScrollView?.contentView else { return }
+        clip.postsBoundsChangedNotifications = true
+        observer = NotificationCenter.default.addObserver(
+            forName: NSView.boundsDidChangeNotification, object: clip, queue: .main
+        ) { [weak self] _ in
+            MainActor.assumeIsolated { self?.note() }
+        }
+    }
+
+    func stop() {
+        if let observer { NotificationCenter.default.removeObserver(observer) }
+        observer = nil
+    }
+
+    private func note() {
+        guard let pdfView, !pdfView.isHiddenOrHasHiddenAncestor, let document = pdfView.document else { return }
+        let corner = CGPoint(x: pdfView.bounds.minX + 1, y: pdfView.isFlipped ? pdfView.bounds.minY + 1 : pdfView.bounds.maxY - 1)
+        guard let page = pdfView.page(for: corner, nearest: true) else { return }
+        let point = pdfView.convert(corner, to: page)
+        let scale = pdfView.autoScales ? 0 : pdfView.scaleFactor
+        windowState?.noteViewMark("pdf:\(sourceID)", "\(document.index(for: page))|\(point.x)|\(point.y)|\(scale)")
+    }
+
+    /// After the page it opens on has been gone to and laid out.
+    private func go(to mark: String, in document: PDFDocument) async {
+        let parts = mark.split(separator: "|").compactMap { Double($0) }
+        guard parts.count == 4, let page = document.page(at: Int(parts[0])) else { return }
+        for wait in [50, 400] {
+            try? await Task.sleep(for: .milliseconds(wait))
+            guard let pdfView, pdfView.document === document else { return }
+            if parts[3] > 0, abs(pdfView.scaleFactor - parts[3]) > 0.001 { pdfView.scaleFactor = parts[3] }
+            pdfView.go(to: PDFDestination(page: page, at: CGPoint(x: parts[1], y: parts[2])))
+        }
     }
 }
 
@@ -1400,6 +1460,8 @@ struct PDFKitInlineView: NSViewRepresentable {
     var pageViewed: ((Int) -> Void)? = nil
     /// The pointer went to or left the foot of the view.
     var pointerNearFootChanged: ((Bool) -> Void)? = nil
+    /// A link inside the document was followed, with the way back to where it was.
+    var linkFollowed: ((@escaping () -> Bool) -> Void)? = nil
     /// A PDF has no stylesheet to restyle, so Dark Mode inverts it. Read from
     /// the environment so an open paper repaints when the Mac switches rather
     /// than waiting for the next reopen.
@@ -1503,6 +1565,7 @@ struct PDFKitInlineView: NSViewRepresentable {
         context.coordinator.clipTool.update(host: context.coordinator.clipHost(for: nsView))
         context.coordinator.clipTool.viewChanged()
         context.coordinator.applyInitialPageIfNeeded(in: nsView)
+        context.coordinator.followPlace(in: nsView, of: windowState, revision: windowState?.resumeRevision ?? 0)
         context.coordinator.applyPageJumpIfNeeded(in: nsView)
         context.coordinator.applyZoomIfNeeded(zoomScale, in: nsView)
         context.coordinator.performFindIfNeeded(in: nsView, revision: findRevision, state: findState)
@@ -1517,6 +1580,7 @@ struct PDFKitInlineView: NSViewRepresentable {
     private func configureReferencePreview(_ preview: ReaderPDFReferencePreview) {
         preview.documentData = documentData
         preview.chapterFiles = chapterFiles
+        preview.linkFollowed = linkFollowed
         preview.library = vm
         preview.configureHighlighting(viewModel: vm, sourceID: sourceID, sections: sections)
         preview.referenceForEntry = { [weak vm] entry in
@@ -1542,6 +1606,7 @@ struct PDFKitInlineView: NSViewRepresentable {
         coordinator.questionLayer.detach()
         coordinator.clipTool.detach()
         coordinator.flushPendingPageChange()
+        coordinator.place.stop()
     }
 
     class Coordinator: NSObject {
@@ -1599,6 +1664,7 @@ struct PDFKitInlineView: NSViewRepresentable {
         private var questionsMemoryRevision: Int?
         /// What a citation link's reference entry says, under the pointer.
         let referencePreview = ReaderPDFReferencePreview()
+        let place = ReaderPDFPlace()
         /// Figure mentions in the text as links that open their figure.
         let figureMentions = ReaderFigureMentionLinks()
 
@@ -2030,6 +2096,11 @@ struct PDFKitInlineView: NSViewRepresentable {
             didApplyInitialPage = true
             lastPageIndex = initialPageIndex
             pdfView.go(to: page)
+        }
+
+        @MainActor
+        func followPlace(in pdfView: PDFView, of windowState: StudioWindowState?, revision: Int) {
+            place.follow(pdfView, sourceID: parent.sourceID, in: windowState, revision: revision)
         }
 
         /// Scrolls to a requested page, once per request. A book's Contents

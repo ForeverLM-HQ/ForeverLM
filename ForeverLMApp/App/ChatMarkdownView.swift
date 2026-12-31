@@ -1200,7 +1200,7 @@ struct ChatMarkdownView: NSViewRepresentable {
         return String(data: data, encoding: .utf8)
     }
 
-    private final class ChatMarkdownWebView: WKWebView {
+    private final class ChatMarkdownWebView: WKWebView, OwnSelectionBar {
         /// No Apple Intelligence badge on a selection (`SharedWebKit.allowsWritingToolsAffordance(in:)`).
         @objc(allowsWritingToolsAffordance)
         var allowsWritingToolsAffordance: Bool { SharedWebKit.allowsWritingToolsAffordance(in: self) }

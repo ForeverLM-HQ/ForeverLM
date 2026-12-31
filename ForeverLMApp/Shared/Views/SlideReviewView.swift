@@ -307,7 +307,7 @@ struct SlideReviewView: View {
                         Text((map[session.card]?.card.words ?? []).joined(separator: " ")).font(Metrics.linkFont)
                         if let said = session.background?.said[session.card] {
                             Text("What Was Said").font(Metrics.headerFont).padding(.top, 6)
-                            SpokenWordsView(said: said, points: session.background?.points[session.card] ?? []).font(Metrics.linkFont)
+                            SpokenWordsView(said: said, points: session.background?.points[session.card] ?? [], isInReview: true).font(Metrics.linkFont)
                         }
                     }
                         .padding(12)

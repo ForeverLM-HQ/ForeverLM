@@ -241,7 +241,7 @@ extension InternalReviewPanelContent {
         }
     }
 
-    private func quoteIntoDraft(_ passage: String) {
+    func quoteIntoDraft(_ passage: String) {
         let trimmed = passage.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return }
         composer.quotedAnnotations.append(trimmed)

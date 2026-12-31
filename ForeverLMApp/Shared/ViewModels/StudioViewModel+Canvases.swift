@@ -147,6 +147,7 @@ extension StudioViewModel {
         KnowledgeMapOpenCanvas.remember(canvasID)
         let shown = knowledgeMap(in: window)
         guard shown.mapID != canvasID else { return }
+        if shown.viewport.span.w > 0 { window.canvasHistory.views[shown.mapID] = shown.viewport }
         inWindow(window) { endKnowledgeMapReview() }
         let model = KnowledgeMapModel(mapID: canvasID)
         model.showsMinimap = shown.showsMinimap
