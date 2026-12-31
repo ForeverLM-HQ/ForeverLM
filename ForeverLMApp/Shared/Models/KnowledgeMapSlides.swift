@@ -964,6 +964,9 @@ extension KnowledgeMapLayout {
     /// Makes room for the region `id`, which was `was` (nothing for a new one).
     /// What it now runs over below moves down with everything level with it or
     /// lower, so rows stay rows; beside it, the columns on the right move right.
+    /// Where it stands on something further left, it moves clear by itself: the
+    /// columns on its right once went along each time, and stacks added in a row
+    /// next to a wide one pushed the rest half a million points away.
     /// What it ran over before stays. A slide moves with all the slides under it
     /// or not at all, and only among what stands in the same box: slides moved
     /// each by its own height left the stacks that start higher up and reach
@@ -1045,9 +1048,8 @@ extension KnowledgeMapLayout {
                 dx = region.x + region.w + 30 - (blocks[hit].parts(on: region).map(\.x).min() ?? from)
                 moved = blocks.indices.filter { blocks[$0].x >= from - 1 }
             } else {
-                let from = blocks[mine].x
                 dx = (blocks[hit].parts(on: region).map { $0.x + $0.w }.max() ?? region.x) + 30 - region.x
-                moved = blocks.indices.filter { $0 != hit && blocks[$0].x >= from - 1 }
+                moved = [mine]
             }
             guard dx > 0 || dy > 0 else { break }
             for index in moved {
