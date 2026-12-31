@@ -345,16 +345,23 @@ struct TalkPoint: Equatable, Sendable {
 }
 
 /// What was said over a slide, as a list: the points written for the talk, or
-/// its sentences until it has some. It takes the font and color around it.
+/// its sentences until it has some. On the Mac it is one text, so a selection
+/// can run over several points; elsewhere it takes the font and color around it.
 struct SpokenWordsView: View {
     let said: String
     var points: [SpokenPoint] = []
+    /// On the dark ground of a review, in that view's rounded letters.
+    var isInReview = false
 
-    private static let marks = ["•", "◦", "–"]
-    private static let indent: CGFloat = 18
+    fileprivate static let marks = ["•", "◦", "–"]
+    fileprivate static let indent: CGFloat = 18
 
     var body: some View {
         let lines = points.isEmpty ? SpokenWords.points(in: said).map { SpokenPoint(level: 0, text: $0) } : points
+        #if os(macOS)
+        SpokenPointsText(lines: lines, isInReview: isInReview)
+            .frame(maxWidth: .infinity, alignment: .leading)
+        #else
         VStack(alignment: .leading, spacing: 8) {
             ForEach(Array(lines.enumerated()), id: \.offset) { _, line in
                 HStack(alignment: .firstTextBaseline, spacing: 8) {
@@ -369,5 +376,169 @@ struct SpokenWordsView: View {
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
+        #endif
     }
 }
+
+#if os(macOS)
+/// The points as one selectable text. SwiftUI keeps a selection inside a
+/// single `Text`, and a `Text` cannot indent the lines a point wraps to.
+/// `SelectionChatBar` puts Add to Chat over what is selected.
+private struct SpokenPointsText: NSViewRepresentable {
+    let lines: [SpokenPoint]
+    let isInReview: Bool
+
+    @Environment(\.uiZoomScale) private var zoom
+    @Environment(\.lineSpacing) private var lineSpacing
+
+    func makeCoordinator() -> Coordinator { Coordinator() }
+
+    func makeNSView(context: Context) -> SpokenPointsTextView {
+        let storage = NSTextStorage()
+        let layout = NSLayoutManager()
+        storage.addLayoutManager(layout)
+        let container = NSTextContainer(size: NSSize(width: 0, height: CGFloat.greatestFiniteMagnitude))
+        container.lineFragmentPadding = 0
+        container.widthTracksTextView = true
+        layout.addTextContainer(container)
+        let view = SpokenPointsTextView(frame: .zero, textContainer: container)
+        view.isEditable = false
+        view.isSelectable = true
+        view.drawsBackground = false
+        view.textContainerInset = .zero
+        view.isVerticallyResizable = false
+        view.isHorizontallyResizable = false
+        view.setAccessibilityLabel("What was said")
+        view.ownStorage = storage
+        return view
+    }
+
+    func updateNSView(_ view: SpokenPointsTextView, context: Context) {
+        StudioKeptPaneTabs.apply(isShown: context.environment.studioPaneTabIsShown, to: view)
+        let look = Look(lines: lines, isInReview: isInReview, zoom: zoom, lineSpacing: lineSpacing)
+        // Setting the text again would drop the learner's selection.
+        guard context.coordinator.look != look else { return }
+        let isSameText = context.coordinator.look?.lines == lines
+        let selected = view.selectedRange()
+        context.coordinator.look = look
+        context.coordinator.measured = nil
+        view.marks = lines.count > 1 ? look.marks : []
+        view.textStorage?.setAttributedString(look.text)
+        view.setSelectedRange(isSameText ? selected : NSRange(location: 0, length: 0))
+        view.needsDisplay = true
+    }
+
+    func sizeThatFits(_ proposal: ProposedViewSize, nsView view: SpokenPointsTextView, context: Context) -> CGSize? {
+        guard let look = context.coordinator.look else { return nil }
+        // SwiftUI also asks for the least and the most room.
+        let width = proposal.width.map { $0.isFinite ? max($0, 1) : 640 } ?? 640
+        if let measured = context.coordinator.measured, measured.width == width { return measured }
+        // Beside the view's own layout, which keeps the width it is shown at.
+        let storage = NSTextStorage(attributedString: look.text)
+        let layout = NSLayoutManager()
+        storage.addLayoutManager(layout)
+        let container = NSTextContainer(size: NSSize(width: width, height: CGFloat.greatestFiniteMagnitude))
+        container.lineFragmentPadding = 0
+        layout.addTextContainer(container)
+        // A layout manager does not keep its text alive.
+        let height = withExtendedLifetime(storage) {
+            layout.ensureLayout(for: container)
+            return layout.usedRect(for: container).height
+        }
+        let size = CGSize(width: width, height: ceil(height))
+        context.coordinator.measured = size
+        return size
+    }
+
+    final class Coordinator {
+        var look: Look?
+        var measured: CGSize?
+    }
+
+    struct Look: Equatable {
+        let lines: [SpokenPoint]
+        let isInReview: Bool
+        let zoom: CGFloat
+        let lineSpacing: CGFloat
+
+        private var font: NSFont {
+            if isInReview {
+                let plain = NSFont.systemFont(ofSize: 13)
+                return plain.fontDescriptor.withDesign(.rounded).flatMap { NSFont(descriptor: $0, size: 13) } ?? plain
+            }
+            return .systemFont(ofSize: NSFont.preferredFont(forTextStyle: .body).pointSize * zoom)
+        }
+
+        private var color: NSColor { isInReview ? .white : .labelColor }
+
+        /// Room for the marks, where there is a list.
+        private var markWidth: CGFloat { lines.count > 1 ? 16 : 0 }
+
+        private func start(of line: SpokenPoint) -> CGFloat { CGFloat(line.level) * SpokenWordsView.indent }
+
+        /// A paragraph a point. The marks are drawn beside it and are no part
+        /// of the text, so they are not in what is copied or sent to a chat.
+        var text: NSAttributedString {
+            let text = NSMutableAttributedString()
+            for (index, line) in lines.enumerated() {
+                let style = NSMutableParagraphStyle()
+                style.firstLineHeadIndent = start(of: line) + markWidth
+                style.headIndent = start(of: line) + markWidth
+                style.lineSpacing = lineSpacing
+                let isLast = index == lines.count - 1
+                style.paragraphSpacing = isLast ? 0 : max(0, 8 - lineSpacing)
+                text.append(NSAttributedString(string: line.text + (isLast ? "" : "\n"), attributes: [
+                    .font: font, .foregroundColor: color, .paragraphStyle: style,
+                ]))
+            }
+            return text
+        }
+
+        var marks: [SpokenPointsTextView.Mark] {
+            var location = 0
+            return lines.map { line in
+                defer { location += (line.text as NSString).length + 1 }
+                let mark = SpokenWordsView.marks[min(line.level, SpokenWordsView.marks.count - 1)]
+                return .init(
+                    location: location, x: start(of: line),
+                    text: NSAttributedString(string: mark, attributes: [.font: font, .foregroundColor: color])
+                )
+            }
+        }
+    }
+}
+
+private final class SpokenPointsTextView: NSTextView {
+    struct Mark {
+        /// Where its point starts in the text.
+        let location: Int
+        let x: CGFloat
+        let text: NSAttributedString
+    }
+
+    var marks: [Mark] = []
+    /// A text view made from a container does not keep its text alive.
+    var ownStorage: NSTextStorage?
+
+    override func draw(_ dirtyRect: NSRect) {
+        super.draw(dirtyRect)
+        guard let layoutManager, let length = textStorage?.length else { return }
+        for mark in marks where mark.location < length {
+            let glyph = layoutManager.glyphIndexForCharacter(at: mark.location)
+            let line = layoutManager.lineFragmentRect(forGlyphAt: glyph, effectiveRange: nil)
+            guard line.intersects(dirtyRect) else { continue }
+            mark.text.draw(at: NSPoint(x: mark.x, y: line.minY))
+        }
+    }
+
+    /// Without ⌘ or ⇧ a key does nothing to words that are only read: the
+    /// arrows, Space and Escape go on to the slides around them.
+    override func keyDown(with event: NSEvent) {
+        if event.modifierFlags.isDisjoint(with: [.command, .shift, .option, .control]), let nextResponder {
+            nextResponder.keyDown(with: event)
+        } else {
+            super.keyDown(with: event)
+        }
+    }
+}
+#endif
