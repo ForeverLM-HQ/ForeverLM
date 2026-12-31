@@ -907,7 +907,42 @@ enum PodcastSpeakerNameInference {
         let words = nameWords(
             in: ([title ?? "", withoutSubscriber(showName ?? ""), spokenText(of: transcript)] + usual).joined(separator: "\n")
         )
-        return found.filter { isMentioned($0.value, among: words) }
+        return heedingHosts(found.filter { isMentioned($0.value, among: words) }, transcript: transcript)
+    }
+
+    /// `names` with whoever says "I'm your host, X" named X, whatever the model
+    /// made of it. Models have given a host's introduction to the co-host, and
+    /// with it every turn of the two.
+    static func heedingHosts(_ names: [String: String], transcript: String) -> [String: String] {
+        var result = names
+        for (number, host) in introducedHosts(in: transcript).sorted(by: { $0.key < $1.key }) {
+            let before = result[number]
+            guard before?.lowercased() != host.lowercased() else { continue }
+            let others = result.filter { $0.key != number && $0.value.lowercased() == host.lowercased() }.map(\.key)
+            result[number] = host
+            if let before {
+                for other in others { result[other] = before }
+            } else if !others.isEmpty, withoutMixedUpNames(result, transcript: transcript)[number] == nil {
+                for other in others { result[other] = nil }
+            }
+        }
+        return result
+    }
+
+    /// The numbered speakers who say whose show it is: "I'm your host, X". One
+    /// who says it with two names is left out.
+    static func introducedHosts(in transcript: String) -> [String: String] {
+        let pattern = #"\bI['’]m your host,? (?:Dr\.? )?(\p{Lu}[\p{L}'’-]+(?: \p{Lu}[\p{L}'’.-]*)?(?: \p{Lu}[\p{L}'’-]+))(?=[.,;!?]|\s+(?:and|for)\b|\s*$)"#
+        guard let regex = try? NSRegularExpression(pattern: pattern) else { return [:] }
+        var names: [String: Set<String>] = [:]
+        for turn in labelledTurns(in: transcript) where isNumberedLabel(turn.speakerID) {
+            let range = NSRange(turn.text.startIndex..<turn.text.endIndex, in: turn.text)
+            for match in regex.matches(in: turn.text, range: range) {
+                guard let name = Range(match.range(at: 1), in: turn.text) else { continue }
+                names[turn.speakerID, default: []].insert(String(turn.text[name]))
+            }
+        }
+        return names.compactMapValues { $0.count == 1 ? $0.first : nil }
     }
 
     /// A private feed's name says who it is for, "(🔓 for Robin Vale)": the
