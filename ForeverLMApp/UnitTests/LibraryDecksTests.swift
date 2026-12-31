@@ -250,7 +250,7 @@ struct LibraryDecksTests {
             let id = vm.createLibraryDeck(named: "Book", entries: [.init("a"), .init("b", level: 1), .init("c")]).id
             let undo = UndoManager()
             undo.groupsByEvent = false
-            func remove(_ slide: String) {
+            @MainActor func remove(_ slide: String) {
                 undo.beginUndoGrouping()
                 vm.removeSlide(slide, fromDeck: id, undo: undo, in: nil)
                 undo.endUndoGrouping()
