@@ -1172,6 +1172,13 @@ struct ArtifactEditor: View {
                     editorReported(mine)
                 },
                 foldDocumentID: artifact.id,
+                returnsTo: {
+                    let mark = "page:\(artifact.id)"
+                    let top = windowState.takeResumedMark(mark)
+                        ?? (windowState.takeReturn(toArtifact: artifact.id) ? windowState.viewMarks[mark] : nil)
+                    return top.flatMap(Double.init)
+                },
+                onScroll: { windowState.noteViewMark("page:\(artifact.id)", "\($0)") },
                 notesGraph: notesGraph.bridge,
                 findState: findState,
                 findRevision: findState.searchRevision,

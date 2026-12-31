@@ -760,6 +760,7 @@ struct EPUBBookReaderView: View {
                     bookJump: jump,
                     bookPositionChanged: { report in positionChanged(report, in: document) },
                     bookChapterFocused: { sourceID in focus(sourceID, in: document) },
+                    bookLinkFollowed: { goBack in bookNavigationBridge?.followedLink(goBack: goBack) },
                     zoomInAction: zoomInAction,
                     zoomOutAction: zoomOutAction,
                     resetZoomAction: resetZoomAction
@@ -1443,6 +1444,8 @@ struct InlineEPUBReaderView: NSViewRepresentable {
     /// of the window is the next chapter. That chapter becomes the one on
     /// screen, so the card for its note presents.
     var bookChapterFocused: ((String) -> Void)? = nil
+    /// A link inside the book was followed, with the way back to where it was.
+    var bookLinkFollowed: ((@escaping () -> Bool) -> Void)? = nil
     /// Archived-article hosts use this to mark reading complete after a genuine
     /// user scroll reaches the article content's end. Book readers leave it nil.
     var readingCompletionReached: (() -> Void)? = nil
@@ -2078,6 +2081,17 @@ struct InlineEPUBReaderView: NSViewRepresentable {
                     self?.parent.nextChapterRequested?()
                 }
             case "bookPosition":
+                if (message.body as? [String: Any])?["followedLink"] as? Bool == true {
+                    let webView = message.webView
+                    Task { @MainActor [weak self] in
+                        self?.parent.bookLinkFollowed? { [weak webView] in
+                            guard let webView else { return false }
+                            webView.evaluateJavaScript("window.__flmBook && window.__flmBook.back();")
+                            return true
+                        }
+                    }
+                    return
+                }
                 guard let report = EPUBBookPositionReport(body: message.body) else { return }
                 Task { @MainActor [weak self] in
                     guard let self, let book = self.parent.book,

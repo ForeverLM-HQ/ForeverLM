@@ -699,6 +699,143 @@ struct StudioRunsWhenHidden: ViewModifier {
     }
 }
 
+/// Keeps the last places of a pane mounted behind the one it shows, hidden as
+/// a pane's other tabs are (`StudioKeptPaneTabs`), so going back to one shows
+/// it exactly as it was left. `content` is told whether its place is in front.
+struct KeptPlaces<Place: Hashable, Content: View>: View {
+    let place: Place
+    var limit = 3
+    @ViewBuilder let content: (Place, Bool) -> Content
+    @Environment(\.studioPaneTabIsShown) private var paneTabIsShown
+    /// The places kept, the one shown last at the end.
+    @State private var kept: [Place] = []
+
+    var body: some View {
+        ZStack {
+            ForEach(kept.contains(place) ? kept : kept + [place], id: \.self) { each in
+                let isShown = each == place
+                content(each, isShown)
+                    .environment(\.studioPaneTabIsShown, paneTabIsShown && isShown)
+                    .modifier(StudioKeptPaneTabVisibility(isShown: isShown))
+            }
+        }
+        .onChange(of: place, initial: true) { _, place in
+            kept = Array((kept.filter { $0 != place } + [place]).suffix(limit))
+        }
+    }
+}
+
+extension View {
+    /// On what a `ScrollView` scrolls: keeps where it is scrolled to, for a
+    /// restart to scroll it there again. `key` names the list in its window.
+    func remembersScroll(_ key: String) -> some View {
+        modifier(RemembersScroll(key: key))
+    }
+}
+
+private struct RemembersScroll: ViewModifier {
+    let key: String
+    @Environment(StudioWindowState.self) private var windowState: StudioWindowState?
+
+    func body(content: Content) -> some View {
+        let revision = windowState?.resumeRevision ?? 0
+        content.background {
+            ScrollMemory(key: key, windowState: windowState, revision: revision).accessibilityHidden(true)
+        }
+    }
+}
+
+private struct ScrollMemory: NSViewRepresentable {
+    let key: String
+    let windowState: StudioWindowState?
+    let revision: Int
+
+    func makeNSView(context: Context) -> ScrollMemoryView { ScrollMemoryView() }
+
+    func updateNSView(_ view: ScrollMemoryView, context: Context) {
+        view.follow(
+            key: key, in: windowState, revision: revision,
+            isShown: context.environment.studioPaneTabIsShown
+        )
+    }
+
+    static func dismantleNSView(_ view: ScrollMemoryView, coordinator: ()) { view.stop() }
+}
+
+private final class ScrollMemoryView: NSView {
+    private var key = ""
+    private weak var windowState: StudioWindowState?
+    private var revision = -1
+    private var isShown = true
+    private weak var scrollView: NSScrollView?
+    private var observers: [NSObjectProtocol] = []
+    private var returning: Task<Void, Never>?
+    /// The learner scrolled while the place was waited for.
+    private var tookOver = false
+
+    override func hitTest(_ point: NSPoint) -> NSView? { nil }
+
+    func follow(key: String, in windowState: StudioWindowState?, revision: Int, isShown: Bool) {
+        self.isShown = isShown
+        guard key != self.key || revision != self.revision || windowState !== self.windowState else { return }
+        self.key = key
+        self.revision = revision
+        self.windowState = windowState
+        returning?.cancel()
+        // The list is around this view only once SwiftUI has built both.
+        returning = Task { [weak self] in await self?.begin() }
+    }
+
+    func stop() {
+        returning?.cancel()
+        observers.forEach { NotificationCenter.default.removeObserver($0) }
+        observers = []
+    }
+
+    private func begin() async {
+        for _ in 0..<20 where scrollView == nil {
+            scrollView = enclosingScrollView
+            if scrollView == nil { try? await Task.sleep(for: .milliseconds(100)) }
+            if Task.isCancelled { return }
+        }
+        guard let scrollView else { return }
+        if let top = windowState?.takeResumedMark(key).flatMap(Double.init), top > 0 { await scroll(scrollView, to: top) }
+        guard !Task.isCancelled, observers.isEmpty else { return }
+        scrollView.contentView.postsBoundsChangedNotifications = true
+        observers.append(NotificationCenter.default.addObserver(
+            forName: NSView.boundsDidChangeNotification, object: scrollView.contentView, queue: .main
+        ) { [weak self] _ in
+            MainActor.assumeIsolated { self?.note() }
+        })
+    }
+
+    private func note() {
+        guard isShown, let scrollView else { return }
+        windowState?.noteViewMark(key, "\(Double(scrollView.contentView.bounds.minY.rounded()))")
+    }
+
+    /// Rows arrive as the library is read, so the place is gone to once the
+    /// list is long enough for it, and given up when the learner scrolls.
+    private func scroll(_ scrollView: NSScrollView, to top: Double) async {
+        tookOver = false
+        let hand = NotificationCenter.default.addObserver(
+            forName: NSScrollView.willStartLiveScrollNotification, object: scrollView, queue: .main
+        ) { [weak self] _ in MainActor.assumeIsolated { self?.tookOver = true } }
+        defer { NotificationCenter.default.removeObserver(hand) }
+        for _ in 0..<150 {
+            guard !Task.isCancelled, !tookOver else { return }
+            let clip = scrollView.contentView
+            if let document = scrollView.documentView, document.frame.height - clip.bounds.height >= top - 1 {
+                clip.scroll(to: CGPoint(x: clip.bounds.minX, y: top))
+                scrollView.reflectScrolledClipView(clip)
+                windowState?.noteViewMark(key, "\(top)")
+                return
+            }
+            try? await Task.sleep(for: .milliseconds(100))
+        }
+    }
+}
+
 /// A pane tab kept mounted behind the one in front: not drawn, not hit, not
 /// read by VoiceOver, and its controls' keyboard shortcuts off.
 struct StudioKeptPaneTabVisibility: ViewModifier {

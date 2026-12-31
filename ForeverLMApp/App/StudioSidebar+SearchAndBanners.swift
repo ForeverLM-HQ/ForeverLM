@@ -353,6 +353,7 @@ extension StudioSidebar {
                 }
                 .padding(.horizontal, 12)
                 .padding(.vertical, 6)
+                .remembersScroll("sources:\(sidebar.showsRecent ? "recent" : sidebar.sidebarTab.rawValue)")
             }
             .focusable()
             .focused($isLazySourceListFocused)

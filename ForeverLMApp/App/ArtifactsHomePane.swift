@@ -75,17 +75,23 @@ struct ArtifactsHomePane: View {
                 .transition(.edgeSlide(.leading))
                 Divider()
             }
-            SpaceBrowseView(
-                destination: destination,
-                showsPlaceMenu: !showsSidebar,
-                searchText: $searchText,
-                searchFocusRequest: searchFocusRequest,
-                onSelectPlace: select,
-                onOpen: open,
-                onNewPage: newPage,
-                onLink: { linkSection = $0 },
-                onNewSpace: { isCreatingSpace = true }
-            )
+            // Each place as it was left, for Back: its scroll, search, filters.
+            KeptPlaces(place: SpaceVisit(id: windowState?.spaceVisitID, destination: destination)) { visit, isShown in
+                KeptSpacePlace(paneText: $searchText, mark: "space.search:\(visit.destination.key)", isShown: isShown) { text in
+                    SpaceBrowseView(
+                        destination: visit.destination,
+                        showsPlaceMenu: !showsSidebar,
+                        searchText: text,
+                        searchFocusRequest: searchFocusRequest,
+                        onSelectPlace: select,
+                        onOpen: open,
+                        onNewPage: newPage,
+                        onLink: { linkSection = $0 },
+                        onNewSpace: { isCreatingSpace = true },
+                        isInFront: isShown
+                    )
+                }
+            }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
         .animation(.easeInOut(duration: 0.18), value: showsSidebar)
@@ -161,8 +167,16 @@ struct ArtifactsHomePane: View {
     /// as Codex's sidebar search looks through every space and what pages say
     /// ("Search spaces and content"). A place's own field searches that place.
     private func search() {
+        guard destination != .all else {
+            searchFocusRequest += 1
+            return
+        }
         select(.all)
-        searchFocusRequest += 1
+        // Once its field is there to be focused.
+        Task {
+            try? await Task.sleep(for: .milliseconds(60))
+            searchFocusRequest += 1
+        }
     }
 
     /// A record opens in its own pane; a team's record listed in My Library
@@ -231,6 +245,46 @@ struct ArtifactsHomePane: View {
         case .doc:
             return nil
         }
+    }
+}
+
+/// One stay at a place of the Space (`StudioWindowState.spaceVisitID`).
+private struct SpaceVisit: Hashable {
+    let id: UUID?
+    let destination: SpaceDestination
+}
+
+/// Gives a kept place its own search text, begun with the pane's, which
+/// follows the place in front.
+private struct KeptSpacePlace<Content: View>: View {
+    @Binding var paneText: String
+    let mark: String
+    let isShown: Bool
+    let content: (Binding<String>) -> Content
+    @Environment(StudioWindowState.self) private var windowState: StudioWindowState?
+    @State private var text: String
+
+    init(paneText: Binding<String>, mark: String, isShown: Bool, @ViewBuilder content: @escaping (Binding<String>) -> Content) {
+        _paneText = paneText
+        self.mark = mark
+        self.isShown = isShown
+        self.content = content
+        _text = State(initialValue: paneText.wrappedValue)
+    }
+
+    var body: some View {
+        content($text)
+            .onChange(of: text) { _, text in
+                guard isShown else { return }
+                paneText = text
+                windowState?.noteViewMark(mark, text.isEmpty ? nil : text)
+            }
+            .onChange(of: isShown) { _, isShown in
+                if isShown { paneText = text }
+            }
+            .onChange(of: windowState?.resumeRevision, initial: true) { _, _ in
+                if isShown, let resumed = windowState?.takeResumedMark(mark) { text = resumed }
+            }
     }
 }
 

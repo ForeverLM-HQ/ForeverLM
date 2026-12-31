@@ -248,6 +248,8 @@ struct KnowledgeMapCanvasView: NSViewRepresentable {
                 }
                 sendThumbnails()
             }
+            // A page that has its cards already goes there at once.
+            if role == .pane, model.returnView != nil, sentContent != nil { goBackToLostView() }
             if pushedLayout != model.layoutRevision {
                 pushedLayout = model.layoutRevision
                 call("setLayout", json(model.layout))
@@ -332,6 +334,8 @@ struct KnowledgeMapCanvasView: NSViewRepresentable {
         /// Where the learner was when the page was lost, not the whole canvas,
         /// which is what a page shows once it has its first cards.
         private func goBackToLostView() {
+            if lostView == nil, role == .pane { lostView = model.returnView }
+            model.returnView = nil
             if let lostView, let webView, lostView.span.w > 0 {
                 let scale = Double(webView.bounds.width) / lostView.span.w
                 callRenderer("setCamera", jsonObject: [
