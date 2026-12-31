@@ -229,7 +229,7 @@ struct SlideDeckCuttingTests {
         let parsed = YouTubeSlideContentParser.parse(cut)
         #expect(parsed.points == points)
         #expect(parsed.transcriptContent == "[0:00] Hello.")
-        let shown = SourceImageCatalog.talkPoints(parsed.points, during: parsed.displaySlides)
+        let shown = SlideSpeech(slides: parsed.displaySlides, transcript: parsed.transcriptContent).points(parsed.points)
         #expect(shown[1]?.map(\.text) == ["Seventy-four features were measured", "from the HPA axis", "and amino acids", "in blood"])
         #expect(shown[2]?.map(\.text) == ["Each defect changes the response in kind"])
         let removed = try #require(TalkPoint.storing([], in: stored))

@@ -39,9 +39,23 @@ enum SpokenWords {
         let end: Double
     }
 
-    /// The sentences of a whole transcript, with times. Where in its captions a
-    /// sentence starts and ends says when, since captions break anywhere.
+    /// The sentences of a whole transcript as `points` gives them, with times.
     static func timedSentences(_ segments: [(start: Double, text: String)]) -> [TimedSentence] {
+        sentencesAsSaid(segments).flatMap { sentence -> [TimedSentence] in
+            let words = points(in: sentence.text).joined(separator: " ")
+            guard !words.isEmpty else { return [] }
+            return pieces(of: TimedSentence(text: words, start: sentence.start, end: sentence.end))
+        }
+    }
+
+    /// The same sentences with every word they were said with.
+    static func saidSentences(_ segments: [(start: Double, text: String)]) -> [TimedSentence] {
+        sentencesAsSaid(segments).flatMap(pieces)
+    }
+
+    /// Where in its captions a sentence starts and ends says when it was said,
+    /// since captions break anywhere.
+    private static func sentencesAsSaid(_ segments: [(start: Double, text: String)]) -> [TimedSentence] {
         var joined = ""
         var length = 0
         var spots: [(from: Int, to: Int, start: Double, end: Double)] = []
@@ -49,7 +63,7 @@ enum SpokenWords {
             let text = joiningCoughs(in: segment.text).split(whereSeparator: \.isWhitespace).joined(separator: " ")
             guard !text.isEmpty else { continue }
             if length > 0 {
-                joined += " "
+                joined += startsTurn(text) ? "\n" : " "
                 length += 1
             }
             let end = index + 1 < segments.count ? max(segment.start, segments[index + 1].start) : segment.start + 25
@@ -73,11 +87,10 @@ enum SpokenWords {
         var sentences: [TimedSentence] = []
         var from = 0
         for gap in breaks(in: joined) + [NSRange(location: length, length: 0)] {
-            let words = points(in: whole.substring(with: NSRange(location: from, length: gap.location - from))).joined(separator: " ")
+            let words = whole.substring(with: NSRange(location: from, length: gap.location - from))
             let start = time(at: from), end = time(at: gap.location)
             from = NSMaxRange(gap)
-            guard !words.isEmpty else { continue }
-            sentences += pieces(of: TimedSentence(text: words, start: start, end: end))
+            if !words.isEmpty { sentences.append(TimedSentence(text: words, start: start, end: end)) }
         }
         return sentences
     }
@@ -94,6 +107,11 @@ enum SpokenWords {
                 start: sentence.start + seconds * Double(first), end: sentence.start + seconds * Double(last)
             )
         }
+    }
+
+    /// Whether a sentence sounds like the first one about a new slide: "And this is …", "So here …".
+    static func opensSlide(_ sentence: String) -> Bool {
+        matches(slideOpening, in: points(in: sentence).first ?? sentence)
     }
 
     private static func cleaned(_ sentence: String, removingFillers: Bool) -> String {
@@ -127,57 +145,7 @@ enum SpokenWords {
         matches(otherLanguage, in: text) && !matches(english, in: text)
     }
 
-    // MARK: Whole sentences
-
-    /// The words before `texts[index]` that belong to the sentence it begins
-    /// in. Captions break where their time is up, so a slide's words would
-    /// otherwise start in the middle of one.
-    static func sentenceStart(before index: Int, in texts: [String]) -> String {
-        guard !startsTurn(texts[index]) else { return "" }
-        var first = index
-        while first > 0, index - first < farthestPart {
-            first -= 1
-            if startsTurn(texts[first]) { break }
-        }
-        guard first < index else { return "" }
-        let before = texts[first..<index].joined(separator: " ")
-        let joined = before + " " + texts[index]
-        let length = (before as NSString).length
-        let lastBreak = breaks(in: joined).last { $0.location <= length }
-        let words: String
-        if let lastBreak {
-            words = (before as NSString).substring(from: min(NSMaxRange(lastBreak), length))
-        } else {
-            words = first == 0 || startsTurn(texts[first]) ? before : ""
-        }
-        return wordCount(words) <= longestPart ? words : ""
-    }
-
-    /// The words after `texts[index]` that finish the sentence it ends in.
-    static func sentenceEnd(after index: Int, in texts: [String]) -> String {
-        var last = index
-        while last + 1 < texts.count, last - index < farthestPart, !startsTurn(texts[last + 1]) {
-            last += 1
-        }
-        guard last > index else { return "" }
-        let after = texts[(index + 1)...last].joined(separator: " ")
-        let joined = (texts[index] + " " + after) as NSString
-        let length = (texts[index] as NSString).length
-        let nextBreak = breaks(in: joined as String).first { $0.location >= length }
-        let words: String
-        if let nextBreak {
-            let start = min(length + 1, nextBreak.location)
-            words = joined.substring(with: NSRange(location: start, length: nextBreak.location - start))
-        } else {
-            words = last + 1 == texts.count || startsTurn(texts[last + 1]) ? after : ""
-        }
-        return wordCount(words) <= longestPart ? words.trimmingCharacters(in: .whitespaces) : ""
-    }
-
-    /// Captions looked through for a sentence's other end, and the most words
-    /// added: a transcript without punctuation has no sentences to complete.
-    private static let farthestPart = 8
-    private static let longestPart = 200
+    // MARK: Turns
 
     /// A meeting's line opens with who speaks: "Marcus Lindqvist: I'm back."
     static func startsTurn(_ text: String) -> Bool { matches(speakerName, in: text) }
@@ -231,6 +199,7 @@ enum SpokenWords {
     /// Only words that are never meant twice: "very very" and "is is" stay, and so does "complex I, I think".
     private static let stutter = regex(#"(?<![\p{L}\d'’-])(?<!(?:complex|type|phase|class|vitamin|hepatitis|photosystem) )(the|a|an|and|or|but|of|in|on|at|to|for|from|with|by|as|if|so|i|it|we|you|they|he|she|there|these|this|our|my|your|their|its|are|was|be|because|it's|that's|there's|we're|they're|what|when|which)(?:,?\s+\1)+(?![\p{L}\d'’-])"#)
     private static let speakerName = regex(#"^\*{0,2}\p{Lu}[\p{L}\d.'’-]*(?: [\p{Lu}\d(][\p{L}\d.'’)-]*){0,4}:\*{0,2}(?=\s|$)"#, [])
+    private static let slideOpening = regex(#"^(?:(?:and|so|now|okay|ok|well|then|but|and then|and so),? )?(?:here|this (?:is|was|slide|one|shows)|these are|now|next|if you (?:look|ask|bring|take|image)|we want(?:ed)? to|what (?:you see|happens|effect|about)|in this|let me|let's|the (?:next|other|question|key|bottom line|concept|same)|another|a (?:second|third)|one (?:way|approach|of)|question)\b"#)
     private static let otherLanguage = regex(#"\b(?:und|der|das|nicht|que|não|uma)\b"#)
     private static let english = regex(#"\b(?:the|and|of)\b"#)
     private static let whitespace = regex(#"\s+"#)
@@ -322,25 +291,6 @@ struct TalkPoint: Equatable, Sendable {
         if !points.isEmpty { preamble += written(points).components(separatedBy: "\n").map { linePrefix + $0 } }
         parts[0] = (preamble + [""]).joined(separator: "\n")
         return String(content[..<header.lowerBound]) + parts.joined(separator: separator)
-    }
-
-    /// Seconds a slide's window is short at either end: frames are looked at
-    /// every ten seconds, so the slide was up a little longer than it says.
-    private static let windowSlack = 5.0
-    /// A point this many seconds of which fall on a slide is shown there, also
-    /// when most of it was said over another.
-    private static let leastShared = 4.0
-
-    /// What was said while a slide was up, for the list under it.
-    static func points(_ points: [TalkPoint], during windows: [(start: Double, end: Double)]) -> [SpokenPoint] {
-        points.filter { point in
-            let middle = (point.start + point.end) / 2
-            return windows.contains { window in
-                (middle >= window.start - windowSlack && middle < window.end + windowSlack)
-                    || min(point.end, window.end) - max(point.start, window.start) >= leastShared
-            }
-        }
-        .flatMap { [SpokenPoint(level: 0, text: $0.text)] + $0.under }
     }
 }
 
