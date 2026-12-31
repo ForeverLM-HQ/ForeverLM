@@ -619,7 +619,9 @@ ForeverLM finds these by itself when a slide comes in, and goes through the
 slides and talks you already have, those that name a paper first. The paper button at the top
 of a deck lists all of its papers, each with the slide it is on. The slides of a
 talk or meeting recording have the links too when you open its slides, and its
-papers are listed under **⋯ › Video** and beside the slide in the transcript. A line that names no journal or year, or that
+papers are listed under **⋯ › Video** and beside the slide in the transcript. There a paper
+opens in a new tab beside the talk's, and the slides stay on the slide you clicked; the
+next paper takes the same tab. A line that names no journal or year, or that
 fits more than one paper, stays plain text.
 
 For what you want to say with a slide, click the note button at the top of the
@@ -7248,6 +7250,7 @@ ForeverLM follows [semantic versioning](https://semver.org) against its public s
 
 ## Unreleased
 
+- **A paper on a talk's slide opens in a new tab.** Clicking one used to put the paper in place of the slides. The talk now keeps its own tab, on the slide you were on.
 - **The ForeverLM logo is on the opening screen of the iPhone and iPad app.** The screen shown while the app starts now names the logo itself instead of the app icon, which iOS may not draw there.
 - **On the iPhone, buttons stay visible under a red screen filter.** With the red Color Filter some people read with at night, blue and green buttons went black on a dark screen. The player's controls are now white on dark and black on light, the app's blue is a pale blue in Dark Mode, and main buttons carry dark text on it. Marks for done, warnings and recording changed shade the same way.
 - **Your decks of slides are on the iPhone and iPad.** **Slides** in the Space lists them. Open a deck for its slides in order, each under the one it goes deeper into, tap one, and swipe through the rest, one slide at a time and nothing over it. Turn the phone on its side for a larger one, or enlarge it with two fingers.

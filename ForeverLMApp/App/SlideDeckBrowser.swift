@@ -56,6 +56,7 @@ struct SlideDeckBrowser: View {
     @Environment(StudioWindowState.self) private var windowState: StudioWindowState?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.studioPaneTabIsShown) private var paneTabIsShown
+    @Environment(\.studioPaneGroupID) private var paneGroupID
     @State private var index: Int
     @State private var spoken: [Int: String] = [:]
     /// The slide whose words the learner asked to see during a quiz.
@@ -338,10 +339,14 @@ struct SlideDeckBrowser: View {
         }
     }
 
-    /// In the Reader when the paper is in the library, else on the web.
+    /// In a new tab, so the slides stay as they are: a Reader's when the paper
+    /// is in the library, else the Browser's.
     private func open(_ paper: SlidePaperLink) {
         guard let url = paper.url else { return }
-        SlideLinkOpening.open(url, beside: .library, vm: vm, in: windowState ?? vm.activeWindowState)
+        SlideLinkOpening.open(
+            url, beside: .library, inNewTab: true, paneID: paneGroupID,
+            vm: vm, in: windowState ?? vm.activeWindowState
+        )
     }
 
     private func copy(_ slide: YouTubeSlideFrameContext) {
