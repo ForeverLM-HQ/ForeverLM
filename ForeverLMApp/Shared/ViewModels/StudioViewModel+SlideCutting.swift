@@ -161,8 +161,9 @@ extension StudioViewModel {
                 articles[index].wordCount = saved.wordCount
             }
         }
-        let slides = YouTubeSlideContentParser.parse(text).displaySlides
-        let shown = SourceImageCatalog.talkPoints(points, during: slides)
+        let parsed = YouTubeSlideContentParser.parse(text)
+        let slides = parsed.displaySlides
+        let shown = SlideSpeech(slides: slides, transcript: parsed.transcriptContent).points(points)
         return slides.map(\.index).filter { shown[$0]?.isEmpty ?? true }
     }
 

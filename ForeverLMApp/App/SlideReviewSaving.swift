@@ -251,9 +251,10 @@ extension StudioViewModel {
                 let parsed = YouTubeSlideContentParser.parse(content)
                 let transcript = isMeeting ? TranscriptReaderView.normalizedMeetingTranscript(parsed.transcriptContent) : parsed.transcriptContent
                 let frames = parsed.displaySlides
-                let spoken = SourceImageCatalog.spokenWords(during: frames, transcript: transcript)
+                let speech = SlideSpeech(slides: frames, transcript: transcript)
+                let spoken = speech.words
                 let stood = Self.stays(on: frames, spoken: spoken)
-                let written = SourceImageCatalog.talkPoints(parsed.points, during: frames)
+                let written = speech.points(parsed.points)
                 var points: [String: [SpokenPoint]] = [:]
                 var said: [String: String] = [:], stays: [String: SlideReview.Stay] = [:]
                 for slide in exact {

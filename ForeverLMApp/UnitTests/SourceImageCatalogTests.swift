@@ -203,8 +203,34 @@ struct SourceImageCatalogTests {
         #expect(SpokenWords.points(in: spoken[3] ?? "") == [
             "So you see there's alignment between the different mitochondria, which is not random.",
             "And it is a little piece of muscle from a patient.",
-            "So there seems to be a conserved process.",
         ])
+    }
+
+    /// Two sentences said over the slide before name the one that comes up at 13:55.
+    @Test("A sentence stands under one slide: the one it is about, also when said just before it")
+    func sentencesGoWithTheirSlide() {
+        let slides = [(13, 780.0, 835.0), (14, 835.0, 880.0), (15, 1_000.0, 1_050.0)].map {
+            YouTubeSlideFrameContext(index: $0.0, timeSeconds: $0.1, windows: [SlideTimeWindow(start: $0.1, end: $0.2)], imagePath: "none.jpg", recognizedText: "")
+        }
+        let speech = SlideSpeech(slides: slides, transcript: """
+        [13:00] Mutations gather over a lifetime, and they do so at random in every cell.
+
+        [13:45] Senescent cells are clearly hypermetabolic but the whole body is not.
+
+        [13:50] And this is some of the best data on total energy expenditure.
+
+        [14:00] It declines after sixty.
+
+        [15:30] The camera is on the speaker for a while here.
+
+        [16:40] So here is the question that remains.
+        """)
+        #expect(speech.words[13] == "Mutations gather over a lifetime, and they do so at random in every cell. Senescent cells are clearly hypermetabolic but the whole body is not.")
+        #expect(speech.words[14] == "And this is some of the best data on total energy expenditure. It declines after sixty.")
+        #expect(speech.words[15] == "So here is the question that remains.")
+
+        let points = [(780.0, 830.0), (830.0, 838.0), (930.0, 940.0)].map { TalkPoint(start: $0.0, end: $0.1, text: "From \($0.0)") }
+        #expect(speech.points(points).mapValues { $0.map(\.text) } == [13: ["From 780.0"], 14: ["From 830.0"]])
     }
 
     @Test("Points lose the uhs and sounds, and no word that means something")

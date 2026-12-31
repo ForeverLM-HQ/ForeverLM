@@ -1793,7 +1793,7 @@ final class StudioWindowState: Identifiable {
         self.id = id
 
         let storedGroups = Preferences.value(Prefs.Studio.centerTabGroups)
-            .flatMap(StudioCenterTabGroups.fromPersisted)
+            .flatMap { StudioCenterTabGroups.fromPersisted($0) }
             ?? .defaultLayout
         let storedNavigation = Preferences.value(Prefs.Studio.navigationRailVisible) ?? true
 
