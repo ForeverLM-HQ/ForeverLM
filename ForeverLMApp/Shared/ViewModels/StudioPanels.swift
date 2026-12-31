@@ -1306,6 +1306,9 @@ final class StudioWindowState: Identifiable {
 
     /// This run's marks, over those of the last one that no view took up.
     var marksForRestart: [String: String] { resumedMarks.merging(viewMarks) { _, now in now } }
+    /// The chat the window's Chat was asked to open and has not yet, since it
+    /// waits behind another tab: what a restart must still ask for.
+    @ObservationIgnored var requestedChatSessionID: String?
     /// The chat each side chat shows, by its pane, mirrored for a restart.
     @ObservationIgnored var sideChatSessions: [UUID: String] = [:]
     /// The page a side browser opens on after a restart, by its pane.

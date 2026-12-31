@@ -123,8 +123,9 @@ actor YouTubeSlideExtractionService {
     /// The largest frame kept. Every capture path scales to fit it, and the stream choice
     /// counts only the pixels that survive it.
     static let captureMaximumSize = CGSize(width: 1920, height: 1080)
-    /// Representatives sit mid-run, so a loose tolerance stays on the same slide while
-    /// letting the decoder settle for a nearby keyframe instead of decoding forward.
+    /// A slide's picture is taken far enough before its run ends
+    /// (`SlideFrameExtraction.captureLeadSeconds`) that a loose tolerance stays on the slide,
+    /// while letting the decoder settle for a nearby keyframe instead of decoding forward.
     private static let slideSeekToleranceSeconds: Double = 1
     private static let maxStoryboardSheets = 28
     private let logger = Logger(subsystem: "com.foreverlm", category: "YouTubeSlides")
@@ -195,9 +196,10 @@ actor YouTubeSlideExtractionService {
             // The picture never holds still, as in a short clip filmed by hand.
             throw onlyIfTalkHasSlides ? SlideExtractionError.videoShowsNoSlides : .noSlideFramesExtracted
         }
-        let representatives = runs.map { scans[$0.representativeIndex] }
+        let videoSeconds = Self.durationSeconds(from: playerJSON)
+        let moments = runs.map { SlideFrameExtraction.captureSeconds(for: $0, scans: scans, videoSeconds: videoSeconds) }
 
-        let times = representatives.compactMap(\.timeSeconds).filter { $0 > 0 }
+        let times = moments.compactMap { $0 }.filter { $0 > 0 }
         var captured = CapturedVideoFrames()
         func capture(_ wanted: [Double]) async -> [CGImage] {
             let new = await captureVideoFrames(
@@ -233,31 +235,21 @@ actor YouTubeSlideExtractionService {
         }
         _ = await capture(times.filter { captured.images[SlideFrameExtraction.frameTimeKey($0)] == nil })
 
-        let outputDirectory = try SlideFrameExtraction.prepareOutputDirectory(sourceID: sourceID)
-        var segmentedCount = 0
-        var progressiveCount = 0
-        var repeatCount = 0
+        var collector = SlideFrameExtraction.SlideCollector(
+            directory: try SlideFrameExtraction.prepareOutputDirectory(sourceID: sourceID)
+        )
         var speakerCount = 0
-        var kept: [(hash: PerceptualHash, frameIndex: Int)] = []
-        var frames: [SlideFrame] = []
 
         let tileIntervalSeconds = level.intervalMilliseconds.map { Double($0) / 1_000 }
-        for run in runs {
-            let scan = scans[run.representativeIndex]
+        for (run, moment) in zip(runs, moments) {
             // Where this run's slide is on screen, dated at the midpoint between the last tile
             // of one slide and the first tile of the next — the best single estimate of the
             // real transition. The first tile that shows a new slide lags that transition by
             // up to a full interval, so anchoring against it drifts every slide late.
             let window = SlideFrameExtraction.slideWindow(for: run, scans: scans, tileIntervalSeconds: tileIntervalSeconds)
 
-            var frameImage: CGImage?
-            var capturedKey: Int64?
-
-            if let timeSeconds = scan.timeSeconds,
-               let image = captured.images[SlideFrameExtraction.frameTimeKey(timeSeconds)] {
-                frameImage = image
-                capturedKey = SlideFrameExtraction.frameTimeKey(timeSeconds)
-            }
+            var frameImage = moment.flatMap { captured.images[SlideFrameExtraction.frameTimeKey($0)] }
+            let scan = scans[run.representativeIndex]
             if frameImage == nil, let sheet = sheetCache[scan.tileIndex / level.tilesPerSheet] {
                 frameImage = Self.cropThumbnail(from: sheet, thumbnailIndex: scan.tileIndex, level: level)
             }
@@ -267,67 +259,35 @@ actor YouTubeSlideExtractionService {
                 continue
             }
 
-            // One deck page reaches this loop more than once whenever the presenter cuts
-            // away and back, so the frame being stored is what decides whether it is new. A
-            // frame that will not hash is stored rather than dropped: keeping a possible
-            // duplicate beats silently losing a slide.
-            if let hash = SlideFrameExtraction.perceptualHash(image) {
-                if let repeatOf = SlideFrameExtraction.repeatIndex(hash, in: kept.map(\.hash)) {
-                    // The frame is dropped, but the appearance is not: its window joins the
-                    // kept slide's, so anything keyed to that slide (its cited papers) stays
-                    // current every time it is on screen, not just the first.
-                    repeatCount += 1
-                    if let window {
-                        frames[kept[repeatOf].frameIndex].windows.append(window)
-                    }
-                    continue
-                }
-                kept.append((hash: hash, frameIndex: frames.count))
-            }
-            if let capturedKey {
-                if captured.segmentedKeys.contains(capturedKey) {
-                    segmentedCount += 1
-                } else {
-                    progressiveCount += 1
-                }
-            }
-
-            let frameNumber = frames.count + 1
-            let imageURL = outputDirectory.appendingPathComponent(
-                SlideFrameExtraction.imageFilename(index: frameNumber, timeSeconds: scan.timeSeconds)
-            )
-            try SlideFrameExtraction.writeJPEG(image, to: imageURL)
-            frames.append(SlideFrame(
-                index: frameNumber,
-                timeSeconds: scan.timeSeconds,
-                windows: window.map { [$0] } ?? [],
-                localImagePath: StorageService.relativeSourcePath(imageURL.path)
-            ))
+            try collector.add(image, timeSeconds: moment, window: window)
         }
 
+        let frames = collector.frames
         guard !frames.isEmpty else {
             throw SlideExtractionError.noSlideFramesExtracted
         }
         // The slides themselves, out of the room they were filmed in.
-        let taken = frames
-        let slides = SlideDeckCutting.cutsNewTalks ? await Task.detached(priority: .utility) { SlideDeckCutting.slides(among: taken) }.value : taken
+        let slides = SlideDeckCutting.cutsNewTalks ? await Task.detached(priority: .utility) { SlideDeckCutting.slides(among: frames) }.value : frames
         if slides.isEmpty, onlyIfTalkHasSlides {
             // People talking: nothing of it is kept.
-            for frame in taken {
+            for frame in frames {
                 try? FileManager.default.removeItem(atPath: StorageService.absoluteSourcePath(frame.localImagePath))
             }
             throw SlideExtractionError.videoShowsNoSlides
         }
-        let storyboardFallbackCount = frames.count - segmentedCount - progressiveCount
-        logger.info("Extracted \(frames.count) slide(s) from \(scans.count) tile(s) for \(videoTitle ?? videoID); captured from \(captured.segmentedLabel): \(segmentedCount), from \(captured.progressiveLabel): \(progressiveCount), low-resolution storyboard fallbacks: \(storyboardFallbackCount), repeated frames collapsed: \(repeatCount), shots of the speaker left out: \(speakerCount)")
+        let capturedKeys = frames.compactMap { $0.timeSeconds.map(SlideFrameExtraction.frameTimeKey) }.filter { captured.images[$0] != nil }
+        let segmentedCount = capturedKeys.filter(captured.segmentedKeys.contains).count
+        let progressiveCount = capturedKeys.count - segmentedCount
+        let storyboardFallbackCount = frames.count - capturedKeys.count
+        logger.info("Extracted \(frames.count) slide(s) from \(scans.count) tile(s) for \(videoTitle ?? videoID); captured from \(captured.segmentedLabel): \(segmentedCount), from \(captured.progressiveLabel): \(progressiveCount), low-resolution storyboard fallbacks: \(storyboardFallbackCount), repeated frames collapsed: \(collector.repeatCount), shots of the speaker left out: \(speakerCount)")
         if storyboardFallbackCount > 0 {
             // Storyboard tiles are small, so text recognized from them is materially worse.
             // Say so rather than letting the degradation pass silently.
             logger.warning("\(storyboardFallbackCount) slide(s) fell back to low-resolution storyboard tiles for \(videoTitle ?? videoID); recognized text from those frames will be weaker.")
         }
-        logger.info("\(slides.filter(\.isShown).count) of \(taken.count) frame(s) of \(videoID, privacy: .public) are slides, \(slides.filter { $0.cut != nil }.count) of them cut out")
+        logger.info("\(slides.filter(\.isShown).count) of \(frames.count) frame(s) of \(videoID, privacy: .public) are slides, \(slides.filter { $0.cut != nil }.count) of them cut out")
         // Asked for by hand, a video that shows none gives its frames as they are.
-        return slides.isEmpty ? taken : slides
+        return slides.isEmpty ? frames : slides
     }
 
     /// Captures `frames` of a video's deck again, each at the second it was

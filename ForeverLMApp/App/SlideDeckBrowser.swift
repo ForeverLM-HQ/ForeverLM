@@ -159,7 +159,7 @@ struct SlideDeckBrowser: View {
         guard let windowState else { return }
         // The second is what holds: a slide's number moves as the deck is cut again.
         windowState.slidesOpen[viewID] = slide.map {
-            SlideDeckRequest(sourceID: article.id, seconds: $0.timeSeconds, isQuiz: isQuiz, number: $0.timeSeconds == nil ? shownIndex + 1 : nil)
+            SlideDeckRequest(sourceID: article.id, seconds: $0.timeSeconds, isQuiz: isQuiz && uncovered != $0.index, number: $0.timeSeconds == nil ? shownIndex + 1 : nil)
         }
         if paneTabIsShown, let slide {
             windowState.talkSlideShown = .init(
@@ -221,6 +221,7 @@ struct SlideDeckBrowser: View {
             if paneTabIsShown, takesKeys { keysFocused = true }
             noteShown()
         }
+        .onChange(of: uncovered) { _, _ in noteShown() }
         .onDisappear {
             fullScreen.close()
             windowState?.slidesOpen[viewID] = nil

@@ -114,6 +114,34 @@ struct SlideDeckCuttingTests {
         #expect(SlideDeckCutting.joined([slides[0], (path: "x", look: nil), slides[2]]).isEmpty)
     }
 
+    /// A slide with a label that comes up last, or without it yet.
+    private static func labelled(_ isFinished: Bool) throws -> CGImage {
+        let context = try #require(CGContext(
+            data: nil, width: 1280, height: 720, bitsPerComponent: 8, bytesPerRow: 0,
+            space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue
+        ))
+        try context.draw(build(1, steps: 3), in: CGRect(x: 0, y: 0, width: 1280, height: 720))
+        context.setFillColor(gray: 0.1, alpha: 1)
+        if isFinished { context.fill(CGRect(x: 1000, y: 80, width: 180, height: 30)) }
+        return try #require(context.makeImage())
+    }
+
+    /// Not steps of a build: another slide came between them.
+    @Test("Of two frames of one slide, the finished one is shown, whichever came first", arguments: [0, 2])
+    func finishedRepeat(unfinishedAt place: Int) throws {
+        let folder = Self.temporaryFolder()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let frames = try Self.frames([1, 2, 1], in: folder)
+        for index in [0, 2] {
+            try SlideFrameExtraction.writeJPEG(Self.labelled(index != place), to: URL(fileURLWithPath: frames[index].localImagePath))
+        }
+        let slides = SlideDeckCutting.slides(among: frames) { count, _ in Array(repeating: .whole, count: count) }
+
+        let finished = 2 - place
+        #expect(slides.filter(\.isShown).map(\.index) == [2, finished + 1].sorted())
+        #expect(slides[finished].windows == [SlideTimeWindow(start: 0, end: 60), SlideTimeWindow(start: 120, end: 180)])
+    }
+
     @Test("The steps of a stored slide become one, with their times and scores, and can be parted again")
     func storedSteps() async throws {
         let root = Self.temporaryFolder()
@@ -371,6 +399,7 @@ struct TalkPartTests {
         "1 We exercised the mice for two weeks",
         TalkPartTests.answer.replacingOccurrences(of: "30", with: "45"),
         "Here are the points:\n" + TalkPartTests.answer,
+        TalkPartTests.answer.replacingOccurrences(of: "Patients with mutated genomes show the opposite: fragmented networks", with: "Customers of the bakery noticed cheaper bread behind lower shelves"),
     ])
     func refuses(answer: String) {
         #expect(throws: TalkPart.Unusable.self) { try Self.part.read(answer) }

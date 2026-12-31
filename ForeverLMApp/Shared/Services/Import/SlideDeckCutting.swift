@@ -76,7 +76,7 @@ enum SlideDeckCutting {
         }
 
         var changes: [String: Change] = [:]
-        var shown: [(path: String, hash: SlideFrameExtraction.PerceptualHash?, area: Int, look: StepLook?)] = []
+        var shown: [(path: String, picture: SlidePicture)] = []
         for (index, entry) in files.enumerated() {
             autoreleasepool {
                 var change = Change()
@@ -98,7 +98,7 @@ enum SlideDeckCutting {
                 }
                 changes[entry.path] = change
                 if let picture = image(at: entry.file) {
-                    shown.append((entry.path, SlideFrameExtraction.perceptualHash(picture), picture.width * picture.height, joinsSteps ? StepLook(picture) : nil))
+                    shown.append((entry.path, SlidePicture(picture, seesSteps: joinsSteps)))
                 }
             }
         }
@@ -109,19 +109,19 @@ enum SlideDeckCutting {
         }
         // Before repeats: the last step can look like the first but for one line, and it is
         // the one to keep.
-        for (step, last) in joined(shown.map { ($0.path, $0.look) }) { show(last, for: step) }
+        for (step, last) in joined(shown.map { ($0.path, $0.picture.look) }) { show(last, for: step) }
         // The speaker walked, or the slide came up once alone and once in the
-        // room: the frames differed, the slides do not. The larger one stays.
-        var kept: [(path: String, hash: SlideFrameExtraction.PerceptualHash, area: Int)] = []
+        // room: the frames differed, the slides do not. The larger or more finished one stays.
+        var kept: [(path: String, hash: SlideFrameExtraction.PerceptualHash, picture: SlidePicture)] = []
         for entry in shown where changes[entry.path]?.repeatOf == nil {
-            guard let hash = entry.hash else { continue }
+            guard let hash = entry.picture.hash else { continue }
             guard let same = kept.firstIndex(where: { $0.hash.distance(to: hash) <= sameSlideDistance }) else {
-                kept.append((entry.path, hash, entry.area))
+                kept.append((entry.path, hash, entry.picture))
                 continue
             }
-            if 2 * entry.area > 3 * kept[same].area {
+            if entry.picture.isBetter(than: kept[same].picture) {
                 show(entry.path, for: kept[same].path)
-                kept[same] = (entry.path, hash, entry.area)
+                kept[same] = (entry.path, hash, entry.picture)
             } else {
                 show(kept[same].path, for: entry.path)
             }
@@ -130,6 +130,27 @@ enum SlideDeckCutting {
     }
 
     // MARK: - Slides that build up
+
+    /// A picture of a slide, as two of the same slide are compared.
+    struct SlidePicture: Sendable {
+        let hash: SlideFrameExtraction.PerceptualHash?
+        let area: Int
+        let look: StepLook?
+
+        init(_ picture: CGImage, seesSteps: Bool = true) {
+            hash = SlideFrameExtraction.perceptualHash(picture)
+            area = picture.width * picture.height
+            look = seesSteps ? StepLook(picture) : nil
+        }
+
+        /// Whether this is the one to keep of a slide `kept` shows too: it is much larger, or,
+        /// at about the same size, has more of the slide on it.
+        func isBetter(than kept: SlidePicture) -> Bool {
+            if 2 * area > 3 * kept.area { return true }
+            guard 3 * area >= 2 * kept.area, let look, let other = kept.look else { return false }
+            return look.showsMore(than: other)
+        }
+    }
 
     /// What is drawn on a slide, small, to see whether a later one still has all of it.
     struct StepLook: Sendable {
@@ -158,17 +179,32 @@ enum SlideDeckCutting {
         /// face in a webcam, an arrow drawn over something. Tried on 7,200 pairs of slides that
         /// follow each other, from 200 talks (2026-12-31).
         func isKept(on later: StepLook) -> Bool {
+            let (drawn, lost) = blocks(against: later)
+            return Double(lost) <= max(Double(min(2, drawn / 4)), 0.035 * Double(drawn))
+        }
+
+        /// Whether there is more of the same slide here than on `other`. Two pictures of an
+        /// unchanged slide each lack a few blocks of the other, about as many both ways; a
+        /// label that came up is lacking on one side only. Tried on the slides of two talks,
+        /// halfway through each and at its end (2026-12-31).
+        func showsMore(than other: StepLook) -> Bool {
+            let added = blocks(against: other).lost
+            return added >= 5 && added >= 2 * other.blocks(against: self).lost
+        }
+
+        /// The blocks with something drawn on them here, and those of them `other` lacks.
+        private func blocks(against other: StepLook) -> (drawn: Int, lost: Int) {
             var drawn = 0, lost = 0
             for row in 0..<Self.rows {
                 for column in 0..<Self.columns {
-                    switch isBlockKept(row: row, column: column, on: later) {
+                    switch isBlockKept(row: row, column: column, on: other) {
                     case nil: break
                     case true?: drawn += 1
                     case false?: drawn += 1; lost += 1
                     }
                 }
             }
-            return Double(lost) <= max(Double(min(2, drawn / 4)), 0.035 * Double(drawn))
+            return (drawn, lost)
         }
 
         /// Nil for a block with nothing drawn on it.

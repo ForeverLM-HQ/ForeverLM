@@ -1962,7 +1962,7 @@ final class StudioWorkspaceWindowCoordinator {
             readerSourceID: state.ownsReaderSelection
                 ? state.readerArticleID
                 : state.readerSourceIDsOnScreen.first,
-            chatSessionID: state.chatSessionID,
+            chatSessionID: state.requestedChatSessionID ?? state.chatSessionID,
             artifactID: state.openArtifactID,
             sidebarTab: state.sidebarStore.sidebarTab.rawValue
         )
@@ -1982,8 +1982,15 @@ final class StudioWorkspaceWindowCoordinator {
         if layout.restartRepresentation != layout.persistedRepresentation {
             content.layout = layout.restartRepresentation
             content.sidePanes = panes.map { group in
+                // What a side pane closed since had shown is no part of the view.
+                let open = Set(group.openTabs)
                 let page = BrowserWorkspace.existing(forSidePane: group.id)?.activeTab.flatMap { $0.url ?? $0.requestedURL }
-                return .init(sourceID: state.sideReaderSources[group.id], chatSessionID: state.sideChatSessions[group.id], page: page)
+                    ?? state.sideBrowserPages[group.id]
+                return .init(
+                    sourceID: open.contains(.secondaryReader) ? state.sideReaderSources[group.id] : nil,
+                    chatSessionID: open.contains(.secondaryChat) ? state.sideChatSessions[group.id] : nil,
+                    page: open.contains(.secondaryBrowser) ? page : nil
+                )
             }
         }
         content.fullScreenPane = state.fullScreenGroupID.flatMap { id in panes.firstIndex { $0.id == id } }

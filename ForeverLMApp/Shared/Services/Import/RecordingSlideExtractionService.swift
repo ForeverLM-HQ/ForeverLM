@@ -152,18 +152,16 @@ actor RecordingSlideExtractionService {
             throw SlideExtractionError.noSlideFramesExtracted
         }
 
-        // One generator, every representative timestamp in a single pass.
-        let representativeTimes = runs.compactMap { scans[$0.representativeIndex].timeSeconds }
-        let captured = await captureFrames(asset: asset, timesSeconds: representativeTimes)
+        // One generator, every run's moment in a single pass.
+        let times = runs.map { SlideFrameExtraction.captureSeconds(for: $0, scans: scans, videoSeconds: duration.seconds) }
+        let captured = await captureFrames(asset: asset, timesSeconds: times.compactMap { $0 })
 
-        let outputDirectory = try SlideFrameExtraction.prepareOutputDirectory(sourceID: sourceID)
-        var kept: [(hash: SlideFrameExtraction.PerceptualHash, frameIndex: Int)] = []
-        var frames: [SlideFrame] = []
-        var repeatCount = 0
+        var collector = SlideFrameExtraction.SlideCollector(
+            directory: try SlideFrameExtraction.prepareOutputDirectory(sourceID: sourceID)
+        )
         var missedCaptures = 0
 
-        for run in runs {
-            let scan = scans[run.representativeIndex]
+        for (run, time) in zip(runs, times) {
             // Where this run's slide is on screen, dated at the midpoint between the last
             // sample of one slide and the first of the next — the best single estimate of the
             // real transition, and what the transcript anchors the frame against.
@@ -171,56 +169,26 @@ actor RecordingSlideExtractionService {
                 for: run, scans: scans, tileIntervalSeconds: interval
             )
 
-            guard let timeSeconds = scan.timeSeconds,
-                  let image = captured[SlideFrameExtraction.frameTimeKey(timeSeconds)] else {
-                // The scan already read this moment, so the failure is the full-resolution
-                // decode alone. Storing the scan frame in its place would put a 480-wide
+            guard let time, let image = captured[SlideFrameExtraction.frameTimeKey(time)] else {
+                // The scan already read this run, so the failure is the full-resolution
+                // decode alone. Storing a scan frame in its place would put a 480-wide
                 // thumbnail in front of the vision pass, which reads worse than a gap.
                 missedCaptures += 1
                 continue
             }
-
-            // One deck page reaches this loop more than once whenever the presenter cuts
-            // away and back, so the frame being stored is what decides whether it is new. A
-            // frame that will not hash is stored rather than dropped: keeping a possible
-            // duplicate beats silently losing a slide.
-            if let hash = SlideFrameExtraction.perceptualHash(image) {
-                if let repeatOf = SlideFrameExtraction.repeatIndex(hash, in: kept.map(\.hash)) {
-                    // The frame is dropped, but the appearance is not: its window joins the
-                    // kept slide's, so anything keyed to that slide stays current every time
-                    // it is on screen, not just the first.
-                    repeatCount += 1
-                    if let window {
-                        frames[kept[repeatOf].frameIndex].windows.append(window)
-                    }
-                    continue
-                }
-                kept.append((hash: hash, frameIndex: frames.count))
-            }
-
-            let frameNumber = frames.count + 1
-            let imageURL = outputDirectory.appendingPathComponent(
-                SlideFrameExtraction.imageFilename(index: frameNumber, timeSeconds: timeSeconds)
-            )
-            try SlideFrameExtraction.writeJPEG(image, to: imageURL)
-            frames.append(SlideFrame(
-                index: frameNumber,
-                timeSeconds: timeSeconds,
-                windows: window.map { [$0] } ?? [],
-                localImagePath: StorageService.relativeSourcePath(imageURL.path)
-            ))
+            try collector.add(image, timeSeconds: time, window: window)
         }
 
+        let frames = collector.frames
         guard !frames.isEmpty else {
             throw SlideExtractionError.noSlideFramesExtracted
         }
         let label = videoTitle ?? mediaURL.lastPathComponent
-        logger.info("Extracted \(frames.count) slide(s) from \(scans.count) sample(s) at \(interval, format: .fixed(precision: 1))s for \(label); repeated frames collapsed: \(repeatCount), full-resolution captures missed: \(missedCaptures)")
+        logger.info("Extracted \(frames.count) slide(s) from \(scans.count) sample(s) at \(interval, format: .fixed(precision: 1))s for \(label); repeated frames collapsed: \(collector.repeatCount), full-resolution captures missed: \(missedCaptures)")
         // The slides themselves, without the windows and faces around them. A recording
         // that shows none gives its frames as they are: it was asked for by hand.
-        let taken = frames
-        let slides = SlideDeckCutting.cutsNewTalks ? await Task.detached(priority: .utility) { SlideDeckCutting.slides(among: taken) }.value : taken
-        return slides.isEmpty ? taken : slides
+        let slides = SlideDeckCutting.cutsNewTalks ? await Task.detached(priority: .utility) { SlideDeckCutting.slides(among: frames) }.value : frames
+        return slides.isEmpty ? frames : slides
     }
 
     // MARK: - Scan grid
