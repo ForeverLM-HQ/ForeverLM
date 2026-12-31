@@ -330,8 +330,6 @@ final class SlidePaperPass {
     /// A model is reading talks. `scansAgain` when another talk came in meanwhile.
     var scan: Task<Void, Never>?
     var scansAgain = false
-    /// Tells the readers, in a moment, that lists of papers changed.
-    var note: Task<Void, Never>?
     /// When the Mac was last seen to have power. Asking is a call to another process.
     var hadPower: ContinuousClock.Instant?
 }
@@ -642,19 +640,9 @@ extension StudioViewModel {
                 try await storage.saveVideoCitedPaper(row)
                 isChanged = true
             }
-            if isChanged { noteCitedPapersChangedSoon() }
+            if isChanged { noteCitedPapersChanged(of: sourceID) }
         } catch {
             slidePaperLogger.error("Papers of \(sourceID, privacy: .public) could not be listed: \(error.localizedDescription, privacy: .public)")
-        }
-    }
-
-    /// Every open reader is drawn again for it, and a pass changes one talk after the other.
-    private func noteCitedPapersChangedSoon() {
-        guard slidePaperPass.note == nil else { return }
-        slidePaperPass.note = Task { [weak self] in
-            try? await Task.sleep(for: .seconds(3))
-            self?.slidePaperPass.note = nil
-            self?.noteCitedPapersChanged()
         }
     }
 

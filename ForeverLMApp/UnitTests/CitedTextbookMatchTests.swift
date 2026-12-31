@@ -46,6 +46,17 @@ struct CitedTextbookMatchTests {
         #expect(match == bioenergetics)
     }
 
+    @Test("A citation with an address is a paper, so the shelf is never put together for it")
+    func addressedCitationCannotNameABook() {
+        var paper = attribution(authors: "Nicholls; Ferguson", journal: "Bioenergetics")
+        #expect(CitedTextbookMatch.mayNameBook(paper))
+        paper.doi = "10.1000/example"
+        #expect(!CitedTextbookMatch.mayNameBook(paper))
+        paper.doi = " "
+        paper.url = "https://example.org/paper"
+        #expect(!CitedTextbookMatch.mayNameBook(paper))
+    }
+
     @Test("An edition tacked onto the name is still the book")
     func editionSuffixIsDropped() {
         for printed in ["Bioenergetics 4", "Bioenergetics, 4th ed.", "Bioenergetics Fourth Edition"] {

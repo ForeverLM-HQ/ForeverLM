@@ -1625,10 +1625,6 @@ class StudioViewModel {
     /// the walk whose question it answers (walkthrough-design.md, "one
     /// point a card"). Set when a Find it card points the page.
     @ObservationIgnored var readerPanelPickHandler: (@MainActor (_ sourceID: String, _ panel: String) -> Void)?
-    /// Bumped whenever a source's cited-paper candidates change — a scan
-    /// finished, a candidate was imported, dismissed or restored — so a reader
-    /// control showing them reloads without holding a copy of every list.
-    var citedPapersRevision = 0
     /// What the last read of a paper's reference list is doing or did, keyed by
     /// source id. The cited-papers panel shows this in its header, where the
     /// learner who asked for the read is looking; a read started from the

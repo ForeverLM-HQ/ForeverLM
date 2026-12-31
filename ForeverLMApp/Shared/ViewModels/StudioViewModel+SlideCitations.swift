@@ -356,7 +356,7 @@ extension StudioViewModel {
                 try await storage.saveVideoCitedPaper(stamped)
             }
             await markNonSlideFrames(result, sourceID: sourceID, content: content)
-            noteCitedPapersChanged()
+            noteCitedPapersChanged(of: sourceID)
 
             if added == 0 && alreadyHeld == 0 {
                 showToast(result.candidates.isEmpty
@@ -457,7 +457,7 @@ extension StudioViewModel {
                 if stamped.status == .imported { alreadyHeld += 1 } else { added += 1 }
                 try await storage.saveVideoCitedPaper(stamped)
             }
-            noteCitedPapersChanged()
+            noteCitedPapersChanged(of: sourceID)
 
             if added == 0 && alreadyHeld == 0 {
                 showToast(candidates.isEmpty
@@ -509,7 +509,7 @@ extension StudioViewModel {
                 try await storage.saveVideoCitedPaper(markingIfAlreadyInLibrary(candidate))
                 added += 1
             }
-            noteCitedPapersChanged()
+            noteCitedPapersChanged(of: sourceID)
 
             // A slide that could not be read is not a slide that cites nothing.
             if !result.isComplete {
@@ -659,16 +659,19 @@ extension StudioViewModel {
         } catch {
             errorMessage = "Couldn't save that change: \(error.localizedDescription)"
         }
-        noteCitedPapersChanged()
+        noteCitedPapersChanged(of: paper.sourceID)
         return await loadCitedPapers(forSourceID: paper.sourceID)
     }
 
-    /// Tells every view showing a source's cited papers that the set changed. The video
-    /// readers hold their own copy and refresh it from the call that changed it; the paper
-    /// reader's toolbar control observes this instead, so a scan started from the sidebar
-    /// or the overflow menu reaches it too.
-    func noteCitedPapersChanged() {
-        citedPapersRevision &+= 1
+    /// Posted when a source's cited papers changed; the object is the source's id.
+    static let citedPapersChanged = Notification.Name("ForeverLM.citedPapersChanged")
+
+    /// Tells the views showing this source's cited papers that the set changed: a scan
+    /// finished, a paper was imported, dismissed or restored. It names the source because a
+    /// pass over every talk calls this once a talk, and a reader showing another source must
+    /// not be drawn again each time. Views listen through `readsCitedPapers`.
+    func noteCitedPapersChanged(of sourceID: String) {
+        NotificationCenter.default.post(name: Self.citedPapersChanged, object: sourceID)
     }
 
     /// Marks the frames the vision pass judged to be photographs of the room rather than deck
