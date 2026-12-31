@@ -420,8 +420,12 @@ moves or can be clicked on a slide works there. The arrow keys, **Page Up** and
 **Page Down**, **Home** and **End** go through the whole deck, and the arrow
 beside a small slide shows or hides the slides under it. Drag a small slide to
 move it: between two others, or onto one to put it under that one, with
-everything under it. Right-click for the same moves, **Add to Canvas**, and
-**Remove from Deck**, which leaves the slide in your library.
+everything under it. Right-click for the same moves and **Add to Canvas**.
+
+Press **Delete** to take the open slide out of the deck, or right-click ▸
+**Remove from Deck**. **⌘Z** puts it back where it was. Slides under it stay in
+the deck and move up a level, and the slide itself stays in your library and on
+the canvases it is on.
 
 **Export ▸** in a deck's menu saves it as **PowerPoint…**, a file for
 PowerPoint, Keynote or Google Slides in which each slide is a picture, or as

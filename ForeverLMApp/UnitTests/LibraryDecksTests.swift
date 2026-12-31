@@ -216,6 +216,60 @@ struct LibraryDecksTests {
         #expect(outline(book) == "e")
     }
 
+    @Test("A slide put back is where it was, with what was under it; in a deck changed since, after the slide it followed")
+    func putBack() {
+        let before = deck([("a", 0), ("b", 1), ("c", 2), ("d", 1), ("e", 0)])
+        for id in ["a", "b", "c", "d", "e"] {
+            var book = before
+            book.remove([id])
+            book.putBack(id, from: before)
+            #expect(book.entries == before.entries)
+        }
+        var changed = before
+        changed.remove(["d"])
+        changed.insert([.init("x")], at: .under("c"))
+        changed.putBack("d", from: before)
+        #expect(outline(changed) == "a >b >>c >>>x >d e")
+        // Already there: nothing moves.
+        changed.putBack("d", from: before)
+        #expect(outline(changed) == "a >b >>c >>>x >d e")
+    }
+
+    @Test("Undo puts a removed slide back, one at a time, and Redo takes it out again")
+    @MainActor
+    func undoRemove() throws {
+        let suite = "LibraryDecksTests.\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(suite)
+        defer {
+            defaults.removePersistentDomain(forName: suite)
+            try? FileManager.default.removeItem(at: root)
+        }
+        PageSpaceRows.$overrideDefaults.withValue(.init(defaults: defaults)) {
+            let vm = StudioViewModel(storageService: StorageService(storeRoot: root), observeCloudKitChanges: false)
+            let id = vm.createLibraryDeck(named: "Book", entries: [.init("a"), .init("b", level: 1), .init("c")]).id
+            let undo = UndoManager()
+            undo.groupsByEvent = false
+            func remove(_ slide: String) {
+                undo.beginUndoGrouping()
+                vm.removeSlide(slide, fromDeck: id, undo: undo, in: nil)
+                undo.endUndoGrouping()
+            }
+            func stored() -> String { outline(LibraryDeckRows.read().deck(id)) }
+            remove("a")
+            remove("c")
+            #expect(stored() == "b")
+            undo.undo()
+            #expect(stored() == "b c")
+            undo.undo()
+            #expect(stored() == "a >b c" && !undo.canUndo)
+            undo.redo()
+            #expect(stored() == "b c")
+            undo.undo()
+            #expect(stored() == "a >b c")
+        }
+    }
+
     @Test("A canvas's slides become a deck in their order; a top slide takes only what is under it")
     func fromCanvas() {
         let order: [KnowledgeMapSlides.Place] = [

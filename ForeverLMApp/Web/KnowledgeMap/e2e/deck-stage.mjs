@@ -10,9 +10,11 @@ const { chromium } = createRequire(import.meta.url)('playwright')
 const stage = await readFile(new URL('../../../App/KnowledgeMapResources/deck-stage.html', import.meta.url), 'utf8')
 const grab = (await readFile(new URL('../../../App/LibraryDeckStage.swift', import.meta.url), 'utf8'))
   .match(/static let grabScript = """\n([\s\S]*?)\n    """/)[1]
+const keys = (await readFile(new URL('../../../App/LibraryDeckStage.swift', import.meta.url), 'utf8'))
+  .match(/static let keyScript = """\n([\s\S]*?)\n    """/)[1]
 const held = `<!doctype html><style>body{margin:0;font:40px sans-serif}div,button{position:absolute;height:60px}</style>
   <body><div style="left:50px;top:50px;width:600px">Words</div><button style="left:50px;top:200px;width:200px">Press</button>
-  <div style="left:50px;top:350px;width:200px;cursor:grab;background:#ccc"></div><script>${grab}
+  <div style="left:50px;top:350px;width:200px;cursor:grab;background:#ccc"></div><input style="position:absolute;left:300px;top:350px"><script>${grab}${keys}
   setTimeout(() => parent.postMessage({ foreverlmLive: { h: 646, ready: true } }, '*'), 50)</script>`
 const slide = name => name === 'held' ? held : `<!doctype html><body>${name}<script>
   setTimeout(() => parent.postMessage({ foreverlmLive: { h: 646, ready: true } }, '*'), 200)</script>`
@@ -60,6 +62,19 @@ try {
   assert.equal(await grabs(80, 75), false, 'its words, which are selected')
   assert.equal(await grabs(100, 230), false, 'a button')
   assert.equal(await grabs(100, 380), false, 'a part that moves')
+  // Delete goes to the app, once however long it is held; in a field it is the field's.
+  const deletes = async (x, y) => {
+    const box = await page.locator('.slide.shown').boundingBox(), k = box.width / 1104
+    await page.evaluate(() => { told = [] })
+    await page.mouse.click(box.x + (x - 8) * k, box.y + (y - 8) * k)
+    await page.keyboard.down('Backspace')
+    await page.keyboard.down('Backspace')
+    await page.keyboard.up('Backspace')
+    await page.waitForTimeout(50)
+    return page.evaluate(() => told.filter(m => m.key === 'Backspace').length)
+  }
+  assert.equal(await deletes(800, 400), 1, 'on the slide')
+  assert.equal(await deletes(310, 360), 0, 'typing in a field')
   await show('')
   assert.equal((await shown()).at(-1), '')
   assert.equal(await page.locator('.slide').count(), 0)
