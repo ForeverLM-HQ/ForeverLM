@@ -408,9 +408,7 @@ struct YouTubeVideoReaderView: View {
         .onChange(of: vm.readerPoppedOut) { _, _ in
             updateDockedReaderImmersiveState()
         }
-        .task(id: "\(article.id)#\(vm.citedPapersRevision)") {
-            citedPapers = await vm.loadCitedPapers(forSourceID: article.id)
-        }
+        .readsCitedPapers(of: article.id, into: $citedPapers, vm: vm)
         .task(id: article.id) {
             // Selection is not the only way a reader appears: launch restore,
             // synced state, playlist navigation, and pop-out windows can mount

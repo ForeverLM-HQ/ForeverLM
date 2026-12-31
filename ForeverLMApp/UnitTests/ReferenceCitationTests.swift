@@ -412,6 +412,36 @@ struct PrintedReferenceCitationTests {
         #expect(cited("(Kolb and Le Mool, 2001)", in: authorYearList) == [[6]])
     }
 
+    @Test("A list printed with numbers answers citations by name and year too")
+    func namesInANumberedList() {
+        let numbered = list([
+            ("1", "Alder AC, Birch RS (1996) Moss under a hedge. J Example 122(4):535\u{2013}541"),
+            ("2", "Holt ZB, Fenn DB, Park CA et al (2017) How hedges grow. Example 7(1):17450"),
+            ("3", "Yang, X. (2021) Leaves in autumn. Example 2, 15\u{2013}37"),
+            ("4", "Example Society handbook, 8th edition"),
+        ])
+        #expect(cited("Mosses rest (Holt et al. 2017; Alder and Birch 1996), as Yang (2021) saw.", in: numbered) == [[2], [1], [3]])
+        #expect(cited("Mosses rest [2], and grow (Miller 2017).", in: numbered) == [[2]])
+    }
+
+    @Test("An entry that is only a DOI is named by its catalog record, once, also between direction marks")
+    func namesFromTheCatalog() {
+        func entry(_ ordinal: Int, _ doi: String, _ authors: String, _ year: String) -> PaperReference {
+            var entry = PaperReference(sourceID: "s", ordinal: ordinal, label: "\(ordinal)", text: "doi:\(doi)")
+            entry.url = "https://doi.org/\(doi)"
+            entry.authors = authors
+            entry.year = year
+            return entry
+        }
+        let deposited = [
+            entry(1, "10.1000/a", "Alder; Birch", "1996"), entry(2, "10.1000/b", "Zara Holt; Fenn; Park", "2017"),
+            entry(3, "10.1000/a", "Alder; Birch", "1996"),
+        ]
+        #expect(cited("Mosses rest (Alder and Birch, 1996).", in: deposited) == [[1]])
+        let text = "\u{202D}grow\u{202C}\u{202D}(Holt\u{202C}\u{202D}et\u{202C}\u{202D}al.,\u{202C}\u{202D}2017)"
+        #expect(cited(text, in: deposited) == [[2]])
+    }
+
     @Test("The second author tells two papers of one author and year apart; a stranger names nothing")
     func secondAuthor() {
         // Both papers name Kemp; the card shows both rather than guess.

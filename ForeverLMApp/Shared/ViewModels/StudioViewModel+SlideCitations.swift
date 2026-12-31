@@ -356,7 +356,7 @@ extension StudioViewModel {
                 try await storage.saveVideoCitedPaper(stamped)
             }
             await markNonSlideFrames(result, sourceID: sourceID, content: content)
-            noteCitedPapersChanged()
+            noteCitedPapersChanged(of: sourceID)
 
             if added == 0 && alreadyHeld == 0 {
                 showToast(result.candidates.isEmpty
@@ -457,7 +457,7 @@ extension StudioViewModel {
                 if stamped.status == .imported { alreadyHeld += 1 } else { added += 1 }
                 try await storage.saveVideoCitedPaper(stamped)
             }
-            noteCitedPapersChanged()
+            noteCitedPapersChanged(of: sourceID)
 
             if added == 0 && alreadyHeld == 0 {
                 showToast(candidates.isEmpty
@@ -509,7 +509,7 @@ extension StudioViewModel {
                 try await storage.saveVideoCitedPaper(markingIfAlreadyInLibrary(candidate))
                 added += 1
             }
-            noteCitedPapersChanged()
+            noteCitedPapersChanged(of: sourceID)
 
             // A slide that could not be read is not a slide that cites nothing.
             if !result.isComplete {
@@ -659,16 +659,19 @@ extension StudioViewModel {
         } catch {
             errorMessage = "Couldn't save that change: \(error.localizedDescription)"
         }
-        noteCitedPapersChanged()
+        noteCitedPapersChanged(of: paper.sourceID)
         return await loadCitedPapers(forSourceID: paper.sourceID)
     }
 
-    /// Tells every view showing a source's cited papers that the set changed. The video
-    /// readers hold their own copy and refresh it from the call that changed it; the paper
-    /// reader's toolbar control observes this instead, so a scan started from the sidebar
-    /// or the overflow menu reaches it too.
-    func noteCitedPapersChanged() {
-        citedPapersRevision &+= 1
+    /// Posted when a source's cited papers changed; the object is the source's id.
+    static let citedPapersChanged = Notification.Name("ForeverLM.citedPapersChanged")
+
+    /// Tells the views showing this source's cited papers that the set changed: a scan
+    /// finished, a paper was imported, dismissed or restored. It names the source because a
+    /// pass over every talk calls this once a talk, and a reader showing another source must
+    /// not be drawn again each time. Views listen through `readsCitedPapers`.
+    func noteCitedPapersChanged(of sourceID: String) {
+        NotificationCenter.default.post(name: Self.citedPapersChanged, object: sourceID)
     }
 
     /// Marks the frames the vision pass judged to be photographs of the room rather than deck
@@ -740,14 +743,20 @@ extension StudioViewModel {
 
     /// The book a citation names, if the library holds it (`CitedTextbookMatch`).
     func citedTextbook(for candidate: VideoCitedPaper) -> CitedTextbookMatch.Book? {
-        guard candidate.kind == .paper, !bookTitles.isEmpty else { return nil }
+        // Gathering the books reads every course: not for a paper with an address, which is no book.
+        guard !bookTitles.isEmpty, CitedTextbookMatch.mayNameBook(candidate) else { return nil }
         let books = citedTextbookCandidates(forSourceID: candidate.sourceID)
-        return CitedTextbookMatch.book(for: candidate, courseTextbooks: books.course, libraryBooks: books.library)
+        guard let book = CitedTextbookMatch.book(for: candidate, courseTextbooks: books.course, libraryBooks: books.library) else { return nil }
+        // Finding a book's chapters goes through the whole library, so only for the one that matched.
+        return CitedTextbookMatch.Book(
+            id: book.id, title: book.title, subtitle: book.subtitle, edition: book.edition, author: book.author,
+            openingChapterID: bookChapterArticlesInOrder(for: book.id).first?.id
+        )
     }
 
     /// The books a source's citations are matched against: the textbooks read with the
-    /// course the source is a lecture of, then every other book in the library.
-    func citedTextbookCandidates(
+    /// course the source is a lecture of, then every other book in the library. Without their chapters.
+    private func citedTextbookCandidates(
         forSourceID sourceID: String
     ) -> (course: [CitedTextbookMatch.Book], library: [CitedTextbookMatch.Book]) {
         var courseBookIDs: [String] = []
@@ -771,8 +780,7 @@ extension StudioViewModel {
             title: bookTitles[bookID] ?? bookID,
             subtitle: bookSubtitles[bookID],
             edition: bookEditions[bookID],
-            author: bookAuthors[bookID],
-            openingChapterID: bookChapterArticlesInOrder(for: bookID).first?.id
+            author: bookAuthors[bookID]
         )
     }
 
@@ -788,20 +796,14 @@ extension StudioViewModel {
     /// candidate was a duplicate of something in the library. Addresses are compared on
     /// their normalized form, the key the library dedups on: a Substack post linked with
     /// its tracking parameters is the post the library saved without them.
+    ///
+    /// Asked of the table built once per articles revision (`librarySourceID(forURL:)`), never of
+    /// every article: a pass over slides asks for each paper it finds, and reading a DOI out of
+    /// every article's address for each held the main thread for 14 seconds (1.7.44).
     private func importedSourceID(for paper: VideoCitedPaper, url: String) -> String? {
-        if let exact = articles.first(where: { $0.url == url }) {
-            return exact.id
-        }
-        let normalized = URLNormalizer.normalize(url)
-        if let sameAddress = articles.first(where: { URLNormalizer.normalize($0.url) == normalized }) {
-            return sameAddress.id
-        }
-        guard let doi = paper.doi else { return nil }
-        let target = Self.normalizeDOI(doi)
-        return articles.first { article in
-            guard let existing = PaperService.extractDOI(from: article.url) else { return false }
-            return Self.normalizeDOI(existing) == target
-        }?.id
+        if let id = librarySourceID(forURL: url) { return id }
+        guard let doi = paper.doi, !doi.isEmpty else { return nil }
+        return librarySourceID(forURL: "https://doi.org/\(Self.normalizeDOI(doi))")
     }
 }
 

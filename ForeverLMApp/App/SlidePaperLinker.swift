@@ -43,8 +43,8 @@ actor SlidePaperLinker {
         static let currentRule = 2
         var rule = Ledger.currentRule
         /// Raised when more papers can be found from the same line: those nobody knew are
-        /// asked for again, and only what names them is read again. 2: more journals' short names.
-        static let currentLookup = 2
+        /// asked for again, and only what names them is read again. 2 and 3: more journals' short names.
+        static let currentLookup = 3
         var lookup: Int?
         var slides: [String: Slide] = [:]
         var papers: [String: Paper] = [:]
@@ -330,6 +330,8 @@ final class SlidePaperPass {
     /// A model is reading talks. `scansAgain` when another talk came in meanwhile.
     var scan: Task<Void, Never>?
     var scansAgain = false
+    /// When the Mac was last seen to have power. Asking is a call to another process.
+    var hadPower: ContinuousClock.Instant?
 }
 
 extension StudioViewModel {
@@ -447,9 +449,13 @@ extension StudioViewModel {
     private func linkPapers(on slide: Slide, with linker: SlidePaperLinker) async throws -> Bool? {
         // A page that has not come from iCloud yet is read once it has.
         guard let data = try await storage.readLocalSiteFile(artifactID: slide.id, path: SiteFilePath.entryFile) else { return false }
-        let html = String(decoding: data, as: UTF8.self)
+        // Off the main actor: a page can hold its pictures in itself.
+        let (html, path) = await Task.detached(priority: .utility) {
+            let html = String(decoding: data, as: UTF8.self)
+            return (html, DeckSlidePage.picture(inHTML: html).flatMap(SiteFilePath.normalize))
+        }.value
         var picture: Data?
-        if let path = DeckSlidePage.picture(inHTML: html).flatMap(SiteFilePath.normalize) {
+        if let path {
             picture = try await storage.readLocalSiteFile(artifactID: slide.id, path: path)
             guard picture != nil else { return false }
         }
@@ -550,7 +556,7 @@ extension StudioViewModel {
         guard !models.isEmpty, let decks = await readSlideDecks() else { return }
         var failuresInARow = 0
         for deck in decks.filter({ $0.kind == .video }).sorted(by: { $0.added > $1.added }) {
-            guard let article = articles.first(where: { $0.id == deck.sourceID }), article.teamID == nil,
+            guard let article = articlesById[deck.sourceID], article.teamID == nil,
                   article.sourceType != .meeting, YouTubeTranscriptService.isYouTubeURL(article.url) else { continue }
             let frames = await linker.unscanned(among: deck.slides.compactMap { slide -> YouTubeSlideFrameContext? in
                 if case .frame(let frame) = slide.place { frame } else { nil }
@@ -601,7 +607,7 @@ extension StudioViewModel {
 
     /// The same for a PDF of slides. One whose reference list was read has its papers from there.
     private func listPapers(ofPDF deck: SlideDeck, with linker: SlidePaperLinker) async {
-        guard let article = articles.first(where: { $0.id == deck.sourceID }), Self.supportsReferenceExtraction(article),
+        guard let article = articlesById[deck.sourceID], Self.supportsReferenceExtraction(article),
               case .page(_, let path)? = deck.slides.first?.place, await loadCitedPapers(forSourceID: deck.sourceID).isEmpty else { return }
         await listCitedPapers(await linker.papers(inPDFAt: path).map { Self.citedPaper($0, in: deck.sourceID, on: nil) }, of: deck.sourceID)
     }
@@ -620,7 +626,8 @@ extension StudioViewModel {
         do {
             var listed = try await storage.loadVideoCitedPapers(forSourceID: sourceID)
             var isChanged = false
-            for paper in found where !listed.contains(where: { $0.dedupKey == paper.dedupKey }) {
+            var keys = Set(listed.map(\.dedupKey))
+            for paper in found where keys.insert(paper.dedupKey).inserted {
                 var row = markingIfAlreadyInLibrary(paper)
                 if let index = listed.firstIndex(where: { Self.isSameCitation($0, as: paper) }) {
                     row = Self.upgrading(listed[index], to: row)
@@ -633,7 +640,7 @@ extension StudioViewModel {
                 try await storage.saveVideoCitedPaper(row)
                 isChanged = true
             }
-            if isChanged { noteCitedPapersChanged() }
+            if isChanged { noteCitedPapersChanged(of: sourceID) }
         } catch {
             slidePaperLogger.error("Papers of \(sourceID, privacy: .public) could not be listed: \(error.localizedDescription, privacy: .public)")
         }
@@ -649,9 +656,11 @@ extension StudioViewModel {
 
     /// Waits for power. It writes next to nothing, so it needs no room on the disk. False once stopped.
     private func hasPowerToReadSlides() async -> Bool {
+        if let hadPower = slidePaperPass.hadPower, ContinuousClock.now - hadPower < .seconds(30) { return !Task.isCancelled }
         while !ScheduledTaskWakeKeeper.isOnPower || ProcessInfo.processInfo.isLowPowerModeEnabled {
             guard (try? await Task.sleep(for: AutomaticSlideCapture.waitForRoom)) != nil else { return false }
         }
+        slidePaperPass.hadPower = ContinuousClock.now
         return !Task.isCancelled
     }
 }

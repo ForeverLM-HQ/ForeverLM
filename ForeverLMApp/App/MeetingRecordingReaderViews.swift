@@ -325,9 +325,7 @@ struct MeetingRecordingReaderView: View {
                 )
             }
         }
-        .task(id: "\(article.id)#\(vm.citedPapersRevision)") {
-            citedPapers = await vm.loadCitedPapers(forSourceID: article.id)
-        }
+        .readsCitedPapers(of: article.id, into: $citedPapers, vm: vm)
         .onChange(of: chatTimeTarget?.presentationKey) { _, _ in
             applyChatTimeTarget()
         }
