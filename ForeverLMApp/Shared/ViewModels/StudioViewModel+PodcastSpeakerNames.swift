@@ -38,6 +38,7 @@ final class PodcastSpeakerNamingService {
     private let runsPaidCleanup: Bool
     private let log = Logger(subsystem: "com.foreverlm", category: "PodcastSpeakerNaming")
     private var isDraining = false
+    private var hasRemovedNextAsSpeaker = false
 
     init(
         storage: StorageService,
@@ -113,6 +114,23 @@ final class PodcastSpeakerNamingService {
         return result
     }
 
+    /// Takes "NEXT" out as a speaker of the episodes that have it, looked for
+    /// once each time the app runs. No model is asked.
+    func removeNextAsSpeaker() async -> Set<String> {
+        guard !hasRemovedNextAsSpeaker else { return [] }
+        hasRemovedNextAsSpeaker = true
+        var changed: Set<String> = []
+        do {
+            for id in try await storage.performStoreWork({ try $0.podcastsWithNextAsSpeaker() }) {
+                guard !Task.isCancelled else { break }
+                if try await storage.removeNextAsSpeaker(sourceID: id) { changed.insert(id) }
+            }
+        } catch {
+            log.error("Taking NEXT out as a speaker failed: \(error.localizedDescription, privacy: .public)")
+        }
+        return changed
+    }
+
     private func recordFailure(of candidate: PodcastSpeakerNamingCandidate, _ error: Error) async {
         let message = error.localizedDescription
         let transient = PodcastTranscriptCleanupService.isRetryableFailure(message)
@@ -155,10 +173,9 @@ final class PodcastSpeakerNamingService {
             answer, validSpeakerIDs: Set(numbered), transcript: transcript, log: log
         ) else { throw UnreadableAnswer() }
 
-        let words = PodcastSpeakerNameInference.nameWords(
-            in: ([candidate.title, candidate.showName, transcript] + usual).joined(separator: "\n")
+        let names = PodcastSpeakerNameInference.borneOut(
+            found, title: candidate.title, showName: candidate.showName, transcript: transcript, usual: usual
         )
-        let names = found.filter { PodcastSpeakerNameInference.isMentioned($0.value, among: words) }
         let changed = try await storage.namePodcastSpeakers(
             sourceID: candidate.sourceID, names: names, expected: transcript
         )
@@ -193,6 +210,11 @@ extension StudioViewModel {
     /// Names queued episodes batch by batch, beside the other background work
     /// and within the daily background limit, until none is due.
     func runPodcastSpeakerNaming() async {
+        let relabelled = await podcastSpeakerNamingService.removeNextAsSpeaker()
+        if !relabelled.isEmpty {
+            await refreshLoadedSourcesAfterDerivedWrites(relabelled, rewrittenText: relabelled)
+            kickSourceEmbeddingIndexing()
+        }
         while !Task.isCancelled, await backgroundAISpendAllowed() {
             let result = await podcastSpeakerNamingService.drain()
             let named = Set(result.namedSourceIDs)
