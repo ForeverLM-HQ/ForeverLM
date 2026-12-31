@@ -1018,7 +1018,7 @@ struct ChatTranscriptPage: NSViewRepresentable {
     /// The page's web view: no Apple Intelligence badge on a selection, as in
     /// every chat web view, and the reply's three selection actions at the top
     /// of the right-click menu over selected words.
-    private final class PageWebView: WKWebView {
+    private final class PageWebView: WKWebView, OwnSelectionBar {
         @objc(allowsWritingToolsAffordance)
         var allowsWritingToolsAffordance: Bool { SharedWebKit.allowsWritingToolsAffordance(in: self) }
 

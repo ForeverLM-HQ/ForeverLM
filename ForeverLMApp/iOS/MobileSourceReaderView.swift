@@ -217,6 +217,7 @@ struct MobileSourceReaderView: View {
                 onListenFromHere: { passage in
                     Task { await audio.listen(fromPassage: passage, sourceID: source.id) }
                 },
+                onAskAboutSelection: { presentChat(selection: $0, chapterID: nil) },
                 find: find,
                 chrome: chrome,
                 onOpenCitedSource: { citedDestination = MobileCitedSourceDestination(source: $0) }
@@ -236,6 +237,7 @@ struct MobileSourceReaderView: View {
                 onListenFromHere: { passage in
                     Task { await audio.listen(fromPassage: passage, sourceID: source.id) }
                 },
+                onAskAboutSelection: { presentChat(selection: $0, chapterID: nil) },
                 find: find,
                 chrome: chrome,
                 onOpenCitedSource: { citedDestination = MobileCitedSourceDestination(source: $0) }

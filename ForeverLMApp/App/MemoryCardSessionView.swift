@@ -377,6 +377,7 @@ struct MemoryCardSessionView: View {
                 revealedBack(card)
             }
         }
+        .passageOrigin(PassageOrigin(sourceID: card.sourceID, place: "on a memory card"))
     }
 
     @ViewBuilder

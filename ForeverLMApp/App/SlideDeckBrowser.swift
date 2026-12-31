@@ -288,6 +288,12 @@ struct SlideDeckBrowser: View {
         }
         // Each slide's words start at their top.
         .id(slide.index)
+        .passageOrigin(PassageOrigin(
+            sourceID: article.id,
+            place: "slide \(shownIndex + 1) of \(slides.count)"
+                + (slide.timeSeconds.map { ", at \(YouTubeTranscriptTime.display($0))" } ?? ""),
+            isReader: true
+        ))
     }
 
     private var strip: some View {
