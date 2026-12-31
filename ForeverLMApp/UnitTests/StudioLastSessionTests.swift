@@ -181,15 +181,14 @@ struct StudioLastSessionTests {
         )
         #expect(withoutContent?.content == nil)
 
-        // An ordinary launch with one saved window leaves the window to
-        // SwiftUI, content included.
+        // An ordinary launch puts it back too.
         let ordinary = StudioWorkspaceWindowCoordinator()
         ordinary.armLastSessionRestore()
         let ordinaryState = StudioWindowState()
         ordinary.register(state: ordinaryState, window: window())
         defer { ordinary.unregister(state: ordinaryState) }
-        #expect(ordinaryState.pendingResumeContent == nil)
-        #expect(!ordinaryState.workspaceRestoreOverridesSceneSnapshot)
+        #expect(ordinaryState.pendingResumeContent == content)
+        #expect(ordinaryState.workspaceRestoreOverridesSceneSnapshot)
 
         // After Restart, the single window gets its layout and its content.
         StudioLastSessionStore.requestContentResume()
@@ -206,7 +205,7 @@ struct StudioLastSessionTests {
         #expect(UserDefaults.standard.object(forKey: StudioLastSessionStore.resumeContentKey) == nil)
 
         // Two saved windows on an ordinary launch: the arrangement comes
-        // back, as before, and nothing that was open does. (Distinct records:
+        // back with what was open. (Distinct records:
         // the store folds exact copies into one window.)
         let otherSnapshot = StudioWindowState.Snapshot(
             centerTabGroups: ["notebooks*", "reader*"],
@@ -222,7 +221,50 @@ struct StudioLastSessionTests {
         twoWindows.register(state: first, window: window())
         defer { twoWindows.unregister(state: first) }
         #expect(first.workspaceRestoreOverridesSceneSnapshot)
-        #expect(first.pendingResumeContent == nil)
+        #expect(first.pendingResumeContent == content)
+    }
+
+    @Test("the record holds the slide on screen, the side panes and the marks, and gives them back")
+    func recordHoldsTheView() throws {
+        let state = StudioWindowState()
+        state.readerArticleID = "talk"
+        let slide = SlideDeckRequest(sourceID: "talk", seconds: 812.5)
+        state.slidesOpen[UUID()] = slide
+        state.spaceDestinationKey = "deck:one"
+        state.noteViewMark("space:deck:one", "340.0")
+        state.centerTabGroups = try #require(StudioCenterTabGroups.fromPersisted(
+            ["reader*", "secondaryReader*"], leavingOut: StudioCenterTab.tabsNotRestarted
+        ))
+        let side = try #require(state.centerTabGroups.groups.firstIndex { $0.activeTab == .secondaryReader })
+        state.sideReaderSources[state.centerTabGroups.groups[side].id] = "paper"
+
+        let content = StudioWorkspaceWindowCoordinator.content(of: state)
+        let kept = try JSONDecoder().decode(StudioWindowContent.self, from: JSONEncoder().encode(content))
+        #expect(kept == content)
+        #expect(kept.slide == slide)
+        #expect(kept.spaceDestinationKey == "deck:one")
+        #expect(kept.layout == state.centerTabGroups.restartRepresentation)
+        #expect(kept.sidePanes?[side].sourceID == "paper")
+
+        let next = StudioWindowState()
+        next.resumeMarks(kept.marks ?? [:])
+        // Quit again before the list was looked at: its mark is still there.
+        #expect(next.marksForRestart["space:deck:one"] == "340.0")
+        #expect(next.takeResumedMark("space:deck:one") == "340.0")
+        #expect(next.takeResumedMark("space:deck:one") == nil)
+    }
+
+    @Test("Back returns to the Reader that was left, not a new one")
+    func backReturnsToTheSameReader() {
+        let state = StudioWindowState()
+        state.showInReader("talk", shareKey: "talk")
+        let talk = state.readerPanel
+        state.showInReader("paper", shareKey: "paper")
+        #expect(state.readerPanel.id != talk.id)
+        #expect(state.keptReaderPanels.map(\.id) == [talk.id])
+        #expect(state.navigateReaderBack { _ in true } == "talk")
+        #expect(state.readerPanel == talk)
+        #expect(state.readerBackVisits.isEmpty)
     }
 
     @Test("the capture names what each window shows only when asked")

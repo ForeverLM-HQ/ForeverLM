@@ -421,6 +421,11 @@ struct SpaceBrowseView: View {
     let onNewPage: () -> Void
     let onLink: (ArtifactSection) -> Void
     let onNewSpace: () -> Void
+    /// False for a place kept behind the one shown (`KeptPlaces`): it takes
+    /// nothing asked of the window, goes nowhere, and lists what it last did.
+    var isInFront = true
+    @State private var lastItems = LastItems()
+    private final class LastItems { var items: [SpaceItem]? }
 
     @WindowStorage(Prefs.Space.layout, default: SpaceLayout.list) private var layout: SpaceLayout
     @WindowStorage(Prefs.Space.sort, default: SpaceSort.standard) private var sort: SpaceSort
@@ -497,11 +502,28 @@ struct SpaceBrowseView: View {
             SpacePlanPage()
                 .environment(\.spacePlaceNamedBySidebar, !showsPlaceMenu)
         } else if let deckID = destination.deckID, let deck = vm.shownLibraryDeck(deckID) {
-            LibraryDeckPage(deck: deck, showDecks: { onSelectPlace(.slides) })
+            LibraryDeckPage(deck: deck, showDecks: {
+                onSelectPlace(.slides)
+                windowState?.returnToSpacePlace(SpaceDestination.slides.key)
+            }, paneTabIsInFront: isInFront)
                 .id(deck.id)
         } else {
             placeList
         }
+    }
+
+    /// What the place chooses from. Behind another place it is what was read
+    /// last, so a change to the library reads the catalog once, not once a
+    /// place kept.
+    private var catalogItems: [SpaceItem] {
+        if !isInFront, let last = lastItems.items { return last }
+        let items = switch destination {
+        case .chats: SpaceCatalog.chatItems(vm: vm)
+        case .slides: SpaceCatalog.deckItems(vm: vm) + SpaceCatalog.storyItems(vm: vm)
+        default: SpaceCatalog.items(vm: vm, images: listsImages ? images : [])
+        }
+        lastItems.items = items
+        return items
     }
 
     @ViewBuilder
@@ -509,11 +531,7 @@ struct SpaceBrowseView: View {
         // Chats lists the chats and nothing else, and no other place lists one.
         // Slides lists the decks and the stories alone, so a page saved meanwhile
         // neither builds the catalog for it nor draws it again.
-        let all = switch destination {
-        case .chats: SpaceCatalog.chatItems(vm: vm)
-        case .slides: SpaceCatalog.deckItems(vm: vm) + SpaceCatalog.storyItems(vm: vm)
-        default: SpaceCatalog.items(vm: vm, images: listsImages ? images : [])
-        }
+        let all = catalogItems
         let inPlace = all.filter { lists($0) }
         // Read once for the whole list: the notebook filter asks for every
         // notebook's id, and asking per item rebuilt the notebook list for
@@ -596,7 +614,7 @@ struct SpaceBrowseView: View {
         // taken first and then cleared with the place that was left, so the
         // link landed on the grid (product owner, 2026-12-26: "it doesn't open
         // the correct thing right away; it just goes to concept").
-        .onChange(of: PlaceAsk(destination: destination, conceptCardID: windowState?.conceptViewerNextCardID), initial: true) { old, new in
+        .onChange(of: PlaceAsk(destination: destination, conceptCardID: windowState?.conceptViewerNextCardID, isInFront: isInFront), initial: true) { old, new in
             if old.destination != new.destination {
                 scope = .all
                 conceptSourcesChosen = []
@@ -610,12 +628,12 @@ struct SpaceBrowseView: View {
         .onChange(of: drawn) { _, drawn in
             selection.keep(only: Set(drawn))
         }
-        .onChange(of: isMissingPlace, initial: true) { _, isMissing in
+        .onChange(of: isInFront && isMissingPlace, initial: true) { _, isMissing in
             if isMissing { onSelectPlace(.all) }
         }
         // A list shown is a Recents entry, as a page opened is; one gone
         // since (deleted here or elsewhere) shows All instead.
-        .onChange(of: destination.spaceListID, initial: true) { _, id in
+        .onChange(of: isInFront ? destination.spaceListID : nil, initial: true) { _, id in
             guard let id else { return }
             if vm.spaceLists.list(id) == nil {
                 onSelectPlace(.all)
@@ -624,7 +642,7 @@ struct SpaceBrowseView: View {
             }
         }
         // A deck shown draws its own page; one gone since shows the others.
-        .onChange(of: destination.deckID, initial: true) { _, id in
+        .onChange(of: isInFront ? destination.deckID : nil, initial: true) { _, id in
             if id != nil { onSelectPlace(.slides) }
         }
         .spaceListRenameAlert($renamingList)
@@ -700,7 +718,7 @@ struct SpaceBrowseView: View {
         }
         // A picture dropped on a pane opens once Images has read its files.
         .onChange(of: "\(windowState?.imageAsk ?? "")|\(images.count)", initial: true) { _, _ in
-            guard destination == .images, let asked = windowState?.imageAsk,
+            guard isInFront, destination == .images, let asked = windowState?.imageAsk,
                   let group = images.first(where: { $0.imageID == asked }) else { return }
             windowState?.imageAsk = nil
             openedImage = group
@@ -816,6 +834,7 @@ struct SpaceBrowseView: View {
                 }
             }
             .spacePlaceColumn()
+            .remembersScroll("space:\(destination.key)")
             // Room under the last row for the selection bar.
             .padding(.bottom, selected.isEmpty ? 0 : 64)
         }
@@ -845,7 +864,7 @@ struct SpaceBrowseView: View {
     /// once Concepts is the place on screen. The filters that could leave it
     /// out of the walk are cleared, so the arrows start from it.
     private func takeRequestedConceptCard() {
-        guard destination == .animations, let windowState, let cardID = windowState.conceptViewerNextCardID else { return }
+        guard isInFront, destination == .animations, let windowState, let cardID = windowState.conceptViewerNextCardID else { return }
         windowState.conceptViewerNextCardID = nil
         if conceptCardID == nil { conceptSourcesChosen = [] }
         conceptCardID = cardID
@@ -855,13 +874,14 @@ struct SpaceBrowseView: View {
     /// show, and in a window that remembered it as Concepts, the place is Slides
     /// (product owner, 2026-12-30: "we also don't need concepts anymore").
     private func leaveConceptsWithoutCard() {
-        if destination == .animations, conceptCardID == nil, vm.activeTeamID == nil { onSelectPlace(.slides) }
+        if isInFront, destination == .animations, conceptCardID == nil, vm.activeTeamID == nil { onSelectPlace(.slides) }
     }
 
     /// The place this list shows and the concept card asked for in it.
     private struct PlaceAsk: Equatable {
         let destination: SpaceDestination
         let conceptCardID: String?
+        let isInFront: Bool
     }
 
     /// What the one-card view walks, to tell when the card on screen has

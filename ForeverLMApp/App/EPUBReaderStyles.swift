@@ -469,7 +469,22 @@ enum EPUBReaderStyles {
         }
         function reveal(element) {
             var top = element.getBoundingClientRect().top + scrollTop();
+            followed.push({ top: scrollTop(), width: window.innerWidth, at: position() });
+            try { window.webkit.messageHandlers.bookPosition.postMessage({ followedLink: true }); } catch (e) {}
             window.scrollTo(0, Math.max(0, top - START_MARGIN));
+        }
+        // Where each link followed was, for Reader Back.
+        var followed = [];
+        function goBack() {
+            var place = followed.pop();
+            if (!place) { return false; }
+            noteUserScroll();
+            if (place.width === window.innerWidth || !place.at) {
+                window.scrollTo(0, place.top);
+            } else {
+                pinTo(chapterID(place.at.index), place.at.fraction, 'resume');
+            }
+            return true;
         }
         document.addEventListener('click', function(event) {
             if (event.defaultPrevented || event.button !== 0
@@ -491,6 +506,7 @@ enum EPUBReaderStyles {
                 if (pinTimer) { clearTimeout(pinTimer); pinTimer = null; }
                 pin = null;
             },
+            back: goBack,
             open: function(href) {
                 var target = linkTarget(href);
                 if (!target) { return false; }

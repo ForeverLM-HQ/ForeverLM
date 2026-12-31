@@ -395,7 +395,7 @@ struct StudioView: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .background(Color(nsColor: .windowBackgroundColor))
         } else {
-            SourceReaderPanel()
+            StudioReaderStack()
         }
     }
 
@@ -427,16 +427,18 @@ struct StudioView: View {
     /// (`StudioWindowState.goBackInPlaces`): the chat, asked of this window's
     /// session store as the rail asks, and the source, through
     /// `selectArticle` without revealing the Reader — the panes put back
-    /// already say what is in front.
+    /// already say what is in front — and the canvas, each as it was left.
     private func reopenPlaceContent(_ place: StudioWindowPlace) {
         let shown = place.identity
         if let sessionID = shown.chatSessionID, sessionID != windowState.chatSessionID {
             studioAssistantSessions.requestOpen(sessionID: sessionID)
         }
-        if let sourceID = shown.readerArticleID, sourceID != windowState.readerArticleID,
-           vm.articlesById[sourceID] != nil {
-            Task { await vm.selectArticle(sourceID, in: windowState) }
+        if let sourceID = shown.readerArticleID, vm.articlesById[sourceID] != nil {
+            let moves = sourceID != windowState.readerArticleID
+            windowState.returnToReader(of: place)
+            if moves { Task { await vm.selectArticle(sourceID, in: windowState, returning: true) } }
         }
+        if let canvasID = shown.canvasID { vm.returnToCanvas(canvasID, in: windowState) }
     }
 
     private var dockedChatPanel: some View {
@@ -813,8 +815,8 @@ struct StudioView: View {
     }
 
     @MainActor
-    /// Puts back what this window showed before a relaunch the app started
-    /// itself (`StudioWorkspaceWindowCoordinator.prepareForRelaunch`). Each
+    /// Puts back what this window showed when the app last quit
+    /// (`StudioWorkspaceWindowCoordinator.seedLastSessionIfNeeded`). Each
     /// piece goes the way a click would: the chat is asked of this window's
     /// session store, which resumes it as the rail does; the doc waits for the
     /// Docs canvas to mount; the source goes through `selectArticle` once the
@@ -838,21 +840,73 @@ struct StudioView: View {
         if let artifactID = content.artifactID {
             windowState.openArtifactID = artifactID
         }
+        resumePlaces(content)
         guard let sourceID = content.readerSourceID else { return }
         Task {
-            // Awaited by polling rather than by `ensureInitialQueueLoaded`,
-            // which the launch task owns: a second caller would start a
-            // second load. Bounded so a library that never finishes loading
-            // cannot leave this running.
-            let clock = ContinuousClock()
-            let deadline = clock.now + .seconds(30)
-            while !vm.hasCompletedInitialQueueLoad, clock.now < deadline {
-                try? await Task.sleep(for: .milliseconds(100))
-            }
+            await waitForLibrary()
             // A source removed on another Mac in between is simply not there.
             guard vm.articlesById[sourceID] != nil else { return }
+            windowState.slideDeckToOpen = content.slide
             await vm.selectArticle(sourceID, in: windowState)
             windowState.sidebarSelectedSourceIDs = [sourceID]
+        }
+    }
+
+    /// The rest of a restart: the panes with their side panes, the place in
+    /// the Space, the course, the plugin and the canvas, and the marks views
+    /// take up as they come on screen (`StudioWindowState.takeResumedMark`).
+    private func resumePlaces(_ content: StudioWindowContent) {
+        windowState.resumeMarks(content.marks ?? [:])
+        if let layout = content.layout,
+           let groups = StudioCenterTabGroups.fromPersisted(layout, leavingOut: StudioCenterTab.tabsNotRestarted) {
+            // Before the panes are: a side pane reads what it shows as it is built.
+            if let side = content.sidePanes, side.count == groups.groups.count {
+                for (group, pane) in zip(groups.groups, side) {
+                    windowState.sideReaderSources[group.id] = pane.sourceID
+                    windowState.sideBrowserPages[group.id] = pane.page
+                    if let sessionID = pane.chatSessionID, !Prof.isSessionID(sessionID) {
+                        comparisonChats.store(forPane: group.id).requestOpen(sessionID: sessionID)
+                    }
+                }
+            }
+            windowState.centerTabGroups = groups
+        }
+        if let index = content.fullScreenPane, windowState.centerTabGroups.groups.indices.contains(index) {
+            windowState.fullScreenGroupID = windowState.centerTabGroups.groups[index].id
+        }
+        if let page = content.pluginPage.flatMap(PluginPage.init(rawValue:)) { windowState.pluginsLocation = .plugin(page) }
+        Task { await resumeLibraryPlaces(content) }
+    }
+
+    /// The places of a restart that name something in the library, each once
+    /// that is read: opened before, a deck not read yet counts as one deleted.
+    private func resumeLibraryPlaces(_ content: StudioWindowContent) async {
+        guard content.spaceDestinationKey != nil || content.coursePageID != nil || content.canvas != nil else { return }
+        await waitForLibrary()
+        if let courseID = content.coursePageID, windowState.coursePageID == nil { windowState.coursePageID = courseID }
+        if let canvas = content.canvas, windowState.centerTabGroups.groups.contains(where: { $0.openTabs.contains(.knowledgeMap) }) {
+            var view = KnowledgeMapViewport()
+            view.center = (canvas.x, canvas.y)
+            view.span = (canvas.width, canvas.height)
+            vm.returnToCanvas(canvas.id, in: windowState, at: view)
+        }
+        guard let key = content.spaceDestinationKey else { return }
+        let visitID = windowState.spaceVisitID
+        if let deckID = SpaceDestination(key: key).deckID {
+            for _ in 0..<100 where vm.shownLibraryDeck(deckID) == nil { try? await Task.sleep(for: .milliseconds(100)) }
+        }
+        // Not over a place chosen meanwhile.
+        if windowState.spaceVisitID == visitID { windowState.spaceDestinationKey = key }
+    }
+
+    /// Awaited by polling rather than by `ensureInitialQueueLoaded`, which the
+    /// launch task owns: a second caller would start a second load. Bounded so
+    /// a library that never finishes loading cannot leave this running.
+    private func waitForLibrary() async {
+        let clock = ContinuousClock()
+        let deadline = clock.now + .seconds(30)
+        while !vm.hasCompletedInitialQueueLoad, clock.now < deadline {
+            try? await Task.sleep(for: .milliseconds(100))
         }
     }
 
@@ -1946,8 +2000,9 @@ private struct StudioSideChatPane: View {
             acceptsGlobalNavigationRequests: false
         )
         // The pane took a chat the page's card may hold.
-        .onChange(of: store.activeSessionID) { _, sessionID in
+        .onChange(of: store.activeSessionID, initial: true) { _, sessionID in
             if let sessionID { pageSideChat.releaseChat(sessionID) }
+            if let paneGroupID { windowState.sideChatSessions[paneGroupID] = sessionID }
         }
     }
 }
@@ -1961,10 +2016,12 @@ private struct StudioSideReaderPane: View {
     @Environment(\.studioPaneGroupID) private var paneGroupID
 
     var body: some View {
-        SourceReaderPanel(
-            overrideArticleId: paneGroupID.flatMap { windowState.sideReaderSources[$0] },
-            isSecondaryReader: true
-        )
+        KeptPlaces(place: paneGroupID.flatMap { windowState.sideReaderSources[$0] } ?? "") { sourceID, _ in
+            SourceReaderPanel(
+                overrideArticleId: sourceID.isEmpty ? nil : sourceID,
+                isSecondaryReader: true
+            )
+        }
     }
 }
 
@@ -1985,6 +2042,7 @@ private struct StudioSideBrowserPane: View {
     }
 
     private func firstPage(for paneID: UUID) -> URL? {
+        if let page = windowState.sideBrowserPages[paneID] { return page }
         let from = windowState.splitFromPane[paneID]
         let browser = from.flatMap { BrowserWorkspace.existing(forSidePane: $0) }
             ?? BrowserWorkspace.existing(forWindow: windowState.id)

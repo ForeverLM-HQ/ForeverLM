@@ -371,6 +371,12 @@ final class ReaderBookNavigationBridge: ObservableObject {
     /// Whether the reader can turn a page (a PDF the learner may rotate), for
     /// the ⋯ menu's Rotate Page items.
     @Published private(set) var canTurnPage = false
+    /// Whether a link inside the document was followed and can be gone back
+    /// from.
+    @Published private(set) var canReturnFromLink = false
+    /// Where each followed link was, the latest last. A step answers false
+    /// when the page it belongs to is gone.
+    private var linkReturns: [() -> Bool] = []
     private var navigateHandler: ((BookNavigationItem) -> Void)?
     private var goToPageHandler: ((Int) -> Void)?
     private var turnPageHandler: ((Int) -> Void)?
@@ -401,6 +407,26 @@ final class ReaderBookNavigationBridge: ObservableObject {
             canTurnPage = turnPage != nil
         }
         turnPageHandler = turnPage
+    }
+
+    /// A link inside the document was followed; `goBack` returns to where it was.
+    func followedLink(goBack: @escaping () -> Bool) {
+        linkReturns.append(goBack)
+        canReturnFromLink = true
+    }
+
+    /// Reader Back over a followed link. False when there is none.
+    func returnFromLink() -> Bool {
+        defer { if canReturnFromLink == linkReturns.isEmpty { canReturnFromLink = !linkReturns.isEmpty } }
+        while let goBack = linkReturns.popLast() {
+            if goBack() { return true }
+        }
+        return false
+    }
+
+    func forgetFollowedLinks() {
+        linkReturns = []
+        if canReturnFromLink { canReturnFromLink = false }
     }
 
     func clear() {

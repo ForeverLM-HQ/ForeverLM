@@ -460,6 +460,15 @@ struct YouTubeVideoReaderView: View {
             exitTheaterMode()
             openRequestedSlideDeck()
         }
+        // Video only and no transcript come back after a restart.
+        .onChange(of: windowState.resumeRevision, initial: true) { _, _ in
+            guard let layout = windowState.takeResumedMark("video:\(article.id)") else { return }
+            isTheaterMode = layout == "theater"
+            isTranscriptHidden = layout == "video"
+        }
+        .onChange(of: isTheaterMode ? "theater" : isTranscriptHidden ? "video" : nil) { _, layout in
+            windowState.noteViewMark("video:\(article.id)", layout)
+        }
         .onChange(of: windowState.slideDeckToOpen, initial: true) { _, _ in
             openRequestedSlideDeck()
         }

@@ -326,6 +326,9 @@ final class KnowledgeMapModel {
     /// Whether the shortcuts popover shows: the keyboard button, or ? on the plane.
     var showsShortcuts = false
     var viewport = KnowledgeMapViewport()
+    /// The view the canvas's page goes to once it has its cards, instead of
+    /// the whole canvas (`StudioViewModel.returnToCanvas`).
+    @ObservationIgnored var returnView: KnowledgeMapViewport?
     /// Where a note is being written, in world space, while the composer shows.
     var pendingNote: (x: Double, y: Double)?
     /// The renderer's last error, shown in place of the map.
