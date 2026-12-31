@@ -772,7 +772,7 @@ extension MCPDataStore {
                 id: "billing.claude_limits",
                 pane: "AI Usage › Spending",
                 title: "Claude limits",
-                detail: "The learner's monthly limits on what Claude models may cost on their own Anthropic keys stored at OpenRouter, each as \"dollars@renewal day\": [\"40@1\", \"40@15\"] is $40 a calendar month and $40 from each 15th to the next. Every Claude call counts against every limit, because OpenRouter doesn't say which key paid. A call that could pass a limit is refused, and no other key or model is charged instead. Only Claude calls count, at what each was charged, from ForeverLM on every device; it can't see the Anthropic keys used elsewhere. Pass the whole list; [] turns the limits off. It changes what the account may spend, so ask the learner before setting it.",
+                detail: "The learner's monthly limits on what Claude models may cost on their own Anthropic keys stored at OpenRouter, each as \"dollars@renewal day\": [\"40@1\", \"40@15\"] is $40 a calendar month and $40 from each 15th to the next. Every Claude call counts against every limit, because OpenRouter doesn't say which key paid. Once a limit is reached Claude calls are refused, so the last ones before it can end somewhat above it, and no other key or model is charged instead. Only Claude calls count, at what each was charged, from ForeverLM on every device; it can't see the Anthropic keys used elsewhere. Pass the whole list; [] turns the limits off. It changes what the account may spend, so ask the learner before setting it.",
                 reach: .account,
                 kind: .stringList,
                 preferenceKeys: [Prefs.Spend.claudeLimits.name, Prefs.Spend.claudeReadings.name],
