@@ -129,6 +129,15 @@ struct PodcastSpeakerNamesTests {
         #expect(!PodcastSpeakerNameInference.isValidPersonName("NEXT"))
     }
 
+    @Test("A private feed's subscriber isn't one of its speakers")
+    func subscriberIsNoSpeaker() {
+        let feed = "The Drive - Private Subscriber Feed (🔓 for Robin Vale)"
+        #expect(PodcastSpeakerNameInference.withoutSubscriber(feed) == "The Drive - Private Subscriber Feed")
+        #expect(PodcastSpeakerNameInference.borneOut(
+            ["SPEAKER_1": "Robin Vale"], title: "AMA 76", showName: feed, transcript: "[SPEAKER_1]\nHow are you doing?"
+        ).isEmpty)
+    }
+
     @Test("A usual speaker nobody names counts only when no other show has them")
     func usualSpeakersAreTheShowsOwn() async throws {
         let (storage, root) = try PodcastTranscriptAuditDrainTests.makeStorage("usual-speakers")
