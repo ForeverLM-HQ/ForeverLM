@@ -26,12 +26,13 @@ struct TalkPart: Equatable, Sendable {
 
     // MARK: Cutting a talk up
 
-    /// A part ends at the first new slide after this many sentences or words,
-    private static let sentencesPerPart = 60
-    private static let wordsPerPart = 1_200
+    /// A part ends at the first new slide after this many sentences or words: few enough that
+    /// a weak model writes them all down instead of summing up,
+    private static let sentencesPerPart = 35
+    private static let wordsPerPart = 700
     /// and wherever it is after this many.
-    private static let mostSentences = 100
-    private static let mostWords = 2_000
+    private static let mostSentences = 60
+    private static let mostWords = 1_200
 
     /// The parts of a source's text. None where it has no slides or no times.
     static func parts(of content: String) -> [TalkPart] {
@@ -90,27 +91,28 @@ struct TalkPart: Equatable, Sendable {
     - The numbers before a point are the sentences it covers, together with the lines under it: one sentence (12) or a few in a row (12-14). At most 6.
     - Every sentence belongs to a point, in order, none skipped. Go from the first number to the last.
     - Keep all the content: every claim, name, number, example, aside and question. Leave out only fillers, repetitions and false starts. The result is about half as long as the transcript. It is not a summary.
+    - Never say a thing twice: a line under a point adds to the point, it does not repeat it.
     - Put what supports a point under it, with "- ". For a detail of a supporting line, use two spaces and "- ". A point that needs no support stands alone.
     - Start a new point where the slide changes. Never join sentences from two slides in one point.
     - Say it directly ("Mitochondria move", not "The speaker says that mitochondria move"). Keep the speaker's own terms, and "I" and "we" where it is about what they did.
     - Add nothing that was not said. Correct a word only when the captions clearly misheard it.
     - Write in the language of the transcript. No headings, no bold, no introduction.
 
-    Example. Transcript:
-    1 So what we did is we took these cells and we exercised the mice for about two weeks.
-    2 And the first thing we saw, which was really surprising to us, is that the mitochondria got longer.
-    3 They got about 30% longer actually.
+    Example, about something else. Transcript:
+    1 So what we did is we put these new shelves in the bakery for about two weeks.
+    2 And the first thing we saw, which was really surprising to us, is that the customers stayed longer.
+    3 They stayed about 30% longer actually.
     # new slide
     4 Now why would that happen?
-    5 One idea is that fusion goes up, because you need to share the proteins.
-    6 The other idea is that fission goes down.
+    5 One idea is that they see more bread, because you know, the shelves are lower.
+    6 The other idea is that the queue moves slower.
 
     Answer:
-    1-3 After two weeks of exercise, the mice's mitochondria got longer
+    1-3 With new shelves in the bakery for two weeks, customers stayed longer
     - by about 30%, which was a surprise
     4-6 Why would that happen? There are two ideas
-    - fusion goes up, because proteins need to be shared
-    - fission goes down
+    - they see more bread, because the shelves are lower
+    - the queue moves slower
     """
 
     var request: String {
@@ -133,6 +135,11 @@ struct TalkPart: Equatable, Sendable {
     private static let mostWordsKept = 0.95
     private static let leastWordsShared = 0.40
     private static let leastWordsFromTalk = 0.60
+
+    /// The same for a single point, against the sentences it covers and two on either
+    /// side. By hand none is under 0.5, and one in forty of the long ones is under 0.3.
+    private static let leastWordsFromSentences = 0.5
+    private static let leastWordsOfLongPoint = 0.3
 
     private struct Draft {
         let from: Int
@@ -207,6 +214,8 @@ struct TalkPart: Equatable, Sendable {
             guard shared / Double(writtenLong.count) >= Self.leastWordsFromTalk else { throw Unusable(reason: "it says things that were not said") }
         }
 
+        try checkEach(drafts)
+
         let numbers = Self.numbers(said), writtenNumbers = Self.numbers(written)
         let lost = numbers.subtracting(writtenNumbers)
         guard lost.count <= max(2, numbers.count / 4) else { throw Unusable(reason: "numbers are missing") }
@@ -214,6 +223,34 @@ struct TalkPart: Equatable, Sendable {
         let hasSpelledNumbers = !Self.numberWords.isDisjoint(with: said.lowercased().split { !$0.isLetter }.map(String.init))
         let added = writtenNumbers.subtracting(numbers).filter { $0.count > 1 }
         guard added.isEmpty || (hasSpelledNumbers && added.count <= 3) else { throw Unusable(reason: "it has numbers that were not said") }
+    }
+
+    /// The whole can pass while one point is made up (a model once gave the example of the
+    /// instructions as an answer), sums up a minute in a line, or says everything twice.
+    private func checkEach(_ drafts: [Draft]) throws {
+        var long = 0, thin = 0, lines = 0, repeated = 0
+        for draft in drafts {
+            let own = sentences[(draft.from - 1)...(draft.to - 1)].map(\.text).joined(separator: " ")
+            let around = sentences[max(0, draft.from - 3)..<min(sentences.count, draft.to + 2)].map(\.text).joined(separator: " ")
+            let words = Self.longWords(draft.text)
+            if words.count >= 4, Double(words.intersection(Self.longWords(around)).count) < Self.leastWordsFromSentences * Double(words.count) {
+                throw Unusable(reason: "a point says what its sentences do not")
+            }
+            let ownWords = Self.wordCount(own)
+            if ownWords >= 40 {
+                long += 1
+                if Double(Self.wordCount(draft.text)) < Self.leastWordsOfLongPoint * Double(ownWords) { thin += 1 }
+            }
+            let head = Self.longWords(draft.point.text)
+            for line in draft.point.under {
+                let words = Self.longWords(line.text)
+                guard !words.isEmpty else { continue }
+                lines += 1
+                if Double(words.intersection(head).count) >= 0.8 * Double(words.count) { repeated += 1 }
+            }
+        }
+        guard thin <= max(1, long / 6) else { throw Unusable(reason: "\(thin) points sum up what was said") }
+        guard repeated <= max(1, lines / 5) else { throw Unusable(reason: "\(repeated) lines repeat the point above them") }
     }
 
     /// "12-14 text", also as "[12-14] text" or "12–14: text".
@@ -371,7 +408,7 @@ struct TalkPointsProgress: Sendable {
 extension StudioViewModel {
     /// About twenty requests a minute are allowed, for everything in the app.
     private static let talkPointsPace: Duration = .seconds(12)
-    private static let triesPerTalkPart = 4
+    private static let triesPerTalkPart = 8
     /// Requests to a model have no time limit of their own, and a free one can stay silent
     /// for good: the very first request had no answer after seven minutes. Then another
     /// is asked.
