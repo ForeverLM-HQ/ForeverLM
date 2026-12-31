@@ -782,11 +782,35 @@ struct SettingsPapersSection: View {
     }
 }
 
+/// Settings › Background › Talks: what background work does for a talk with slides.
+struct SettingsTalksSection: View {
+    @PreferenceStorage(Prefs.Readers.writesTalkPoints)
+    private var writesTalkPoints: Bool
+
+    var body: some View {
+        SettingsSection(title: "Talks") {
+            SettingsCard {
+                SettingsRow("Write what was said as points", detail: "Under the slides of YouTube talks. OpenRouter's free models write them, a few hundred requests a day, and may keep what they are sent. Meetings are never sent.") {
+                    Toggle("Write what was said as points", isOn: $writesTalkPoints)
+                        .labelsHidden()
+                        .toggleStyle(.switch)
+                        .accessibilityIdentifier("settings.talks.writePoints")
+                }
+                .settingsFocusRow(.talksWritePoints)
+                .onChange(of: writesTalkPoints) { _, on in
+                    if on { AppModelBridge.studio?.writeTalkPointsSoon() }
+                }
+            }
+        }
+    }
+}
+
 /// One setting a learner can be sent to by name, from outside Settings (AI
 /// Usage › Activity's Turn off…). The pane scrolls to the row and washes it.
 enum SettingsRowID: String {
     case memoryDraftCards
     case papersReadReferences
+    case talksWritePoints
     case imagesQuizPictures
     case imagesNotebookCovers
     case driveTranscribeRecordings
@@ -795,7 +819,7 @@ enum SettingsRowID: String {
     /// The Settings pane the row is in; nil for a row on a plugin's page.
     var pane: SettingsPane? {
         switch self {
-        case .memoryDraftCards, .papersReadReferences: .aiBackgroundModels
+        case .memoryDraftCards, .papersReadReferences, .talksWritePoints: .aiBackgroundModels
         case .imagesQuizPictures, .imagesNotebookCovers: .aiImages
         case .driveTranscribeRecordings, .youTubeFormatTranscripts: nil
         }

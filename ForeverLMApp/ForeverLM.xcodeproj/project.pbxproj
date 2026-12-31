@@ -2130,6 +2130,7 @@
 		013F0A643BDFF0573B830F0C /* SlideDeckViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = 059ED24207399D4801353AF5 /* SlideDeckViews.swift */; };
 		316841ACCC3B0B361B2F09E9 /* SlideDecks.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2541D378A40AB0661B5D9F4E /* SlideDecks.swift */; };
 		86E92BBF7BC267D96ECD3C9E /* SlidePaperLinker.swift in Sources */ = {isa = PBXBuildFile; fileRef = 34C288FB9D17277A19BC2426 /* SlidePaperLinker.swift */; };
+		5A0C3E71B9D24F6681E7A212 /* TalkPointsWriter.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A0C3E71B9D24F6681E7A211 /* TalkPointsWriter.swift */; };
 		BF976882DA0B1BA9E8F15EC7 /* LibraryDeckStage.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1F24A761ADDB5414FA871F11 /* LibraryDeckStage.swift */; };
 		55F9234DC01CA15D9D296A63 /* LibraryDeckPage.swift in Sources */ = {isa = PBXBuildFile; fileRef = 309B63607B2DB322651F0671 /* LibraryDeckPage.swift */; };
 		D672BC3E38D64A7923C6E438 /* PurgeHandlingTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = ECC5066F120D120FE09C0732 /* PurgeHandlingTests.swift */; };
@@ -4911,6 +4912,7 @@
 		059ED24207399D4801353AF5 /* SlideDeckViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SlideDeckViews.swift; sourceTree = "<group>"; };
 		2541D378A40AB0661B5D9F4E /* SlideDecks.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SlideDecks.swift; sourceTree = "<group>"; };
 		34C288FB9D17277A19BC2426 /* SlidePaperLinker.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SlidePaperLinker.swift; sourceTree = "<group>"; };
+		5A0C3E71B9D24F6681E7A211 /* TalkPointsWriter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TalkPointsWriter.swift; sourceTree = "<group>"; };
 		1F24A761ADDB5414FA871F11 /* LibraryDeckStage.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LibraryDeckStage.swift; sourceTree = "<group>"; };
 		309B63607B2DB322651F0671 /* LibraryDeckPage.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LibraryDeckPage.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
@@ -6821,6 +6823,7 @@
 				059ED24207399D4801353AF5 /* SlideDeckViews.swift */,
 				2541D378A40AB0661B5D9F4E /* SlideDecks.swift */,
 				34C288FB9D17277A19BC2426 /* SlidePaperLinker.swift */,
+				5A0C3E71B9D24F6681E7A211 /* TalkPointsWriter.swift */,
 				1F24A761ADDB5414FA871F11 /* LibraryDeckStage.swift */,
 				309B63607B2DB322651F0671 /* LibraryDeckPage.swift */,
 				6A84BC883B8F97B0197E7B0B /* SlowFreeModelOffer.swift */,
@@ -10376,6 +10379,7 @@
 				013F0A643BDFF0573B830F0C /* SlideDeckViews.swift in Sources */,
 				316841ACCC3B0B361B2F09E9 /* SlideDecks.swift in Sources */,
 				86E92BBF7BC267D96ECD3C9E /* SlidePaperLinker.swift in Sources */,
+				5A0C3E71B9D24F6681E7A212 /* TalkPointsWriter.swift in Sources */,
 				BF976882DA0B1BA9E8F15EC7 /* LibraryDeckStage.swift in Sources */,
 				55F9234DC01CA15D9D296A63 /* LibraryDeckPage.swift in Sources */,
 				C8567F6E4533F8CBC52128E6 /* SlideFrameExtraction.swift in Sources */,
