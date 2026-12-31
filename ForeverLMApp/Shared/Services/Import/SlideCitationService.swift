@@ -2280,7 +2280,8 @@ actor SlideCitationService {
         // A paged article prints its range; an article-numbered one prints the number instead.
         let firstPage = (item["page"] as? String)?.nilIfBlank.map(BibliographicLocator.firstPage(of:))
             ?? (item["article-number"] as? String)?.nilIfBlank
-        let journal = (item["container-title"] as? [String])?.first
+        // Crossref keeps "Trends in Endocrinology &amp; Metabolism" with the mark as it is on a web page.
+        let journal = (item["container-title"] as? [String])?.first?.replacingOccurrences(of: "&amp;", with: "&")
         return ResolvedPaper(
             doi: doi,
             title: title,
