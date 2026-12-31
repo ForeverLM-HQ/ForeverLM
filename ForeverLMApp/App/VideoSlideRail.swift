@@ -80,11 +80,7 @@ struct VideoSlideRail: View {
         } label: {
             SlideDeckImage(slide: slide, maxPixel: 2 * Self.thumbWidth)
                 .frame(width: Self.thumbWidth, height: Self.thumbWidth * 9 / 16)
-                .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
-                .overlay {
-                    RoundedRectangle(cornerRadius: 6, style: .continuous)
-                        .strokeBorder(Color.primary.opacity(isCurrent ? 0.85 : 0.15), lineWidth: isCurrent ? 2 : 1)
-                }
+                .slideThumbMark(isCurrent: isCurrent)
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -98,5 +94,26 @@ struct VideoSlideRail: View {
         .accessibilityLabel("Slide \(number) of \(slides.count)")
         .accessibilityValue(slide.timeSeconds.map(YouTubeTranscriptTime.display) ?? "")
         .accessibilityAddTraits(isCurrent ? .isSelected : [])
+    }
+}
+
+extension View {
+    /// A small slide in a column or strip. The current one has a thick ring in the accent
+    /// colour around it, a gap apart, so it shows on white, dark and blue slides alike
+    /// (product owner, 2026-12-31: "make it clearer in the carousel which slide is selected").
+    /// The ring takes 5 of the 8 points between two slides and moves nothing.
+    func slideThumbMark(isCurrent: Bool) -> some View {
+        clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
+            .overlay {
+                RoundedRectangle(cornerRadius: 6, style: .continuous)
+                    .strokeBorder(Color.primary.opacity(0.15), lineWidth: 1)
+            }
+            .overlay {
+                if isCurrent {
+                    RoundedRectangle(cornerRadius: 11, style: .continuous)
+                        .strokeBorder(Color.accentColor, lineWidth: 3)
+                        .padding(-5)
+                }
+            }
     }
 }
