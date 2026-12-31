@@ -70,8 +70,8 @@ enum SlideFrameExtraction {
     /// worse copy of what the model already sees.
     struct SlideFrame: Equatable, Sendable {
         let index: Int
-        /// The representative (mid-run) capture time, which is where the stored image was
-        /// taken from.
+        /// The second the stored image was taken at, near the end of the slide's run
+        /// (`captureSeconds(for:scans:videoSeconds:)`).
         let timeSeconds: Double?
         /// Every stretch of the video during which this slide is on screen, from the sample
         /// runs it was detected in. A page the presenter cuts away from and back to collapses
@@ -106,8 +106,9 @@ enum SlideFrameExtraction {
     struct SlideRun: Equatable, Sendable {
         let startIndex: Int
         let endIndex: Int
-        /// Index sampled from the middle of the run, which avoids fade and build artifacts
-        /// at the edges.
+        /// The sample nearest the moment the run's picture is taken
+        /// (`captureSeconds(for:scans:videoSeconds:)`): its stand-in where no frame of the
+        /// video can be had.
         let representativeIndex: Int
         let hash: PerceptualHash
     }
@@ -188,6 +189,11 @@ enum SlideFrameExtraction {
     /// already 20 seconds, while a denser grid can put two samples inside 4. Expressing the
     /// floor in seconds keeps the filter meaning the same thing at either density.
     static let minimumStableSeconds: Double = 8
+    /// How long before the last sample of a run its picture is taken. The scan and the
+    /// capture may each settle on a frame up to a second from the one asked for, so the last
+    /// sample proves the slide was up only until a second before its time, and the capture
+    /// can land a second late.
+    static let captureLeadSeconds: Double = 2
 
     // MARK: - Detection
 
@@ -216,7 +222,8 @@ enum SlideFrameExtraction {
         func closeRun(endingAt end: Int) {
             let length = end - runStart + 1
             guard length >= requiredTiles else { return }
-            let representative = min(runStart + length / 2, end)
+            let lead = tileIntervalSeconds.map { $0 > 0 ? Int((captureLeadSeconds / $0).rounded()) : 0 } ?? 0
+            let representative = max(runStart, end - lead)
             runs.append(SlideRun(
                 startIndex: runStart,
                 endIndex: end,
@@ -231,6 +238,26 @@ enum SlideFrameExtraction {
         }
         closeRun(endingAt: hashes.count - 1)
         return runs
+    }
+
+    /// When the picture of a run's slide is taken: just before the run ends, when everything
+    /// the presenter adds to the slide is on it.
+    ///
+    /// A slide built up in small steps is one run, since no step reaches
+    /// `transitionDistance`, so a frame from the middle of it lacks whatever came later. In
+    /// one 53-run talk that was 15 slides, one of them a diagram whose arrows pointed at
+    /// labels not there yet. One whole sample before the end is too early as well: samples
+    /// are up to 10 seconds apart, and a conclusion is often up for less than two of them.
+    ///
+    /// The last storyboard sample of a video can be dated past its end, where there is no
+    /// frame to take; `videoSeconds` is the video's length, when known.
+    static func captureSeconds(for run: SlideRun, scans: [TileScan], videoSeconds: Double? = nil) -> Double? {
+        guard run.startIndex >= 0,
+              run.startIndex <= run.endIndex,
+              run.endIndex < scans.count,
+              let first = scans[run.startIndex].timeSeconds,
+              let last = scans[run.endIndex].timeSeconds else { return nil }
+        return max(first, min(last, videoSeconds ?? last) - captureLeadSeconds)
     }
 
     /// Which kept frame a frame about to be stored repeats, if any.
@@ -250,6 +277,66 @@ enum SlideFrameExtraction {
 
     static func isRepeat(_ hash: PerceptualHash, of kept: [PerceptualHash]) -> Bool {
         repeatIndex(hash, in: kept) != nil
+    }
+
+    /// The slides of a deck as its frames come in, one appearance at a time, each written to
+    /// `directory`.
+    ///
+    /// One page reaches this more than once whenever the presenter cuts away and back, or a
+    /// step of its build splits its run, so the frame being stored is what decides whether it
+    /// is new (`repeatIndex`).
+    struct SlideCollector {
+        private(set) var frames: [SlideFrame] = []
+        /// Appearances of a slide already kept.
+        private(set) var repeatCount = 0
+        private let directory: URL
+        /// The picture each slide has now.
+        private var pictures: [SlideDeckCutting.SlidePicture] = []
+        /// Every state of a slide seen, so one that comes back unfinished is still known.
+        private var seen: [(hash: PerceptualHash, frame: Int)] = []
+
+        init(directory: URL) {
+            self.directory = directory
+        }
+
+        /// Stores `image` as a new slide, or as an appearance of one already kept. A repeat
+        /// adds its window to the slide it repeats, so anything keyed to that slide (its
+        /// cited papers) is current every time it is on screen, and it takes that slide's
+        /// place, under the same number, when it shows more of it.
+        ///
+        /// A frame that will not hash is stored rather than dropped: keeping a possible
+        /// duplicate beats silently losing a slide.
+        mutating func add(_ image: CGImage, timeSeconds: Double?, window: SlideTimeWindow?) throws {
+            let picture = SlideDeckCutting.SlidePicture(image)
+            guard let hash = picture.hash,
+                  let same = SlideFrameExtraction.repeatIndex(hash, in: seen.map(\.hash)).map({ seen[$0].frame })
+            else {
+                let windows = window.map { [$0] } ?? []
+                frames.append(try stored(image, number: frames.count + 1, timeSeconds: timeSeconds, windows: windows))
+                pictures.append(picture)
+                if let hash = picture.hash { seen.append((hash, frames.count - 1)) }
+                return
+            }
+
+            repeatCount += 1
+            if let window { frames[same].windows.append(window) }
+            guard picture.isBetter(than: pictures[same]) else { return }
+            let old = frames[same].localImagePath
+            frames[same] = try stored(image, number: frames[same].index, timeSeconds: timeSeconds, windows: frames[same].windows)
+            pictures[same] = picture
+            seen.append((hash, same))
+            if old != frames[same].localImagePath {
+                try? FileManager.default.removeItem(atPath: StorageService.absoluteSourcePath(old))
+            }
+        }
+
+        private func stored(_ image: CGImage, number: Int, timeSeconds: Double?, windows: [SlideTimeWindow]) throws -> SlideFrame {
+            let url = directory.appendingPathComponent(SlideFrameExtraction.imageFilename(index: number, timeSeconds: timeSeconds))
+            try SlideFrameExtraction.writeJPEG(image, to: url)
+            return SlideFrame(
+                index: number, timeSeconds: timeSeconds, windows: windows, localImagePath: StorageService.relativeSourcePath(url.path)
+            )
+        }
     }
 
     /// Keeps the stored slide count sane on very long decks by thinning evenly across the
@@ -524,9 +611,10 @@ enum SlideFrameExtraction {
     }
 
     /// The second a slide's frame was taken at: the one its file name records
-    /// (`slide_013_000450s.jpg` → 450), which is the middle of the run the
-    /// slide was found in, not the moment it came on screen. A name without
-    /// one falls back to the middle of the slide's first window.
+    /// (`slide_013_000450s.jpg` → 450), which is near the end of the run the
+    /// slide was found in, or its middle in a deck taken before 2027, not the
+    /// moment it came on screen. A name without one falls back to the middle
+    /// of the slide's first window.
     static func capturedSeconds(of slide: YouTubeSlideFrameContext) -> Double? {
         if let seconds = SourceImageReference.SlideFramePath(pathOrURL: slide.imagePath)?.fileNameSeconds {
             return Double(seconds)
