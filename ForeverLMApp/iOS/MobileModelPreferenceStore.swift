@@ -74,8 +74,8 @@ actor MobileModelPreferenceStore {
     }
 
     /// The learner's monthly Claude limits and what Claude has cost, read before
-    /// a Claude request is built: `ManagedAI.rewrite` then refuses one that
-    /// could pass a limit.
+    /// a Claude request is built: `ManagedAI.rewrite` then refuses one
+    /// once a limit is reached.
     private func readClaudeLimits(for route: ResolvedAITextRoute) async throws {
         guard ClaudeSpendGuard.isClaude(route.model) else { return }
         let limits = (try await valueOrDefault(for: Prefs.Spend.claudeLimits) ?? []).compactMap(ClaudeSpendLimit.init(stored:))

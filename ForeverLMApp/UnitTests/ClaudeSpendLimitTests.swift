@@ -4,7 +4,7 @@ import Testing
 
 /// The learner's monthly limits on Claude: when a month of a limit starts, that
 /// only Claude calls add up to what that month has cost, on every device, and
-/// that a call which could pass a limit never leaves the device.
+/// that no call leaves the device once a limit is reached.
 @Suite("Claude spend limits", .serialized)
 struct ClaudeSpendLimitTests {
     private static func date(_ text: String) -> Date {
@@ -158,7 +158,7 @@ struct ClaudeSpendLimitTests {
         #expect(ClaudeSpendGuard.mostItCanCostUSD(body, model: "anthropic/claude-opus-5.5") < 0.2)
     }
 
-    @Test("A call that could pass a limit goes nowhere, and says so")
+    @Test("Once a limit is reached a call goes nowhere, and says so; until then it is sent")
     func refusal() throws {
         let claude = "anthropic/claude-opus-5.5"
         func send(_ model: String) throws -> URLRequest {
@@ -171,19 +171,21 @@ struct ClaudeSpendLimitTests {
             #expect(ManagedAI.blockedRouteError(for: try send(claude).url)?.code == ClaudeSpendGuard.errorCode)
             #expect(try send("x-ai/grok-4").url?.host == "openrouter.ai")
 
-            // $1 a call at most (50,000 tokens at $20 a million): room for one, not two.
-            gate.accept(ledger: [(Date(), 38.5)])
+            // Up to $1 a call (50,000 tokens at $20 a million), and calls under
+            // way: neither counts until it is spent.
+            gate.accept(ledger: [(Date(), 39.95)])
             #expect(try send(claude).url?.host == "openrouter.ai")
+            #expect(try send(claude).url?.host == "openrouter.ai")
+
+            // The answer that reaches the limit may end above it; the next is refused.
+            gate.finished(model: claude, costUSD: 0.1, paidByOwnKey: true)
             let second = try send(claude)
             let error = try #require(ManagedAI.blockedRouteError(for: second.url))
             #expect(error.code == ClaudeSpendGuard.errorCode)
-            #expect(error.message.contains("$40"))
+            #expect(error.message.contains("$40 Claude limit is reached"))
             #expect(second.value(forHTTPHeaderField: "Authorization") == nil)
             #expect(!AIBackupModels.shouldTryBackup(after: error))
 
-            // The first cost less than it could have, so the next one fits.
-            gate.finished(model: claude, costUSD: 0.1, paidByOwnKey: true)
-            #expect(try send(claude).url?.host == "openrouter.ai")
             #expect(!gate.settings.isPaused)
 
             // OpenRouter's own credits paid: Claude stops until the learner says.
