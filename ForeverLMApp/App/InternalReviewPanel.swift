@@ -631,6 +631,7 @@ struct InternalReviewPanelContent: View {
             )
         }
         .contentShape(Rectangle())
+        .passageOrigin(PassageOrigin(quote: { quoteIntoDraft($0) }))
         // A drop still lands anywhere over the chat, but only the composer says
         // so (`ReviewChatComposerDropTarget`). A pane-wide dashed outline would
         // name neither the payload nor the place to let go, and would light up in

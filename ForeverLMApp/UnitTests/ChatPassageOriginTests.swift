@@ -24,6 +24,28 @@ struct ChatPassageOriginTests {
         ))
     }
 
+    @Test("Words under a talk's slide name the slide beside their source")
+    func slideSelectionNamesItsPlace() {
+        let stored = ReaderSelectionExplanationRequest(
+            sourceID: "src-1", selectedText: "These are called numts",
+            contextTitle: "Energy and Tradeoffs, slide 13 of 50, at 10:45"
+        ).contextualContent(fallbackTitle: "Energy and Tradeoffs")
+        let passage = ChatPassageOrigin.parse(contextContent: stored)
+        #expect(passage?.sourceID == "src-1")
+        #expect(passage?.contextTitle == "Energy and Tradeoffs, slide 13 of 50, at 10:45")
+    }
+
+    @Test("Add to Chat stands over the words, under them at the top, and inside the window")
+    @MainActor
+    func selectionBarPlacement() {
+        let area = CGRect(x: 0, y: 0, width: 400, height: 300)
+        let size = CGSize(width: 120, height: 28)
+        let over = SelectionChatBar.barOrigin(over: CGRect(x: 100, y: 100, width: 100, height: 20), size: size, in: area)
+        #expect(over == CGPoint(x: 90, y: 128))
+        let under = SelectionChatBar.barOrigin(over: CGRect(x: 0, y: 275, width: 20, height: 20), size: size, in: area)
+        #expect(under == CGPoint(x: 8, y: 239))
+    }
+
     @Test("A multi-line selection keeps its lines and loses the quote dressing")
     func multiLineQuote() {
         let stored = "Selected passage:\n> first line\n>\n> third line\n\nContext: A paper"

@@ -533,7 +533,8 @@ extension View {
     /// `readerHighlightCard(for:)` goes; the two hang off separate views, so
     /// a side chat and a mark's card can be open at once.
     func readerSideChat(for sourceID: String) -> some View {
-        modifier(ReaderSideChatPresenter(sourceID: sourceID))
+        passageOrigin(PassageOrigin(sourceID: sourceID, isReader: true))
+            .modifier(ReaderSideChatPresenter(sourceID: sourceID))
     }
 }
 

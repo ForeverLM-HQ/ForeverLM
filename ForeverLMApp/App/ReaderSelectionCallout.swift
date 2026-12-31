@@ -632,15 +632,17 @@ enum ReaderSelectionCalloutJavaScript {
 
 /// The same bar, drawn over a `PDFView` or `NSTextView` where there is no DOM
 /// to inject into.
-private struct ReaderSelectionPill: View {
+struct ReaderSelectionPill: View {
+    var chatLabel = ReaderSelectionCallout.chatLabel
     var chatAction: () -> Void
     /// nil when the reader hosting the bar has no side chat to open.
     var sideChatAction: (() -> Void)?
-    var highlightAction: () -> Void
+    /// nil over words that are no source's own text (`SelectionChatBar`).
+    var highlightAction: (() -> Void)?
 
     var body: some View {
         HStack(spacing: 0) {
-            pill(ReaderSelectionCallout.chatLabel, systemImage: "text.bubble.fill", action: chatAction)
+            pill(chatLabel, systemImage: "text.bubble.fill", action: chatAction)
             // A hairline divider, matching the web bar: several targets, one object.
             if let sideChatAction {
                 divider
@@ -650,8 +652,10 @@ private struct ReaderSelectionPill: View {
                     action: sideChatAction
                 )
             }
-            divider
-            iconPill(ReaderSelectionCallout.highlightLabel, systemImage: "highlighter", action: highlightAction)
+            if let highlightAction {
+                divider
+                iconPill(ReaderSelectionCallout.highlightLabel, systemImage: "highlighter", action: highlightAction)
+            }
         }
         .background(Color.accentColor, in: Capsule())
         .shadow(color: .black.opacity(0.22), radius: 6, y: 2)

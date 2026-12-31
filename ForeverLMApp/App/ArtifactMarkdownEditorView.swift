@@ -275,7 +275,7 @@ struct ArtifactGroundingAttachment: Identifiable, Equatable {
 /// opened beside Chat or Reader. `WKWebView` otherwise contributes a large
 /// AppKit fitting width to the representable; SwiftUI then centers that width
 /// inside a narrower split and the page is clipped on both sides.
-final class ArtifactEditorWebView: WKWebView {
+final class ArtifactEditorWebView: WKWebView, OwnSelectionBar {
     enum HistoryAction: String {
         case undo
         case redo

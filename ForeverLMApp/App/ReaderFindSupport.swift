@@ -2121,7 +2121,7 @@ final class FindablePDFView: PDFView {
     }
 }
 
-class FindableTextView: NSTextView {
+class FindableTextView: NSTextView, OwnSelectionBar {
     weak var findState: ReaderFindState?
     var zoomInAction: (() -> Void)?
     var zoomOutAction: (() -> Void)?
