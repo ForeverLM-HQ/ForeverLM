@@ -3,6 +3,7 @@ import Network
 import OSLog
 
 #if os(macOS)
+import AppKit
 
 // MARK: - HTTP Types
 
@@ -385,6 +386,9 @@ final class LocalSiteHTTPServer {
         let contentRoot = URL(fileURLWithPath: StorageService.libraryRootPath, isDirectory: true)
         let http = MCPHTTPServer()
         http.route("*", "/") { request in
+            if let link = AppLinkHandoff.link(for: request, port: port) {
+                return await AppLinkHandoff.open(link)
+            }
             let answer = Self.response(to: request, port: port, contentRoot: contentRoot)
             return await Self.captioned(answer, for: request)
         }
@@ -473,6 +477,79 @@ final class LocalSiteHTTPServer {
             body: Data("<!doctype html><title>ForeverLM</title><p>\(text)</p>".utf8)
         )
     }
+}
+
+// MARK: - Links handed over by the website's opening page
+
+/// `http://127.0.0.1:<LocalSiteWebAddress.port>/open/<kind>/<id>`: opens in
+/// ForeverLM what `https://foreverlm.com/open/<kind>/<id>` names.
+///
+/// The browser pane inside a chat app drops every `foreverlm://` address, so
+/// the page at a foreverlm.com link could neither open the app nor offer a
+/// button that did (product owner, 2026-12-31: "clicking that open in
+/// foreverlm isn't even working"). Such a pane does show pages on this Mac, so
+/// the opening page goes here instead, and the app opens the link itself.
+///
+/// It does what a click on the web link does and nothing more: the kinds that
+/// page knows, the places inside a source it passes on, never an `action`.
+/// Only a page the learner's browser goes to counts, not a picture, frame or
+/// script on some other page, nor a page fetched ahead of a click.
+enum AppLinkHandoff {
+    static let kinds: Set<String> = ["source", "site", "doc", "notebook", "canvas"]
+    static let sourcePlaces = ["figure", "page", "q", "t"]
+
+    /// The web link a request asks to open, or nil when it asks for none.
+    static func link(for request: HTTPRequest, port: UInt16) -> URL? {
+        guard request.method == "GET",
+              LocalSiteWebAddress.isLoopbackHost(request.headers["host"], port: port),
+              request.headers["sec-purpose"] == nil, request.headers["purpose"] == nil,
+              ["document", nil].contains(request.headers["sec-fetch-dest"]?.lowercased()) else { return nil }
+        let parts = request.path.split(separator: "/", omittingEmptySubsequences: true).map(String.init)
+        guard parts.count == 3, parts[0] == "open", kinds.contains(parts[1]),
+              let id = parts[2].removingPercentEncoding?.trimmingCharacters(in: .whitespacesAndNewlines),
+              !id.isEmpty, id.count <= 200, !id.contains("/"),
+              var link = URLComponents(string: StudioEntityLink.webAddress(kind: parts[1], id: id)) else { return nil }
+        let query = request.queryParams
+        if parts[1] == "source" {
+            let places = sourcePlaces.compactMap { name in query[name].map { URLQueryItem(name: name, value: $0) } }
+            if !places.isEmpty { link.queryItems = places }
+        } else if let card = query["card"], card.count <= 1_000 {
+            // What a web link names after its `#`, which a browser never sends.
+            link.percentEncodedFragment = CanvasCardLink.encode(card)
+        }
+        return link.url
+    }
+
+    /// Opens the link the way macOS hands one over, which also brings back a
+    /// window when ForeverLM is only in the menu bar.
+    @MainActor
+    static func open(_ link: URL) async -> HTTPResponse {
+        let configuration = NSWorkspace.OpenConfiguration()
+        configuration.activates = true
+        NSWorkspace.shared.open([link], withApplicationAt: Bundle.main.bundleURL, configuration: configuration) { _, _ in }
+        return HTTPResponse(
+            status: 200,
+            statusText: HTTPResponse.statusText(for: 200),
+            headers: [
+                "Content-Type": "text/html; charset=utf-8",
+                "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'",
+                "Cache-Control": "no-store",
+                "Referrer-Policy": "no-referrer",
+                "X-Content-Type-Options": "nosniff",
+            ],
+            body: Data(openedPage.utf8)
+        )
+    }
+
+    /// What is left in the browser: it closes itself where the browser lets it.
+    static let openedPage = """
+    <!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width">
+    <title>Opened in ForeverLM</title>
+    <style>:root{color-scheme:light dark}body{margin:0;min-height:100vh;display:grid;place-items:center;\
+    font:600 20px/1.5 -apple-system,BlinkMacSystemFont,sans-serif;background:#fafafa;color:#1d1d1f}\
+    @media(prefers-color-scheme:dark){body{background:#111;color:#f5f5f7}}</style>
+    <h1 style="font:inherit">Opened in ForeverLM</h1><script>window.close()</script></html>
+    """
 }
 
 // MARK: - Shared MCP Authorization
