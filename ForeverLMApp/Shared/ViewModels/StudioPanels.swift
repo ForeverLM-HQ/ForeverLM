@@ -1985,6 +1985,8 @@ struct StudioWindowPlacement: Codable, Equatable {
     /// Whether the window was in full screen as the app quit. Kept with the
     /// last session only; nil in a named workspace and in older records.
     var isFullScreen: Bool? = nil
+    /// Whether it was minimized in the Dock then, kept the same way.
+    var isMinimized: Bool? = nil
 
     /// Whether a window put back goes into full screen: only on the display
     /// it was on, never on another in place of one that is gone.
