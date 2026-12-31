@@ -391,7 +391,11 @@ extension KnowledgeMapCanvasView.Coordinator: WKNavigationDelegate, WKUIDelegate
 /// as itself, and any other address where Settings says links open.
 @MainActor
 enum SlideLinkOpening {
-    static func open(_ url: URL, beside pane: StudioCenterTab, vm: StudioViewModel, in windowState: StudioWindowState) {
+    /// With `inNewTab` it opens as a tab of the pane at `paneID`, over which it would otherwise open.
+    static func open(
+        _ url: URL, beside pane: StudioCenterTab, inNewTab: Bool = false, paneID: UUID? = nil,
+        vm: StudioViewModel, in windowState: StudioWindowState
+    ) {
         vm.task(in: windowState) {
             var source = ChatMarkdownView.sourceLink(from: url)
             if source == nil {
@@ -407,6 +411,10 @@ enum SlideLinkOpening {
                     )
                 }
             }
+            if let source, inNewTab {
+                await vm.openLinkedSourceInNewTab(source.sourceID, inPane: paneID, in: windowState)
+                return
+            }
             if let source {
                 await vm.openLinkedSourceInReader(
                     source.sourceID, at: source.seconds, passage: source.passage,
@@ -420,7 +428,12 @@ enum SlideLinkOpening {
             case .notYouTube:
                 let address = LocalSiteWebAddress.webURL(forLibraryURL: url) ?? url
                 guard WebLinkOpening.opensInApp(address) else { return WebLinkOpening.open(address) }
-                vm.revealCenterTab(.browser, beside: pane, in: windowState)
+                if inNewTab {
+                    if let paneID { windowState.focusedGroupID = paneID }
+                    vm.activateCenterTab(.browser, in: windowState)
+                } else {
+                    vm.revealCenterTab(.browser, beside: pane, in: windowState)
+                }
                 vm.browserOpenRequest = BrowserOpenRequest(url: address, windowID: windowState.id)
             }
         }

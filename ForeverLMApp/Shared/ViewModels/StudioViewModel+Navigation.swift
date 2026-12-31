@@ -94,8 +94,12 @@ extension StudioViewModel {
             contextSourceIds = [articleId]
         }
 
-        // Auto-fetch content for sources that haven't been fetched yet
-        // except remote papers, which now require an explicit PDF download.
+        await loadContentOnOpen(of: articleId)
+    }
+
+    /// Auto-fetches content for a source that hasn't been fetched yet, except
+    /// remote papers, which now require an explicit PDF download.
+    private func loadContentOnOpen(of articleId: String) async {
         if let article = articles.first(where: { $0.id == articleId }),
            !Self.sourceHasReadableContent(article),
            !article.cachedIsLocalDocument {
@@ -112,29 +116,9 @@ extension StudioViewModel {
         }
     }
 
-    /// Opens an assistant-generated source link in the existing Studio window.
-    /// This deliberately preserves chat context: following a citation is reader
-    /// navigation, not a request to replace the sources attached to the chat.
-    /// `companion` is the surface the link was clicked in — Chat for a citation,
-    /// Docs for a doc's source chip — and it stays visible beside the Reader,
-    /// because following a link should never close what you were reading it in.
-    /// `seconds` is the moment a timed citation names (`?t=754` on the link);
-    /// the reader that opens seeks there once it is showing the source.
-    /// `passage` is the excerpt a citation of a text source carries; the reader
-    /// scrolls to it and flashes it once it is showing the source. `page` is
-    /// the page of a PDF the citation names (`?page=7`, counted within the
-    /// source); the reader opens it when the passage is not on it, or when the
-    /// citation carries no passage.
-    /// Returns the id of the source it opened, or nil when the link named none.
-    @discardableResult
-    func openLinkedSourceInReader(
-        _ sourceID: String,
-        at seconds: Double? = nil,
-        passage: String? = nil,
-        page: Int? = nil,
-        figure: String? = nil,
-        beside companion: StudioCenterTab = .chat
-    ) async -> String? {
+    /// The source a link names, restored from the archive when it is there;
+    /// nil, with a toast saying so, when the link names none.
+    private func linkedSource(_ sourceID: String) async -> StudioArticle? {
         let token = sourceID.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !token.isEmpty else {
             showToast("Source not found in library")
@@ -185,6 +169,33 @@ extension StudioViewModel {
             showToast("Source not found in library")
             return nil
         }
+        return article
+    }
+
+    /// Opens an assistant-generated source link in the existing Studio window.
+    /// This deliberately preserves chat context: following a citation is reader
+    /// navigation, not a request to replace the sources attached to the chat.
+    /// `companion` is the surface the link was clicked in — Chat for a citation,
+    /// Docs for a doc's source chip — and it stays visible beside the Reader,
+    /// because following a link should never close what you were reading it in.
+    /// `seconds` is the moment a timed citation names (`?t=754` on the link);
+    /// the reader that opens seeks there once it is showing the source.
+    /// `passage` is the excerpt a citation of a text source carries; the reader
+    /// scrolls to it and flashes it once it is showing the source. `page` is
+    /// the page of a PDF the citation names (`?page=7`, counted within the
+    /// source); the reader opens it when the passage is not on it, or when the
+    /// citation carries no passage.
+    /// Returns the id of the source it opened, or nil when the link named none.
+    @discardableResult
+    func openLinkedSourceInReader(
+        _ sourceID: String,
+        at seconds: Double? = nil,
+        passage: String? = nil,
+        page: Int? = nil,
+        figure: String? = nil,
+        beside companion: StudioCenterTab = .chat
+    ) async -> String? {
+        guard let article = await linkedSource(sourceID) else { return nil }
 
         // An explainer has no row of its own; its row is folded under the
         // source it explains, so that source's tab is where it is revealed.
@@ -223,6 +234,36 @@ extension StudioViewModel {
             await outlineLinkedFigure(figure, of: article.id)
         }
         return article.id
+    }
+
+    /// Opens the source a slide's link names in a tab of its own, in the pane
+    /// at `paneID`, and in front there. What that pane showed stays as it is,
+    /// one tab back: a talk's slides stay open on the slide the paper was
+    /// clicked on.
+    func openLinkedSourceInNewTab(_ sourceID: String, inPane paneID: UUID?, in window: StudioWindowState) async {
+        // A review draws no tabs, and a side reader is its pane's only one:
+        // there the source opens in the window's Reader.
+        let pane = window.centerTabGroups.groups.first { $0.id == paneID }
+        guard window.memoryReviewFocus == nil, pane?.activeTab != .secondaryReader else {
+            await openLinkedSourceInReader(sourceID, beside: pane?.activeTab ?? .library)
+            return
+        }
+        guard let article = await linkedSource(sourceID) else { return }
+        showInNewReaderTab(article.id, inPane: paneID, in: window)
+        await loadContentOnOpen(of: article.id)
+    }
+
+    /// The pane's side reader, right after the tab in front, on `articleID`.
+    /// Without a pane (the Reader in its own window) it goes where the
+    /// window's Reader stands.
+    func showInNewReaderTab(_ articleID: String, inPane paneID: UUID?, in window: StudioWindowState) {
+        let groups = window.centerTabGroups.groups
+        guard let index = groups.firstIndex(where: { $0.id == paneID })
+            ?? groups.firstIndex(where: { $0.tabs.contains(.reader) }) else { return }
+        let open = groups[index].openTabs.filter { $0 != .secondaryReader }
+        let position = open.firstIndex(of: groups[index].activeTab).map { $0 + 1 } ?? open.count
+        guard let shown = receiveCenterTab(.secondaryReader, arriving: .strip(group: index, position: position), in: window) else { return }
+        window.sideReaderSources[shown] = articleID
     }
 
     /// A link's `figure=`: the figure outlined in the Reader that just opened
