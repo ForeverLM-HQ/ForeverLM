@@ -611,6 +611,8 @@ enum SlideFrameExtraction {
                 }
                 // How the pictures were cut is for this app only.
                 if line == SlideDeckCutting.marker || line.hasPrefix(SlideDeckCutting.cutPrefix) { return nil }
+                // The transcript above says the same in full.
+                if line.hasPrefix(TalkPoint.linePrefix) { return nil }
                 if line.hasPrefix("Representative slide screenshots") {
                     return "Representative slides captured from this video's frames, numbered as show_source_image expects them. Each bracketed range is a stretch of the video during which the slide is on screen."
                 }

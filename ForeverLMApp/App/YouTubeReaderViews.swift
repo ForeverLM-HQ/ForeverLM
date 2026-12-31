@@ -534,6 +534,7 @@ struct YouTubeVideoReaderView: View {
                 article: article,
                 slides: parsed.displaySlides,
                 transcript: parsed.transcriptContent,
+                points: parsed.points,
                 startSeconds: slideDeckOpening.seconds,
                 isQuiz: slideDeckOpening.isQuiz,
                 startNumber: slideDeckOpening.number,

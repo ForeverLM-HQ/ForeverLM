@@ -176,23 +176,132 @@ enum SpokenWords {
     private static let leadingPunctuation = regex(#"^[\s,;:.]+"#)
 }
 
-/// What was said over a slide, as a list of points. It takes the font and
-/// color around it.
+/// A line in the list of what was said: 0 for a point, more for one that
+/// supports the point above it.
+struct SpokenPoint: Equatable, Sendable {
+    let level: Int
+    let text: String
+}
+
+/// A talk written down as points, with what supports a point under it
+/// (product owner, 2026-12-31: "nested bullet points where some bullets support
+/// the previous points"). An assistant writes them through
+/// `extract_video_slides`; the app makes no model call for them.
+///
+/// Each point has its time in the talk and not a slide's number, so slides can
+/// be cut, merged or taken again and still show the points said over them.
+/// They stand at the top of the slide block of the source's text, a line each
+/// after `linePrefix`, where whoever reads the transcript or the frames passes over them.
+struct TalkPoint: Equatable, Sendable {
+    let start: Double
+    let end: Double
+    let text: String
+    var under: [SpokenPoint] = []
+
+    static let linePrefix = "Said: "
+
+    struct Unreadable: LocalizedError, Equatable {
+        let line: String
+        var errorDescription: String? {
+            "Nothing was changed: \u{201C}\(line)\u{201D} is no point. A point is \u{201C}[75-88] text\u{201D}, with its start and end in seconds; under it, \u{201C}- text\u{201D}, and two spaces more for each level deeper."
+        }
+    }
+
+    /// Reads points, a line each: "[75-88] A point", "- what supports it",
+    /// "  - what supports that".
+    static func read(_ text: String) throws -> [TalkPoint] {
+        var points: [TalkPoint] = []
+        for line in text.components(separatedBy: .newlines) {
+            let words = line.trimmingCharacters(in: .whitespaces)
+            guard !words.isEmpty else { continue }
+            if words.hasPrefix("- "), let last = points.indices.last {
+                let indent = line.prefix { $0 == " " }.count
+                let deepest = (points[last].under.last?.level ?? 0) + 1
+                points[last].under.append(SpokenPoint(level: min(1 + indent / 2, deepest), text: String(words.dropFirst(2))))
+                continue
+            }
+            guard words.hasPrefix("["), let close = words.firstIndex(of: "]") else { throw Unreadable(line: line) }
+            let times = words[words.index(after: words.startIndex)..<close]
+                .split(whereSeparator: { $0 == "-" || $0 == "–" })
+                .compactMap { Double($0.trimmingCharacters(in: .whitespaces)) }
+            let said = words[words.index(after: close)...].trimmingCharacters(in: .whitespaces)
+            guard times.count == 2, times.allSatisfy({ $0.isFinite && $0 >= 0 && $0 < 360_000 }), times[1] >= times[0], !said.isEmpty else {
+                throw Unreadable(line: line)
+            }
+            points.append(TalkPoint(start: times[0], end: times[1], text: said))
+        }
+        return points
+    }
+
+    /// The points as `read` takes them.
+    static func written(_ points: [TalkPoint]) -> String {
+        points.flatMap { point in
+            ["[\(Int(point.start.rounded()))-\(Int(point.end.rounded()))] \(point.text)"]
+                + point.under.map { String(repeating: "  ", count: max(0, $0.level - 1)) + "- " + $0.text }
+        }.joined(separator: "\n")
+    }
+
+    /// The points kept in a source's slide block; none where it has none.
+    static func stored(inSlideBlock block: String) -> [TalkPoint] {
+        let lines = block.components(separatedBy: "\n").filter { $0.hasPrefix(linePrefix) }.map { String($0.dropFirst(linePrefix.count)) }
+        return (try? read(lines.joined(separator: "\n"))) ?? []
+    }
+
+    /// `content` with `points` in its slide block, in place of those there.
+    /// Nil when it has no slides.
+    static func storing(_ points: [TalkPoint], in content: String) -> String? {
+        guard let header = content.range(of: StoredSlideFrames.header) else { return nil }
+        let separator = "\n### Slide frame "
+        var parts = String(content[header.lowerBound...]).components(separatedBy: separator)
+        var preamble = parts[0].components(separatedBy: "\n").filter { !$0.hasPrefix(linePrefix) }
+        while preamble.last?.isEmpty == true { preamble.removeLast() }
+        if !points.isEmpty { preamble += written(points).components(separatedBy: "\n").map { linePrefix + $0 } }
+        parts[0] = (preamble + [""]).joined(separator: "\n")
+        return String(content[..<header.lowerBound]) + parts.joined(separator: separator)
+    }
+
+    /// Seconds a slide's window is short at either end: frames are looked at
+    /// every ten seconds, so the slide was up a little longer than it says.
+    private static let windowSlack = 5.0
+    /// A point this many seconds of which fall on a slide is shown there, also
+    /// when most of it was said over another.
+    private static let leastShared = 4.0
+
+    /// What was said while a slide was up, for the list under it.
+    static func points(_ points: [TalkPoint], during windows: [(start: Double, end: Double)]) -> [SpokenPoint] {
+        points.filter { point in
+            let middle = (point.start + point.end) / 2
+            return windows.contains { window in
+                (middle >= window.start - windowSlack && middle < window.end + windowSlack)
+                    || min(point.end, window.end) - max(point.start, window.start) >= leastShared
+            }
+        }
+        .flatMap { [SpokenPoint(level: 0, text: $0.text)] + $0.under }
+    }
+}
+
+/// What was said over a slide, as a list: the points written for the talk, or
+/// its sentences until it has some. It takes the font and color around it.
 struct SpokenWordsView: View {
     let said: String
+    var points: [SpokenPoint] = []
+
+    private static let marks = ["•", "◦", "–"]
+    private static let indent: CGFloat = 18
 
     var body: some View {
-        let points = SpokenWords.points(in: said)
+        let lines = points.isEmpty ? SpokenWords.points(in: said).map { SpokenPoint(level: 0, text: $0) } : points
         VStack(alignment: .leading, spacing: 8) {
-            ForEach(Array(points.enumerated()), id: \.offset) { _, point in
+            ForEach(Array(lines.enumerated()), id: \.offset) { _, line in
                 HStack(alignment: .firstTextBaseline, spacing: 8) {
-                    if points.count > 1 {
-                        Text("•").accessibilityHidden(true)
+                    if lines.count > 1 {
+                        Text(Self.marks[min(line.level, Self.marks.count - 1)]).accessibilityHidden(true)
                     }
-                    Text(point)
+                    Text(line.text)
                         .textSelection(.enabled)
                         .fixedSize(horizontal: false, vertical: true)
                 }
+                .padding(.leading, CGFloat(line.level) * Self.indent)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)

@@ -92,6 +92,9 @@ extension MCPToolRegistry {
                 status: arguments["status"] as? String ?? ""
             )
         case "extract_video_slides":
+            if let points = arguments["points"] as? String {
+                return try await store.saveTalkPoints(sourceID: arguments["source_id"] as? String ?? "", points: points)
+            }
             let judged = arguments["find_slides"] as? Bool ?? false
             if arguments["cuts"] != nil || judged {
                 return try await store.cutVideoSlides(sourceID: arguments["source_id"] as? String ?? "", cuts: arguments["cuts"], judged: judged)

@@ -348,6 +348,8 @@ enum SlideReview {
 
         /// What was said while a slide was up, by its card.
         var said: [String: String] = [:]
+        /// The same as points, for the learner to read; a tutor goes by `said`.
+        var points: [String: [SpokenPoint]] = [:]
         /// How long the speaker stayed on it, by its card.
         var stays: [String: Stay] = [:]
         /// The whole talk, for slides that no moment of it could be matched to.

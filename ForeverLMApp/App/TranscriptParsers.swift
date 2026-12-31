@@ -564,6 +564,8 @@ struct YouTubeSlideFrameContext: Equatable, Identifiable, Sendable {
 struct YouTubeSlideContent: Equatable {
     let transcriptContent: String
     let slides: [YouTubeSlideFrameContext]
+    /// The talk as points, where somebody wrote them.
+    var points: [TalkPoint] = []
 
     /// The slides the reader actually shows: every stored frame except the ones the vision
     /// pass marked as photographs of the room. Filtering here rather than deleting the blocks
@@ -600,7 +602,8 @@ enum YouTubeSlideContentParser {
         let slideMarkdown = String(normalized[headerRange.lowerBound...])
         return YouTubeSlideContent(
             transcriptContent: transcript.isEmpty ? content : transcript,
-            slides: parseSlides(from: slideMarkdown)
+            slides: parseSlides(from: slideMarkdown),
+            points: TalkPoint.stored(inSlideBlock: slideMarkdown.components(separatedBy: "\n### Slide frame ").first ?? "")
         )
     }
 

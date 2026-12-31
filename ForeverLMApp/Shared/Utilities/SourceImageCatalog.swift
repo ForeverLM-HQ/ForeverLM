@@ -245,15 +245,7 @@ enum SourceImageCatalog {
 
         var result: [Int: String] = [:]
         for frame in slides {
-            var windows = frame.windows.map { window -> (start: Double, end: Double) in
-                if let end = window.end { return (window.start, max(window.start, end)) }
-                let next = starts.first(where: { $0 > window.start + 0.25 })
-                return (window.start, next ?? window.start + 45)
-            }
-            if windows.isEmpty, let time = frame.timeSeconds {
-                let next = starts.first(where: { $0 > time + 0.25 })
-                windows = [(time, next ?? time + 45)]
-            }
+            let windows = closedWindows(of: frame, starts: starts)
             guard !windows.isEmpty else { continue }
 
             var picked: [Int] = []
@@ -284,6 +276,28 @@ enum SourceImageCatalog {
                 words += parts.filter { !$0.isEmpty }.joined(separator: " ")
             }
             if !words.isEmpty { result[frame.index] = words }
+        }
+        return result
+    }
+
+    /// When a slide was on screen. A window without an end closes at the next slide's start.
+    private static func closedWindows(of frame: YouTubeSlideFrameContext, starts: [Double]) -> [(start: Double, end: Double)] {
+        let windows = frame.windows.map { window -> (start: Double, end: Double) in
+            if let end = window.end { return (window.start, max(window.start, end)) }
+            let next = starts.first(where: { $0 > window.start + 0.25 })
+            return (window.start, next ?? window.start + 45)
+        }
+        guard windows.isEmpty, let time = frame.timeSeconds else { return windows }
+        return [(time, starts.first(where: { $0 > time + 0.25 }) ?? time + 45)]
+    }
+
+    /// The talk's points said over each slide, by the slide's number.
+    static func talkPoints(_ points: [TalkPoint], during slides: [YouTubeSlideFrameContext]) -> [Int: [SpokenPoint]] {
+        guard !points.isEmpty else { return [:] }
+        let starts = slides.compactMap(\.timeSeconds).sorted()
+        var result: [Int: [SpokenPoint]] = [:]
+        for frame in slides {
+            result[frame.index] = TalkPoint.points(points, during: closedWindows(of: frame, starts: starts))
         }
         return result
     }
