@@ -935,6 +935,7 @@ struct EPUBBookReaderView: View {
         guard let document, document.contains(sourceID: item.id) else { return }
         progress.flush()
         jump = nextJump(to: item.id, fraction: 0, mode: .start)
+        jump?.isStep = bookNavigationBridge?.jumpIsStep ?? false
         selectedText = ""
         let article = resumeArticle(for: item.id)
         if article.id != currentArticle.id {
@@ -1837,7 +1838,7 @@ struct InlineEPUBReaderView: NSViewRepresentable {
                   let arguments = String(data: data, encoding: .utf8) else { return }
             appliedBookJumpToken = jump.token
             let list = arguments.dropFirst().dropLast()
-            webView.evaluateJavaScript("window.__flmBook && window.__flmBook.go(\(list));")
+            webView.evaluateJavaScript("if (window.__flmBook) { \(jump.isStep ? "window.__flmBook.step(); " : "")window.__flmBook.go(\(list)); }")
         }
 
         func cancelChapterLoad() {

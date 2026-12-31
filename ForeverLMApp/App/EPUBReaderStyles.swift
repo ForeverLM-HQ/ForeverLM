@@ -467,13 +467,16 @@ enum EPUBReaderStyles {
             }
             return element || section || null;
         }
-        function reveal(element) {
-            var top = element.getBoundingClientRect().top + scrollTop();
+        function step() {
             followed.push({ top: scrollTop(), width: window.innerWidth, at: position() });
             try { window.webkit.messageHandlers.bookPosition.postMessage({ followedLink: true }); } catch (e) {}
+        }
+        function reveal(element) {
+            var top = element.getBoundingClientRect().top + scrollTop();
+            step();
             window.scrollTo(0, Math.max(0, top - START_MARGIN));
         }
-        // Where each link followed was, for Reader Back.
+        // Where each link followed or chapter jumped from was, for Reader Back.
         var followed = [];
         function goBack() {
             var place = followed.pop();
@@ -507,6 +510,7 @@ enum EPUBReaderStyles {
                 pin = null;
             },
             back: goBack,
+            step: step,
             open: function(href) {
                 var target = linkTarget(href);
                 if (!target) { return false; }

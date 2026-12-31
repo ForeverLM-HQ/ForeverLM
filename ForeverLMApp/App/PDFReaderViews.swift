@@ -547,6 +547,8 @@ struct PDFDocumentSection: Equatable {
 struct PDFPageJump: Equatable {
     let pageIndex: Int
     let token: Int
+    /// Whether Reader Back returns from it (`linkFollowed`).
+    var isStep = false
 }
 
 /// A PDF-imported book, read as one document.
@@ -909,7 +911,7 @@ struct PDFBookReaderView: View {
     /// The Contents menu and the chapter chevrons: a chapter's first page.
     private func navigate(to item: BookNavigationItem) {
         guard let map = assembly?.map, let chapter = map.chapter(forSourceID: item.id) else { return }
-        jump(to: chapter.pageRange.lowerBound)
+        jump(to: chapter.pageRange.lowerBound, isStep: bookNavigationBridge?.jumpIsStep ?? false)
         selectedText = ""
         let article = resumeArticle(for: chapter.sourceID)
         if article.id != currentArticle.id {
@@ -919,9 +921,9 @@ struct PDFBookReaderView: View {
         syncBookNavigationBridge()
     }
 
-    private func jump(to page: Int) {
+    private func jump(to page: Int, isStep: Bool = false) {
         currentBookPage = page
-        pageJump = PDFPageJump(pageIndex: page, token: (pageJump?.token ?? 0) + 1)
+        pageJump = PDFPageJump(pageIndex: page, token: (pageJump?.token ?? 0) + 1, isStep: isStep)
     }
 
     private func syncBookNavigationBridge() {
@@ -949,7 +951,7 @@ struct PDFBookReaderView: View {
     /// page belongs to follows once the view reports landing there.
     private func goToPage(_ page: Int) {
         guard let map = assembly?.map, page >= 0, page < map.pageCount else { return }
-        jump(to: page)
+        jump(to: page, isStep: true)
         selectedText = ""
         syncBookNavigationBridge()
     }
@@ -2113,6 +2115,10 @@ struct PDFKitInlineView: NSViewRepresentable {
             guard let document = pdfView.document,
                   jump.pageIndex >= 0, jump.pageIndex < document.pageCount,
                   let page = document.page(at: jump.pageIndex) else { return }
+            if jump.isStep, let goBack = ReaderPDFReferencePreview.wayBack(in: pdfView), let linkFollowed = parent.linkFollowed {
+                // Not in the view update this runs in.
+                Task { linkFollowed(goBack) }
+            }
             pdfView.go(to: page)
         }
 

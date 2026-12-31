@@ -255,22 +255,27 @@ final class ReaderPDFReferencePreview {
         return true
     }
 
+    /// Returns to where `pdfView` is scrolled now, to the point; false once it
+    /// shows another document.
+    static func wayBack(in pdfView: PDFView) -> (() -> Bool)? {
+        guard let document = pdfView.document, let content = pdfView.documentView else { return nil }
+        let origin = content.visibleRect.origin
+        let scale = pdfView.scaleFactor
+        return { [weak pdfView, weak document] in
+            guard let pdfView, let document, pdfView.document === document,
+                  let content = pdfView.documentView else { return false }
+            // Zoomed since, the same place lies further along.
+            let factor = scale > 0 ? pdfView.scaleFactor / scale : 1
+            content.scroll(CGPoint(x: origin.x * factor, y: origin.y * factor))
+            return true
+        }
+    }
+
     /// Where a link without an entry leads: the landing read from the file,
     /// else the destination PDFKit itself holds for the link.
     private func go(to landing: PDFReferenceEntries.Landing?, orFollow annotation: PDFAnnotation, in document: PDFDocument) {
         guard let pdfView, pdfView.document === document else { return }
-        if let content = pdfView.documentView {
-            let origin = content.visibleRect.origin
-            let scale = pdfView.scaleFactor
-            linkFollowed? { [weak pdfView, weak document] in
-                guard let pdfView, let document, pdfView.document === document,
-                      let content = pdfView.documentView else { return false }
-                // Zoomed since, the same place lies further along.
-                let factor = scale > 0 ? pdfView.scaleFactor / scale : 1
-                content.scroll(CGPoint(x: origin.x * factor, y: origin.y * factor))
-                return true
-            }
-        }
+        if let goBack = Self.wayBack(in: pdfView) { linkFollowed?(goBack) }
         if let landing, let page = document.page(at: landing.pageIndex) {
             pdfView.go(to: PDFDestination(page: page, at: landing.point))
         } else if let destination = annotation.destination ?? (annotation.action as? PDFActionGoTo)?.destination {
