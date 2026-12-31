@@ -156,7 +156,8 @@ extension StudioViewModel {
             guard let self else { return background }
             var printed: [PrintedOnSlides] = []
             for paper in await self.loadCitedPapers(forSourceID: article.id) where paper.status != .dismissed {
-                let cards = slides.map(\.id).filter { byID[$0]?.imagePath == paper.slideImagePath }
+                let printedOn = VideoCitedPaperWindow.slide(for: paper, in: frames)?.index
+                let cards = slides.map(\.id).filter { byID[$0] != nil && byID[$0]?.index == printedOn }
                 if !cards.isEmpty { printed.append(PrintedOnSlides(doi: paper.doi, title: paper.title, cards: cards)) }
             }
             background.papers = await self.papers(printed)
@@ -256,10 +257,7 @@ extension StudioViewModel {
                 var points: [String: [SpokenPoint]] = [:]
                 var said: [String: String] = [:], stays: [String: SlideReview.Stay] = [:]
                 for slide in exact {
-                    let frame = frames.first { frame in
-                        frame.timeSeconds.map { slide.place == "t=\(Int($0))" } ?? (slide.place == "slide=\(frame.index)")
-                    }
-                    if let frame, let words = spoken[frame.index] {
+                    if let frame = YouTubeSlideFrameContext.frame(at: slide.place, in: frames), let words = spoken[frame.index] {
                         said[slide.id] = words
                         points[slide.id] = written[frame.index]
                         stays[slide.id] = stood[frame.index]
@@ -451,7 +449,7 @@ extension StudioViewModel {
     /// a talk whose papers were never looked for has too. The learner waits, so a slow lookup is left.
     private func papers(printedOn frame: YouTubeSlideFrameContext, of sourceID: String) async -> [SlideReview.Background.Paper] {
         var printed = await loadCitedPapers(forSourceID: sourceID)
-            .filter { $0.status != .dismissed && $0.slideImagePath == frame.imagePath }
+            .filter { $0.status != .dismissed && VideoCitedPaperWindow.slide(for: $0, in: [frame]) != nil }
             .map { PrintedOnSlides(doi: $0.doi, title: $0.title, cards: []) }
         let reading = Task { await SlidePaperLinker.shared.areas(onPictureAt: frame.imagePath) }
         let limit = Task {

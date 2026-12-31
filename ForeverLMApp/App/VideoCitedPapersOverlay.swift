@@ -345,6 +345,9 @@ enum VideoCitedPaperWindow {
         return slides.first { slide in
             guard let slideSeconds = slide.timeSeconds else { return false }
             return abs(slideSeconds - seconds) < 0.5
+        } ?? slides.first { slide in
+            // Read from an earlier step of a slide that builds up.
+            slide.windows.contains { seconds >= $0.start && seconds < $0.end ?? 0 }
         }
     }
 }

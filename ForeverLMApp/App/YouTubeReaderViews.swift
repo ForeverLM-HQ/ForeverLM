@@ -352,7 +352,8 @@ struct YouTubeVideoReaderView: View {
                                     transcriptSeekRequest = YouTubeSeekRequest(seconds: seconds)
                                     playbackTime = seconds
                                 },
-                                browse: { browseSlides(at: $0.timeSeconds) }
+                                browse: { browseSlides(at: $0.timeSeconds) },
+                                findPapers: scanningSlideID == nil ? { findPapers(on: $0) } : nil
                             )
                         }
                     }
@@ -379,8 +380,9 @@ struct YouTubeVideoReaderView: View {
                 }
 
                 if !isTheaterMode && !transcriptHidden {
-                    // Transcript area
-                    transcriptSection
+                    // Transcript area. The slides stand in one place: beside the
+                    // video, or in here where they have no room there or are off.
+                    transcriptSection(showsSlides: !showsSlideRail)
                 }
             }
         }
@@ -546,6 +548,14 @@ struct YouTubeVideoReaderView: View {
                 },
                 close: { self.slideDeckOpening = nil }
             )
+        }
+    }
+
+    private func findPapers(on slide: YouTubeSlideFrameContext) {
+        Task {
+            scanningSlideID = slide.id
+            citedPapers = await vm.extractPapersFromSlide(sourceID: article.id, slide: slide)
+            scanningSlideID = nil
         }
     }
 
@@ -754,7 +764,7 @@ struct YouTubeVideoReaderView: View {
     }
 
     @ViewBuilder
-    private var transcriptSection: some View {
+    private func transcriptSection(showsSlides: Bool) -> some View {
         if let content = article.content, !content.isEmpty {
             if let entry = currentParse {
             let parsed = entry.slides
@@ -801,17 +811,9 @@ struct YouTubeVideoReaderView: View {
                         zoomScale: zoomScale,
                         readerTheme: readerTheme,
                         slideFrames: parsed.displaySlides,
+                        showsSlidePictures: showsSlides,
                         scanningSlideID: scanningSlideID,
-                        slideScanAction: { slide in
-                            Task {
-                                scanningSlideID = slide.id
-                                citedPapers = await vm.extractPapersFromSlide(
-                                    sourceID: article.id,
-                                    slide: slide
-                                )
-                                scanningSlideID = nil
-                            }
-                        },
+                        slideScanAction: { findPapers(on: $0) },
                         slideBrowseAction: { slide in browseSlides(at: slide.timeSeconds) },
                         citedPapers: citedPapers,
                         citedPaperImportAction: { paper in

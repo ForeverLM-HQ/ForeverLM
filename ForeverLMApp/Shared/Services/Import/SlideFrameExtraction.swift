@@ -610,7 +610,7 @@ enum SlideFrameExtraction {
                     return line
                 }
                 // How the pictures were cut is for this app only.
-                if line == SlideDeckCutting.marker || line.hasPrefix(SlideDeckCutting.cutPrefix) { return nil }
+                if line == SlideDeckCutting.marker || line == SlideDeckCutting.stepsMarker || line.hasPrefix(SlideDeckCutting.cutPrefix) { return nil }
                 // The transcript above says the same in full.
                 if line.hasPrefix(TalkPoint.linePrefix) { return nil }
                 if line.hasPrefix("Representative slide screenshots") {
@@ -632,7 +632,7 @@ enum SlideFrameExtraction {
         var lines = [slideSectionHeader]
         lines.append("")
         lines.append("Representative slide screenshots extracted from this video's frames. Each bracketed range is a stretch of the video during which the slide is on screen. Image paths are relative to the ForeverLM content root.")
-        if SlideDeckCutting.cutsNewTalks { lines.append(SlideDeckCutting.marker) }
+        if SlideDeckCutting.cutsNewTalks { lines += [SlideDeckCutting.marker, SlideDeckCutting.stepsMarker] }
 
         for frame in frames {
             // Windows are the on-screen truth; the representative capture time stands in

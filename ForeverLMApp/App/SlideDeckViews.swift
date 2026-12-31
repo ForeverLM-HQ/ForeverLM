@@ -35,11 +35,17 @@ private struct DeckSlideThumbnail: View {
                 RoundedRectangle(cornerRadius: 6, style: .continuous)
                     .strokeBorder(Color.primary.opacity(0.12), lineWidth: 0.5)
             )
-            .task(id: slide.key) { await load() }
+            .task(id: pictureName) { await load() }
+    }
+
+    /// With its file: a slide that builds up keeps its first second and shows its last step.
+    private var pictureName: String {
+        let file = if case .frame(let frame) = slide.place { frame.imagePath } else { "" }
+        return "\(slide.key)|\(file)|\(Int(maxPixel))"
     }
 
     private func load() async {
-        let name = "\(slide.key)|\(Int(maxPixel))" as NSString
+        let name = pictureName as NSString
         if let kept = Self.kept.object(forKey: name) {
             image = kept
             return
