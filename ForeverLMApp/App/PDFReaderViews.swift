@@ -362,7 +362,7 @@ struct RemotePDFFailureView: View {
 
     private var openInBrowserButton: some View {
         Button {
-            WebLinkOpening.open(browserURL)
+            WebLinkOpening.open(browserURL, inLibrary: false)
         } label: {
             Label(failure.isPaywall ? "Open Publisher Page" : "Open in Browser", systemImage: "safari")
         }

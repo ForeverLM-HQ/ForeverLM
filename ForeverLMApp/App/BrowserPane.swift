@@ -506,7 +506,11 @@ struct BrowserPane: View {
     /// the Reader — by address, by the DOI in the address, or by the DOI the
     /// loaded page declared about itself.
     private func openSavedSource(for url: URL) {
-        guard let sourceID = keptPDFSourceIDs[pageKey(url)] ?? vm.librarySourceID(forURL: url.absoluteString) else {
+        guard let sourceID = keptPDFSourceIDs[pageKey(url)] ?? vm.librarySourceID(forURL: url.absoluteString)
+            ?? vm.savedPaperID(
+                forLink: url,
+                title: StudioViewModel.citedPageTitle(workspace.activeTab?.webView?.title, host: url.host ?? "")
+            ) else {
             vm.showToast("Already in Library")
             return
         }

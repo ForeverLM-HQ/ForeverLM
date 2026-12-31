@@ -505,6 +505,11 @@ struct ArticleRow: View {
                                 }
                                 .foregroundStyle(rowTint(.blue))
                             }
+                            // The paper's own page, not the paper: this is its row.
+                            .environment(\.openURL, OpenURLAction { page in
+                                WebLinkOpening.open(page, inLibrary: false)
+                                return .handled
+                            })
                         } else {
                             Image(systemName: "globe")
                                 .zoomedSystemFont(size: 10)

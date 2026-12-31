@@ -455,6 +455,80 @@ extension StudioViewModel {
         return keys
     }
 
+    // MARK: A clicked link to a paper
+
+    /// The saved paper a clicked link opens, asked at the moment of the click so
+    /// a paper added after the link was made counts too ("if we have a paper in
+    /// our library it should be opened there automatically always", product
+    /// owner, 2026-12-31). From memory: a few hash lookups.
+    ///
+    /// Wider than `librarySourceID(forURL:)`, which says whether this very
+    /// version is held and so whether it can still be added. To be read, a saved
+    /// preprint is the paper: it is found by its published DOI too, and by
+    /// `title`, what the link's paper is called, where it never learned that DOI.
+    func savedPaperID(forLink url: URL, title: String? = nil) -> String? {
+        let address = url.absoluteString
+        if let id = librarySourceID(forURL: address) {
+            return articlesById[id]?.sourceType == .paper ? id : nil
+        }
+        let keys = paperLinkKeys
+        let doi = PaperService.extractDOI(from: address).map { Self.normalizeDOI($0.removingPercentEncoding ?? $0) }
+        if let doi, let id = keys[Self.libraryDOIKey(doi)] { return id }
+        if let arxivID = PaperService.extractArxivID(from: address),
+           let id = keys[Self.libraryDOIKey("10.48550/arxiv.\(arxivID)")] { return id }
+        guard let doi, let title else { return nil }
+        let words = Self.paperVersionTitleWords(title)
+        guard words.count >= 4, let id = keys["title:" + words.joined(separator: " ")],
+              let paper = articlesById[id] else { return nil }
+        // Two journal DOIs are two papers, whatever they are called.
+        let own = paperListingFacts(for: paper).version
+        guard own.kind == .preprint || own.ownDOI.map(PaperService.isPreprintDOI) ?? true
+            || PaperService.isPreprintDOI(doi) else { return nil }
+        return id
+    }
+
+    /// A paper marked paywalled whose PDF nobody added: there is nothing of it to
+    /// read here, so a link to it opens the publisher's page.
+    func isPaywalledWithoutPDF(_ sourceID: String) -> Bool {
+        guard let paper = articlesById[sourceID], paper.isPaywalledPaper, !paper.cachedHasUsablePDF else { return false }
+        return !unavailableRecordedPaperPDFIDs.contains(sourceID)
+    }
+
+    /// Opens the saved paper `url` names in the Reader of the window in front.
+    /// False when the link belongs in the browser. `exceptOnScreen` for a link
+    /// inside a Reader: the paper it shows prints its own address, and that link
+    /// leads to the publisher.
+    func openSavedPaper(forLink url: URL, exceptOnScreen: Bool = false) -> Bool {
+        guard let id = savedPaperID(forLink: url), !isPaywalledWithoutPDF(id) else { return false }
+        let window = activeWindowState
+        if exceptOnScreen, window.readerSourceIDsOnScreen.contains(id) { return false }
+        openSavedCopy(id, in: window)
+        return true
+    }
+
+    /// Every active paper under its published DOI, its own DOI, its arXiv id and
+    /// its title, built from the facts kept per paper (`paperListingFacts`).
+    private var paperLinkKeys: [String: String] {
+        let revision = articlesRevision
+        if sidebarStore.paperLinkKeysCacheKey == revision, let cached = sidebarStore.paperLinkKeysCache { return cached }
+        var keys: [String: String] = [:]
+        var published: [String: String] = [:]
+        for paper in articles where paper.sourceType == .paper && paper.status == .active {
+            let facts = paperListingFacts(for: paper).version
+            if let doi = facts.ownDOI { keys[Self.libraryDOIKey(doi)] = paper.id }
+            if let doi = facts.publishedDOI { published[Self.libraryDOIKey(doi)] = paper.id }
+            if paper.url.contains("arxiv.org"), let id = PaperService.extractArxivID(from: paper.url) {
+                keys[Self.libraryDOIKey("10.48550/arxiv.\(id)")] = paper.id
+            }
+            if let title = facts.titleKey { keys["title:" + title] = paper.id }
+        }
+        // The version a DOI was given to comes before a preprint of it.
+        keys.merge(published) { own, _ in own }
+        sidebarStore.paperLinkKeysCache = keys
+        sidebarStore.paperLinkKeysCacheKey = revision
+        return keys
+    }
+
     /// The key a DOI takes in `libraryIdentityKeys`: the same `doi:` namespace
     /// and normalization as the paper dedup keys, so a preprint's version
     /// suffix and a publisher's letter case never split one paper in two.

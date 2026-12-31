@@ -6,6 +6,7 @@ ForeverLM follows [semantic versioning](https://semver.org) against its public s
 
 ## Unreleased
 
+- **A paper you have opens in your library, wherever you click it.** A link to a paper on a slide, on a canvas, in a chat, in a Page or in another paper now asks your library first, at the moment you click. That finds papers you added after the link was made, and a preprint you saved of a paper that has since been published, which used to open in the browser. A paper marked as paywalled that has no PDF still opens on the publisher's page.
 - **ForeverLM links open from a chat app's own browser pane.** A foreverlm.com link clicked in a chat app could stop at "Opening ForeverLM…", with a button that did nothing, because the pane inside the app opens no other apps. The page now asks ForeverLM on your Mac to open the link itself: decks and their cards, Pages, notebooks, sources and canvases.
 - **Web content filtering in the built-in browser.** A site's name is looked up with Cloudflare's filtered DNS before its page is shown, searches run with the engine's strict setting, and a page the filter holds back says so.
 - **The ForeverLM logo is on the opening screen of the iPhone and iPad app.** The screen shown while the app starts now names the logo itself instead of the app icon, which iOS may not draw there.
