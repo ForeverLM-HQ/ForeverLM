@@ -866,6 +866,7 @@ struct StudioView: View {
                     windowState.sideBrowserPages[group.id] = pane.page
                     if let sessionID = pane.chatSessionID, !Prof.isSessionID(sessionID) {
                         comparisonChats.store(forPane: group.id).requestOpen(sessionID: sessionID)
+                        windowState.sideChatSessions[group.id] = sessionID
                     }
                 }
             }
@@ -1084,9 +1085,12 @@ struct StudioView: View {
             }
             .onDrop(of: supportedBookImportDropTypes, isTargeted: nil, perform: handleFileDrop)
             // The window's chat is view state here; the last-session record
-            // needs its id, so the window state carries a mirror of it.
-            .onChange(of: studioAssistantSessions.activeSessionID, initial: true) { _, sessionID in
-                windowState.chatSessionID = sessionID
+            // needs its id, so the window state carries a mirror of it, and of
+            // one asked for that waits for its pane.
+            .onChange(of: [studioAssistantSessions.activeSessionID, studioAssistantSessions.requestedSessionID], initial: true) { _, chats in
+                let sessionID = chats[0]
+                windowState.requestedChatSessionID = chats[1]
+                if windowState.chatSessionID != sessionID { windowState.chatSessionID = sessionID }
                 // The docked pane took a chat the page's card may hold.
                 if let sessionID { pageSideChatSessions.releaseChat(sessionID) }
             }
@@ -2002,7 +2006,7 @@ private struct StudioSideChatPane: View {
         // The pane took a chat the page's card may hold.
         .onChange(of: store.activeSessionID, initial: true) { _, sessionID in
             if let sessionID { pageSideChat.releaseChat(sessionID) }
-            if let paneGroupID { windowState.sideChatSessions[paneGroupID] = sessionID }
+            if let paneGroupID { windowState.sideChatSessions[paneGroupID] = store.requestedSessionID ?? sessionID }
         }
     }
 }
