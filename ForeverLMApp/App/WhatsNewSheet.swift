@@ -229,6 +229,36 @@ final class WhatsNewCenter {
     }
 }
 
+/// The window the What's New sheet is in, told apart from other sheets: it
+/// asks nothing, so it holds back neither an update nor a quit. A quit leaves
+/// its notes unread, and the next launch shows them with the newer ones.
+@MainActor
+enum WhatsNewSheetWindow {
+    private static weak var current: NSWindow?
+
+    static func isWhatsNew(_ window: NSWindow) -> Bool { window === current }
+
+    /// By default macOS refuses to quit an app with a sheet open.
+    static func letsAppQuit() {
+        current?.preventsApplicationTerminationWhenModal = false
+    }
+
+    /// Sits behind the sheet's content and reports the window it lands in.
+    struct Marker: NSViewRepresentable {
+        func makeNSView(context: Context) -> MarkerView { MarkerView() }
+        func updateNSView(_ view: MarkerView, context: Context) {}
+    }
+
+    final class MarkerView: NSView {
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            guard let window else { return }
+            WhatsNewSheetWindow.current = window
+            WhatsNewSheetWindow.letsAppQuit()
+        }
+    }
+}
+
 /// The What's New sheet: this release's highlights from the public changelog,
 /// presented on demand from the app menu, and once after an update whose notes
 /// the learner did not already read in the update dialog.
@@ -271,6 +301,7 @@ struct WhatsNewSheet: View {
         }
         .frame(width: 560)
         .background(Color(nsColor: .windowBackgroundColor))
+        .background(WhatsNewSheetWindow.Marker().accessibilityHidden(true))
         .onExitCommand(perform: onContinue)
         .accessibilityElement(children: .contain)
         .accessibilityLabel("What's new in ForeverLM")

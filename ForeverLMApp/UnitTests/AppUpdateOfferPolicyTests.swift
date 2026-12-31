@@ -1,3 +1,4 @@
+import AppKit
 import Foundation
 import Testing
 @testable import ForeverLM
@@ -73,7 +74,7 @@ struct AppUpdateOfferPolicyTests {
 
     private static let nobodyThere = UnattendedUpdateConditions(
         isOn: true, canReplaceApp: true, secondsSinceInput: 600, isScreenOff: true,
-        secondsSinceAssistantCall: .infinity, isBusy: false
+        secondsSinceAssistantCall: .infinity, busyWith: nil
     )
 
     private func mayInstall(
@@ -107,7 +108,7 @@ struct AppUpdateOfferPolicyTests {
 
     @Test("An update waits for running work, for an assistant between two calls, and for a password")
     func waitsForWork() {
-        #expect(!mayInstall { $0.isBusy = true })
+        #expect(!mayInstall { $0.busyWith = "a chat is running" })
         #expect(!mayInstall { $0.secondsSinceAssistantCall = 30 })
         #expect(mayInstall { $0.secondsSinceAssistantCall = 120 })
         #expect(!mayInstall { $0.canReplaceApp = false })
@@ -117,7 +118,7 @@ struct AppUpdateOfferPolicyTests {
     func assistantsHoldItForAWhile() {
         #expect(!mayInstall { $0.secondsSinceAssistantCall = 0; $0.secondsHeldByAssistants = 599 })
         #expect(mayInstall { $0.secondsSinceAssistantCall = 0; $0.secondsHeldByAssistants = 600 })
-        #expect(!mayInstall { $0.secondsHeldByAssistants = 600; $0.isBusy = true })
+        #expect(!mayInstall { $0.secondsHeldByAssistants = 600; $0.busyWith = "a chat is running" })
         #expect(!mayInstall { $0.secondsHeldByAssistants = 600; $0.secondsSinceInput = 5 })
     }
 
@@ -135,10 +136,40 @@ struct AppUpdateOfferPolicyTests {
         }
         #expect(held(since: nil) == now)
         #expect(held(since: start) == start)
-        #expect(held(since: nil) { $0.isBusy = true } == nil)
-        #expect(held(since: start) { $0.isBusy = true } == start)
+        #expect(held(since: nil) { $0.busyWith = "a chat is running" } == nil)
+        #expect(held(since: start) { $0.busyWith = "a chat is running" } == start)
         #expect(held(since: nil) { $0.secondsSinceAssistantCall = 120 } == nil)
         #expect(held(since: start) { $0.secondsSinceInput = 5 } == nil)
+    }
+
+    @Test("What holds an update back is named, and nothing is named when it may install")
+    func namesWhatHoldsItBack() {
+        func reason(_ change: (inout UnattendedUpdateConditions) -> Void) -> String? {
+            var conditions = Self.nobodyThere
+            change(&conditions)
+            return UnattendedUpdatePolicy.holdsBack(build: "82", lastTriedBuild: nil, conditions: conditions)
+        }
+        #expect(reason { _ in } == nil)
+        #expect(reason { $0.busyWith = "a dialog is open" } == "a dialog is open")
+        #expect(reason { $0.secondsSinceAssistantCall = 0 } == "assistants are at work")
+        #expect(reason { $0.secondsSinceInput = 5; $0.busyWith = "a dialog is open" } == "someone may be at the Mac")
+    }
+
+    @Test("What's New is told apart from other sheets, and lets the app quit under it")
+    @MainActor
+    func whatsNewIsNoDialog() {
+        func window() -> NSWindow {
+            let window = NSWindow(contentRect: .init(x: 0, y: 0, width: 100, height: 100), styleMask: .titled, backing: .buffered, defer: true)
+            window.isReleasedWhenClosed = false
+            return window
+        }
+        let other = window()
+        let whatsNew = window()
+        whatsNew.contentView = WhatsNewSheetWindow.MarkerView()
+        #expect(WhatsNewSheetWindow.isWhatsNew(whatsNew))
+        #expect(!whatsNew.preventsApplicationTerminationWhenModal)
+        #expect(!WhatsNewSheetWindow.isWhatsNew(other))
+        #expect(other.preventsApplicationTerminationWhenModal)
     }
 
     @Test("A build that did not take is not restarted for again, and the next one is")
