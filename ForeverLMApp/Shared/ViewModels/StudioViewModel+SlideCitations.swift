@@ -740,14 +740,20 @@ extension StudioViewModel {
 
     /// The book a citation names, if the library holds it (`CitedTextbookMatch`).
     func citedTextbook(for candidate: VideoCitedPaper) -> CitedTextbookMatch.Book? {
-        guard candidate.kind == .paper, !bookTitles.isEmpty else { return nil }
+        // Gathering the books reads every course: not for a paper with an address, which is no book.
+        guard !bookTitles.isEmpty, CitedTextbookMatch.mayNameBook(candidate) else { return nil }
         let books = citedTextbookCandidates(forSourceID: candidate.sourceID)
-        return CitedTextbookMatch.book(for: candidate, courseTextbooks: books.course, libraryBooks: books.library)
+        guard let book = CitedTextbookMatch.book(for: candidate, courseTextbooks: books.course, libraryBooks: books.library) else { return nil }
+        // Finding a book's chapters goes through the whole library, so only for the one that matched.
+        return CitedTextbookMatch.Book(
+            id: book.id, title: book.title, subtitle: book.subtitle, edition: book.edition, author: book.author,
+            openingChapterID: bookChapterArticlesInOrder(for: book.id).first?.id
+        )
     }
 
     /// The books a source's citations are matched against: the textbooks read with the
-    /// course the source is a lecture of, then every other book in the library.
-    func citedTextbookCandidates(
+    /// course the source is a lecture of, then every other book in the library. Without their chapters.
+    private func citedTextbookCandidates(
         forSourceID sourceID: String
     ) -> (course: [CitedTextbookMatch.Book], library: [CitedTextbookMatch.Book]) {
         var courseBookIDs: [String] = []
@@ -771,8 +777,7 @@ extension StudioViewModel {
             title: bookTitles[bookID] ?? bookID,
             subtitle: bookSubtitles[bookID],
             edition: bookEditions[bookID],
-            author: bookAuthors[bookID],
-            openingChapterID: bookChapterArticlesInOrder(for: bookID).first?.id
+            author: bookAuthors[bookID]
         )
     }
 

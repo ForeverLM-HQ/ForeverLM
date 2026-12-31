@@ -50,9 +50,7 @@ enum CitedTextbookMatch {
         courseTextbooks: [Book],
         libraryBooks: [Book]
     ) -> Book? {
-        guard candidate.kind == .paper,
-              blankToNil(candidate.doi) == nil,
-              blankToNil(candidate.url) == nil else { return nil }
+        guard mayNameBook(candidate) else { return nil }
         let names = printedNameKeys(of: candidate)
         guard !names.isEmpty else { return nil }
         let surname = SlideCitationService.firstAuthorSurname(candidate.authors)
@@ -66,6 +64,11 @@ enum CitedTextbookMatch {
         return libraryBooks.first { book in
             nameAgrees(names, with: book) && authorAgrees(surname, with: book)
         }
+    }
+
+    /// Whether `candidate` can be a book at all: one with a DOI or an address is a paper.
+    static func mayNameBook(_ candidate: VideoCitedPaper) -> Bool {
+        candidate.kind == .paper && blankToNil(candidate.doi) == nil && blankToNil(candidate.url) == nil
     }
 
     /// The row for a citation that names a book the library holds: held, and pointing at
