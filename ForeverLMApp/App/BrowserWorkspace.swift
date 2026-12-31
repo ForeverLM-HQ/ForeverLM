@@ -484,7 +484,7 @@ final class BrowserWorkspace {
     }
 
     func load(_ address: URL, in tab: BrowserTab) {
-        let url = WebLinkOpening.removingUTMSource(address)
+        let url = WebContentFilter.filteredSearch(WebLinkOpening.removingUTMSource(address))
         tab.requestedURL = url
         tab.loadErrorMessage = nil
         tab.passkeyRequestURL = nil
@@ -1773,6 +1773,24 @@ extension BrowserTabController: WKNavigationDelegate {
             vm.openAppLink(url)
             closeIfNothingLoaded(webView)
             return (.cancel, preferences)
+        }
+        if let url = navigationAction.request.url {
+            switch await WebContentFilter.answer(for: url) {
+            case .allow: break
+            case .load(let filtered):
+                // A new window is asked again in its own web view.
+                if let frame = navigationAction.targetFrame {
+                    if frame.isMainFrame {
+                        DispatchQueue.main.async { [weak webView] in webView?.load(URLRequest(url: filtered)) }
+                        return (.cancel, preferences)
+                    }
+                    // A results page's own frames follow its setting.
+                    guard url.host == webView.url?.host else { return (.cancel, preferences) }
+                }
+            case .refuse(let message):
+                if isMainFrame { tab?.loadErrorMessage = message }
+                return (.cancel, preferences)
+            }
         }
         if isMainFrame {
             navigationOriginURL = webView.url

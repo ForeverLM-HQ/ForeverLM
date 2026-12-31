@@ -28,6 +28,7 @@ enum WebPageReader {
         case unsupportedContent(String)
         case tooLarge
         case unreadable
+        case filtered
 
         var errorDescription: String? {
             switch self {
@@ -37,6 +38,7 @@ enum WebPageReader {
             case .unsupportedContent(let type): return "The response is \(type), which cannot be read as text."
             case .tooLarge: return "The response is larger than the reader accepts."
             case .unreadable: return "No readable text was found on the page. It may be rendered by scripts or behind a sign-in or bot check."
+            case .filtered: return WebContentFilter.refusedPage
             }
         }
     }
@@ -67,9 +69,13 @@ enum WebPageReader {
         guard let scheme = url.scheme?.lowercased(), scheme == "http" || scheme == "https" else {
             throw ReadError.unsupportedScheme
         }
-        let request = SourceService.browserRequest(for: url, timeout: requestTimeout)
+        guard await WebContentFilter.allows(url) else { throw ReadError.filtered }
+        let request = SourceService.browserRequest(for: WebContentFilter.filteredSearch(url), timeout: requestTimeout)
         let (data, response) = try await session.data(for: request)
         guard let http = response as? HTTPURLResponse else { throw ReadError.unreadable }
+        if let answered = http.url, answered.host != url.host {
+            guard await WebContentFilter.allows(answered) else { throw ReadError.filtered }
+        }
         guard (200...299).contains(http.statusCode) else { throw ReadError.badStatus(http.statusCode) }
         guard data.count <= maximumBytes else { throw ReadError.tooLarge }
         let finalURL = (http.url ?? url).absoluteString

@@ -2729,7 +2729,18 @@ struct LinkedDocWebView: NSViewRepresentable {
                     break
                 }
             }
-            return .allow
+            switch await WebContentFilter.answer(for: url) {
+            case .allow: return .allow
+            case .load(let filtered):
+                guard let frame = navigationAction.targetFrame else { return .allow }
+                // A results page's own frames follow its setting.
+                guard frame.isMainFrame else { return url.host == webView.url?.host ? .allow : .cancel }
+                DispatchQueue.main.async { [weak webView] in webView?.load(URLRequest(url: filtered)) }
+                return .cancel
+            case .refuse(let message):
+                if navigationAction.targetFrame?.isMainFrame != false { WebPagePolicy.library?.showToast(message) }
+                return .cancel
+            }
         }
 
         func observeTitle(of webView: WKWebView) {

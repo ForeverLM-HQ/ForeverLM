@@ -386,8 +386,13 @@ struct BrowserPane: View {
                 .font(.callout)
                 .lineLimit(2)
             Spacer()
-            Button("Try Again") { tab.webView?.reload() }
-                .controlSize(.small)
+            if WebContentFilter.isRefusal(message) {
+                Button("Close") { tab.loadErrorMessage = nil }
+                    .controlSize(.small)
+            } else {
+                Button("Try Again") { tab.webView?.reload() }
+                    .controlSize(.small)
+            }
         }
         .padding(.horizontal, 12)
         .padding(.vertical, 8)

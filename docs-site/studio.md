@@ -853,6 +853,8 @@ The **Browser** row in the rail opens a web browser inside ForeverLM (in a noteb
 
 On the Mac, ForeverLM removes the `utm_source` tracking parameter from links it opens in its Browser, including addresses pasted into the address bar. Other query parameters and section anchors are preserved.
 
+The Browser and linked pages filter web content. ForeverLM looks up a site's name with Cloudflare's filtered DNS (1.1.1.1 for Families) before showing it, and a page the filter holds back is not shown. Searches on Google, Bing and DuckDuckGo run with their strict setting; search engines that can't be set that way don't open. The filter is always on. Research and reference sites open without a lookup.
+
 **Share**, beside the More menu on an open Page, is the one place to say who can open it. Its popover invites people by email (they read the published page, which reads the same for everyone but its author), lists who has access: an **Anyone with the link** row with **Can read** or **No access**, an **Anyone at \<team\>** row per team that shares a copy into the team and admits its members to the published page, each reader with a remove control, and you as the author. It ends with one sentence saying who can open the Page, a gear that opens the publish sheet for a custom address, and **Copy link**. A Page that is not published yet is published by the first invite, or by **Can read** on the link row; **Unpublish…** stays in the More menu. Web Studio's publish dialog has the same rows and the same sentence.
 
 The page menu, the ▾ beside an open Page's mark, starts as Codex's does, in its

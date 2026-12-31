@@ -104,6 +104,8 @@ There are two important exceptions for traffic you explicitly enable:
 
 External-assistant MCP traffic passes through ForeverLM-operated Cloudflare infrastructure in transit. The relay does not log or store request or response bodies.
 
+ForeverLM's Browser and web reading look up the name of a site they open with Cloudflare's filtered DNS (1.1.1.1 for Families), which decides whether the page is shown. Cloudflare receives the site's name, never the full address; research and common reference sites are not looked up.
+
 ## Offline access
 
 On the Mac, your library is ordinary files on its own disk, so every source opens offline, and **Optimize Mac Storage** does not remove it.

@@ -1036,6 +1036,8 @@ The **Browser** row in the rail opens a web browser inside ForeverLM (in a noteb
 
 On the Mac, ForeverLM removes the `utm_source` tracking parameter from links it opens in its Browser, including addresses pasted into the address bar. Other query parameters and section anchors are preserved.
 
+The Browser and linked pages filter web content. ForeverLM looks up a site's name with Cloudflare's filtered DNS (1.1.1.1 for Families) before showing it, and a page the filter holds back is not shown. Searches on Google, Bing and DuckDuckGo run with their strict setting; search engines that can't be set that way don't open. The filter is always on. Research and reference sites open without a lookup.
+
 **Share**, beside the More menu on an open Page, is the one place to say who can open it. Its popover invites people by email (they read the published page, which reads the same for everyone but its author), lists who has access: an **Anyone with the link** row with **Can read** or **No access**, an **Anyone at \<team\>** row per team that shares a copy into the team and admits its members to the published page, each reader with a remove control, and you as the author. It ends with one sentence saying who can open the Page, a gear that opens the publish sheet for a custom address, and **Copy link**. A Page that is not published yet is published by the first invite, or by **Can read** on the link row; **Unpublish…** stays in the More menu. Web Studio's publish dialog has the same rows and the same sentence.
 
 The page menu, the ▾ beside an open Page's mark, starts as Codex's does, in its
@@ -3818,7 +3820,7 @@ https://foreverlm.com/open/source/<source_id>?figure=3
 | `q=the proton gradient` | the source at that passage |
 | `t=1:35` | a video or podcast at that moment |
 
-Connected assistants write these links on their own. Clicked in a Mac app, such as the ChatGPT or Claude app or Mail, the link opens ForeverLM directly, without going through your browser. Clicked in a browser, it opens a page that hands the link to ForeverLM and then closes itself; your browser may ask once whether to open the app. The same links work in sites and Docs saved in ForeverLM.
+Connected assistants write these links on their own. Clicked in a Mac app, such as the ChatGPT or Claude app or Mail, the link opens ForeverLM directly, without going through your browser. Clicked in a browser, it opens a page that hands the link to ForeverLM and then closes itself; your browser may ask once whether to open the app. Some chat apps open web links in a browser pane of their own. In the Claude app, turn off **Open links in built-in browser** in that pane's **⋯** menu, or Cmd-click the link, to go straight to ForeverLM; if the pane does open, its page opens ForeverLM for you, as long as ForeverLM is running. The same links work in sites and Docs saved in ForeverLM.
 
 ### Open a site in Codex or ChatGPT
 
@@ -5389,6 +5391,8 @@ There are two important exceptions for traffic you explicitly enable:
 - **Hosted MCP relay:** if you connect an external assistant through MCP, requests and responses pass through ForeverLM-operated Cloudflare infrastructure before reaching your Mac. The relay does not log or store request or response bodies, but it is a trusted relay and is not end-to-end private from ForeverLM infrastructure.
 
 External-assistant MCP traffic passes through ForeverLM-operated Cloudflare infrastructure in transit. The relay does not log or store request or response bodies.
+
+ForeverLM's Browser and web reading look up the name of a site they open with Cloudflare's filtered DNS (1.1.1.1 for Families), which decides whether the page is shown. Cloudflare receives the site's name, never the full address; research and common reference sites are not looked up.
 
 ## Offline access
 
@@ -7254,6 +7258,8 @@ ForeverLM follows [semantic versioning](https://semver.org) against its public s
 
 ## Unreleased
 
+- **ForeverLM links open from a chat app's own browser pane.** A foreverlm.com link clicked in a chat app could stop at "Opening ForeverLM…", with a button that did nothing, because the pane inside the app opens no other apps. The page now asks ForeverLM on your Mac to open the link itself: decks and their cards, Pages, notebooks, sources and canvases.
+- **Web content filtering in the built-in browser.** A site's name is looked up with Cloudflare's filtered DNS before its page is shown, searches run with the engine's strict setting, and a page the filter holds back says so.
 - **The ForeverLM logo is on the opening screen of the iPhone and iPad app.** The screen shown while the app starts now names the logo itself instead of the app icon, which iOS may not draw there.
 - **On the iPhone, buttons stay visible under a red screen filter.** With the red Color Filter some people read with at night, blue and green buttons went black on a dark screen. The player's controls are now white on dark and black on light, the app's blue is a pale blue in Dark Mode, and main buttons carry dark text on it. Marks for done, warnings and recording changed shade the same way.
 - **Your decks of slides are on the iPhone and iPad.** **Slides** in the Space lists them. Open a deck for its slides in order, each under the one it goes deeper into, tap one, and swipe through the rest, one slide at a time and nothing over it. Turn the phone on its side for a larger one, or enlarge it with two fingers.
