@@ -1054,6 +1054,16 @@ struct StudioView: View {
         )
     }
 
+    private func connectSideTabMoves() {
+        windowState.sideTabMoved = { [comparisonChats] tab, pane, newPane in
+            switch tab {
+            case .secondaryChat: comparisonChats.move(from: pane, to: newPane)
+            case .secondaryBrowser: BrowserWorkspace.moveSidePane(from: pane, to: newPane)
+            default: break
+            }
+        }
+    }
+
     /// Lets go of the side chats' stores and the side readers' sources of
     /// panes that are gone.
     private func pruneSideChats(_ layout: StudioCenterTabGroups) {
@@ -1097,17 +1107,6 @@ struct StudioView: View {
             // Each side chat releases its own (`StudioSideChatPane`); a pane
             // that is gone lets its store go unless it is still answering.
             .onChange(of: windowState.centerTabGroups) { _, layout in pruneSideChats(layout) }
-            // A side chat or side browser dragged to another pane goes there
-            // as it is.
-            .onChange(of: windowState.id, initial: true) { _, _ in
-                windowState.sideTabMoved = { [comparisonChats] tab, pane, newPane in
-                    switch tab {
-                    case .secondaryChat: comparisonChats.move(from: pane, to: newPane)
-                    case .secondaryBrowser: BrowserWorkspace.moveSidePane(from: pane, to: newPane)
-                    default: break
-                    }
-                }
-            }
             // `initial` because the coordinator may have set this before this
             // view existed, or may set it later: registration and appearance
             // are not ordered against each other.
@@ -1231,6 +1230,9 @@ struct StudioView: View {
 
     private var studioAccountEventContent: some View {
         studioWindowContent
+            // A side chat or side browser dragged to another pane goes there
+            // as it is.
+            .onChange(of: windowState.id, initial: true) { _, _ in connectSideTabMoves() }
             .onReceive(NotificationCenter.default.publisher(for: .managedAICreditsEmpty)) { _ in
                 // A burst of background jobs can all discover the empty balance at once,
                 // and more work may fail after the first sheet is dismissed. Prompt once
