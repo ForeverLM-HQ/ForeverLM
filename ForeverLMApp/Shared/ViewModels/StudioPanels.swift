@@ -1292,6 +1292,13 @@ final class StudioWindowState: Identifiable {
         return value
     }
 
+    static func chatScrollMark(of sessionID: String) -> String { "chat:\(sessionID)" }
+
+    /// The view this mark is of opens again as it was left (Back).
+    private func returnToMark(_ key: String) {
+        if let mark = viewMarks[key] { resumedMarks[key] = mark }
+    }
+
     func resumeMarks(_ marks: [String: String]) {
         resumedMarks = marks
         resumeRevision += 1
@@ -1640,6 +1647,20 @@ final class StudioWindowState: Identifiable {
         if left?.visitID != visit.id, let slide = slidesOfReaderVisits[visit.id] { slideDeckToOpen = slide }
     }
 
+    /// The Reader scrolled on into the next chapter of its book: the same
+    /// visit goes on there, so neither its ‹ nor the window's gets a step.
+    func readOnInReader(to sourceID: String, shareKey: String) {
+        guard readerArticleID != nil, readerPanel.shareKey == shareKey else { return }
+        let visitID = readerPanel.visitID
+        isNavigatingReaderHistory = true
+        showInReader(sourceID, shareKey: shareKey)
+        isNavigatingReaderHistory = false
+        readerPanel.visitID = visitID
+        guard settledPlace?.readerVisit?.id == visitID else { return }
+        settledPlace?.readerArticleID = sourceID
+        settledPlace?.readerVisit = ReaderVisit(id: visitID, sourceID: sourceID, shareKey: shareKey)
+    }
+
     /// The Reader left this window's panes, and the Readers kept with it: the
     /// next Back builds them again.
     func forgetKeptReaderPanels() {
@@ -1753,6 +1774,7 @@ final class StudioWindowState: Identifiable {
     private func restorePlace(_ place: StudioWindowPlace) {
         if notebook != place.notebook { notebook = place.notebook }
         if spaceDestinationKey != place.spaceDestinationKey { spaceDestinationKey = place.spaceDestinationKey }
+        if let sessionID = place.identity.chatSessionID, sessionID != chatSessionID { returnToMark(Self.chatScrollMark(of: sessionID)) }
         if spaceVisitID != place.spaceVisitID { spaceVisitID = place.spaceVisitID }
         if coursePageID != place.coursePageID { coursePageID = place.coursePageID }
         if pluginsLocation != place.pluginsLocation { pluginsLocation = place.pluginsLocation }

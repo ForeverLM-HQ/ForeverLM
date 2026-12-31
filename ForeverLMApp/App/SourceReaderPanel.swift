@@ -1407,8 +1407,11 @@ struct SourceReaderPanel: View {
     /// A book scrolled into its next chapter. One kept behind another source,
     /// laid out again as the window changes size, takes the Reader nowhere.
     private func followReading(to chapter: StudioArticle) {
-        guard !isKeptBehind else { return }
-        Task { await vm.selectReaderSource(chapter.id) }
+        guard overrideArticleId == nil, !isSecondaryReader, !isKeptBehind else { return }
+        // Reading on is no step: Back leaves the book, where it now is.
+        windowState.readOnInReader(to: chapter.id, shareKey: vm.readerShareKey(for: chapter.id))
+        vm.selectedArticleIds = [chapter.id]
+        Task { await vm.selectArticle(chapter.id, in: windowState) }
     }
 
     private func startTextToSpeech(_ article: StudioArticle) {
