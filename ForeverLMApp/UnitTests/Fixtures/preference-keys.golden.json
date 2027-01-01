@@ -1783,6 +1783,12 @@
       "synced": false
     },
     {
+      "name": "slideSources",
+      "scope": "account",
+      "synced": true,
+      "traits": []
+    },
+    {
       "name": "slides.notesShown",
       "reason": "view state: whether this Mac's deck page shows the speaker notes under the slide",
       "scope": "device",

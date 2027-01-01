@@ -424,7 +424,8 @@ final class LocalSiteHTTPServer {
         if let range = request.headers["range"] { urlRequest.setValue(range, forHTTPHeaderField: "Range") }
         let answer = LocalSiteServing.answer(
             for: urlRequest,
-            missingPage: "This site has no such page on this Mac. A site saved on another device arrives with iCloud sync."
+            missingPage: "This site has no such page on this Mac. A site saved on another device arrives with iCloud sync.",
+            slideSources: SlideSourcesStyle(stored: Preferences.value(Prefs.Readers.slideSources))
         ) { artifactID in
             // `LocalSiteSchemeHandler.siteDirectory`, which is main-actor bound.
             contentRoot

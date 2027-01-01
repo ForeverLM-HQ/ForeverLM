@@ -254,6 +254,15 @@ enum SettingsSearchCatalog {
                 tint: .indigo
             ),
             SettingsSearchItem(
+                id: "slides",
+                title: "Slides",
+                subtitle: "Learning",
+                keywords: ["slides", "sources on slides", "citation", "references", "papers", "small text", "icon"],
+                destination: .learning,
+                icon: "rectangle.on.rectangle",
+                tint: .teal
+            ),
+            SettingsSearchItem(
                 id: "think-first",
                 title: "Think first",
                 subtitle: "Learning",

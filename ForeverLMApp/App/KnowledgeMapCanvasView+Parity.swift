@@ -111,6 +111,11 @@ extension KnowledgeMapCanvasView.Coordinator {
         case "openBeside":
             guard let actions, let ref = body["ref"] as? String else { return }
             Task { @MainActor in await actions.vm.openKnowledgeMapItemBeside(ref, in: actions.windowState) }
+        case "linkPressed":
+            // A source written on a slide, clicked before the slide had the pointer.
+            guard let url = (body["url"] as? String).flatMap(URL.init(string:)),
+                  ["http", "https", "foreverlm"].contains(url.scheme?.lowercased() ?? "") else { return }
+            openLink(url)
         case "popup":
             guard let actions, let ref = body["ref"] as? String, let rect = body["rect"] as? [String: Any],
                   let x = KnowledgeMapModel.proposalNumber(rect["x"]), let y = KnowledgeMapModel.proposalNumber(rect["y"]),

@@ -3464,7 +3464,8 @@ final class LocalSiteSchemeHandler: NSObject, WKURLSchemeHandler {
         LocalSiteServing.answer(
             for: request,
             missingPage: "This site has no such page on this Mac. If the site was saved on another device, it arrives with iCloud sync.",
-            contentSecurityPolicy: contentSecurityPolicy
+            contentSecurityPolicy: contentSecurityPolicy,
+            slideSources: SlideSourcesStyle(stored: Preferences.value(Prefs.Readers.slideSources))
         ) { siteDirectory(artifactID: $0, contentRoot: contentRoot) }
     }
 
