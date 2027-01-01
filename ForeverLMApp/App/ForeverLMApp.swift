@@ -1972,6 +1972,8 @@ final class StudioWorkspaceWindowCoordinator {
     /// window chose for itself, or failing that the one its mounted reader is
     /// displaying from the app-wide selection.
     static func content(of state: StudioWindowState) -> StudioWindowContent {
+        // Quit before the last restart was done putting its view back.
+        if let resuming = state.resumingContent { return resuming }
         var content = StudioWindowContent(
             readerSourceID: state.ownsReaderSelection
                 ? state.readerArticleID
@@ -1985,14 +1987,10 @@ final class StudioWorkspaceWindowCoordinator {
         content.coursePageID = state.coursePageID
         content.pluginPage = state.pluginsLocation.pluginPage?.rawValue
         if let canvas = state.canvasIfMade {
-            let view = canvas.viewport
-            // A number that is none would fail the whole record.
-            let numbers = [view.center.x, view.center.y, view.span.w, view.span.h].map { $0.isFinite ? $0 : 0 }
-            content.canvas = .init(id: canvas.mapID, x: numbers[0], y: numbers[1], width: numbers[2], height: numbers[3])
+            content.canvas = .init(id: canvas.mapID, view: canvas.viewport)
         }
         let layout = state.centerTabGroups
-        // As the record holds them: a pane with nothing to open again is left out.
-        let panes = layout.groups.filter { !$0.tabs.allSatisfy(StudioCenterTab.tabsNotRestarted.contains) }
+        let panes = layout.restartedGroups
         if layout.restartRepresentation != layout.persistedRepresentation {
             content.layout = layout.restartRepresentation
             content.sidePanes = panes.map { group in
@@ -2002,6 +2000,7 @@ final class StudioWorkspaceWindowCoordinator {
                     ?? state.sideBrowserPages[group.id]
                 return .init(
                     sourceID: open.contains(.secondaryReader) ? state.sideReaderSources[group.id] : nil,
+                    back: open.contains(.secondaryReader) ? state.sideReaderBackSources[group.id] : nil,
                     chatSessionID: open.contains(.secondaryChat) ? state.sideChatSessions[group.id] : nil,
                     page: open.contains(.secondaryBrowser) ? page : nil
                 )
@@ -2010,6 +2009,9 @@ final class StudioWorkspaceWindowCoordinator {
         content.fullScreenPane = state.fullScreenGroupID.flatMap { id in panes.firstIndex { $0.id == id } }
         let marks = state.marksForRestart
         if !marks.isEmpty { content.marks = marks }
+        content.readerPage = state.externalReaderPage
+        content.history = state.historyForRestart
+        content.canvasHistory = state.canvasHistory.kept
         return content
     }
 

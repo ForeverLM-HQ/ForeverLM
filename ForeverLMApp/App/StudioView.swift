@@ -832,6 +832,7 @@ struct StudioView: View {
     /// already says which tab was in front, and this must not change it.
     private func resumeWindowContent(_ content: StudioWindowContent) {
         windowState.pendingResumeContent = nil
+        windowState.resumingContent = content
         if let raw = content.sidebarTab, let tab = StudioSidebarTab.fromPersistedRawValue(raw) {
             windowState.sidebarStore.sidebarTab = tab
         }
@@ -849,14 +850,22 @@ struct StudioView: View {
             windowState.openArtifactID = artifactID
         }
         resumePlaces(content)
-        guard let sourceID = content.readerSourceID else { return }
         Task {
             await waitForLibrary()
             // A source removed on another Mac in between is simply not there.
-            guard vm.articlesById[sourceID] != nil else { return }
+            guard let sourceID = content.readerSourceID, vm.articlesById[sourceID] != nil else {
+                if let history = content.history { windowState.resumeReaderHistory(history) }
+                windowState.externalReaderPage = content.readerPage
+                return
+            }
             windowState.slideDeckToOpen = content.slide
+            // Before it is selected: a window with no source of its own yet
+            // would take the one another window shows for the one before this.
+            windowState.showInReader(sourceID, shareKey: vm.readerShareKey(for: sourceID))
+            if let history = content.history { windowState.resumeReaderHistory(history) }
             await vm.selectArticle(sourceID, in: windowState)
             windowState.sidebarSelectedSourceIDs = [sourceID]
+            if windowState.readerArticleID == sourceID { windowState.externalReaderPage = content.readerPage }
         }
     }
 
@@ -870,7 +879,7 @@ struct StudioView: View {
             // Before the panes are: a side pane reads what it shows as it is built.
             if let side = content.sidePanes, side.count == groups.groups.count {
                 for (group, pane) in zip(groups.groups, side) {
-                    windowState.sideReaderSources[group.id] = pane.sourceID
+                    windowState.resumeSideReader(inPane: group.id, source: pane.sourceID, back: pane.back ?? [])
                     windowState.sideBrowserPages[group.id] = pane.page
                     if let sessionID = pane.chatSessionID, !Prof.isSessionID(sessionID) {
                         comparisonChats.store(forPane: group.id).requestOpen(sessionID: sessionID)
@@ -884,20 +893,27 @@ struct StudioView: View {
             windowState.fullScreenGroupID = windowState.centerTabGroups.groups[index].id
         }
         if let page = content.pluginPage.flatMap(PluginPage.init(rawValue:)) { windowState.pluginsLocation = .plugin(page) }
-        Task { await resumeLibraryPlaces(content) }
+        Task {
+            await resumeLibraryPlaces(content)
+            // The chat and the source arrive on their own; the way back is put
+            // in once they have, so none of it counts as a step.
+            for _ in 0..<50 where windowState.requestedChatSessionID != nil
+                && windowState.centerTabGroups.groups.contains(where: { $0.activeTab == .chat }) {
+                try? await Task.sleep(for: .milliseconds(100))
+            }
+            try? await Task.sleep(for: .milliseconds(600))
+            if let canvases = content.canvasHistory { windowState.canvasHistory.resume(canvases) }
+            windowState.finishResume(content.history)
+        }
     }
 
     /// The places of a restart that name something in the library, each once
     /// that is read: opened before, a deck not read yet counts as one deleted.
     private func resumeLibraryPlaces(_ content: StudioWindowContent) async {
-        guard content.spaceDestinationKey != nil || content.coursePageID != nil || content.canvas != nil else { return }
         await waitForLibrary()
         if let courseID = content.coursePageID, windowState.coursePageID == nil { windowState.coursePageID = courseID }
         if let canvas = content.canvas, windowState.centerTabGroups.groups.contains(where: { $0.openTabs.contains(.knowledgeMap) }) {
-            var view = KnowledgeMapViewport()
-            view.center = (canvas.x, canvas.y)
-            view.span = (canvas.width, canvas.height)
-            vm.returnToCanvas(canvas.id, in: windowState, at: view)
+            vm.returnToCanvas(canvas.id, in: windowState, at: canvas.view)
         }
         guard let key = content.spaceDestinationKey else { return }
         let visitID = windowState.spaceVisitID
