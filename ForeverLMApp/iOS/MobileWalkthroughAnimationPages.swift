@@ -239,6 +239,7 @@ final class MobileLocalSiteSchemeHandler: NSObject, WKURLSchemeHandler {
     private init(contentSecurityPolicy: String) {
         policy = contentSecurityPolicy
         super.init()
+        MobileSlideSources.shared.refresh()
     }
 
     private let queue = DispatchQueue(label: "com.foreverlm.mobile-local-site", qos: .userInitiated, attributes: .concurrent)
@@ -253,7 +254,8 @@ final class MobileLocalSiteSchemeHandler: NSObject, WKURLSchemeHandler {
             let answer = LocalSiteServing.answer(
                 for: request,
                 missingPage: "This animation has no such page on this phone yet.",
-                contentSecurityPolicy: policy
+                contentSecurityPolicy: policy,
+                slideSources: MobileSlideSources.shared.style
             ) { MobileAnimationSiteStore.siteDirectory(artifactID: $0) }
             DispatchQueue.main.async {
                 guard let self, !self.consumeStopped(key) else { return }
@@ -274,6 +276,34 @@ final class MobileLocalSiteSchemeHandler: NSObject, WKURLSchemeHandler {
         lock.lock()
         defer { lock.unlock() }
         return stoppedTasks.remove(key) != nil
+    }
+}
+
+/// How this account shows a slide's sources (`SlideSourcesStyle`), as last read:
+/// a slide is not held up for iCloud to answer.
+final class MobileSlideSources: @unchecked Sendable {
+    static let shared = MobileSlideSources()
+
+    private let lock = AppLock()
+    private var known = SlideSourcesStyle.fallback
+
+    var style: SlideSourcesStyle {
+        lock.lock()
+        defer { lock.unlock() }
+        return known
+    }
+
+    func refresh() {
+        Task {
+            guard let stored = try? await MobileModelPreferenceStore.shared.valueOrDefault(for: Prefs.Readers.slideSources) else { return }
+            set(SlideSourcesStyle(stored: stored))
+        }
+    }
+
+    private func set(_ style: SlideSourcesStyle) {
+        lock.lock()
+        known = style
+        lock.unlock()
     }
 }
 

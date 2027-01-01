@@ -121,6 +121,8 @@ struct LibraryDeckPage: View {
         .onChange(of: windowState?.deckSlideAsk) { _, _ in
             guard let asked = takeAskedSlide() else { return }
             openAncestors(of: asked.slideID, in: rows)
+            // “The full text of this card” on a slide that was a card: its notes hold that text.
+            if !asked.isQuiz, asked.slideID == shownID, vm.slideNotes.text(of: asked.slideID) != nil { showsNotes = true }
             if asked.isQuiz || !asked.takesKeys { shownID = asked.slideID } else { show(asked.slideID) }
         }
         .onChange(of: windowState?.resumeRevision) { _, _ in
@@ -657,10 +659,10 @@ private struct LibraryDeckSlideMenu: View {
 
 // MARK: - Speaker notes
 
-/// What is said with a slide (`SlideNotes`), written under it on the deck's page
-/// and never on it. Kept a moment after the last letter, and at once when the
+/// What is said with a slide (`SlideNotes`), written under it on the deck's page,
+/// at the foot of a canvas for the slide selected there, and never on it. Kept a moment after the last letter, and at once when the
 /// field is left, another slide comes up or the pane goes.
-private struct SlideNotesEditor: View {
+struct SlideNotesEditor: View {
     @Environment(StudioViewModel.self) private var vm
     let slideID: String
     let isEditable: Bool
@@ -685,7 +687,7 @@ private struct SlideNotesEditor: View {
                     }
                     .overlay(alignment: .topLeading) {
                         if text.isEmpty {
-                            Text("Speaker notes")
+                            Text("Add speaker notes")
                                 .foregroundStyle(.secondary)
                                 .padding(.horizontal, 5)
                                 .allowsHitTesting(false)

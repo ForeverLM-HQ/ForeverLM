@@ -273,6 +273,18 @@ extension StudioViewModel {
         slideNotes = slideNotes.setting(text, for: slideID)
     }
 
+    /// The slide of the library a card on a canvas is, whose notes can be written:
+    /// a slide, or a concept card, which is a slide in its deck. Nil for any other card.
+    func notedSlideID(ofCard ref: String) -> String? {
+        guard let item = KnowledgeMap.ItemRef(ref) else { return nil }
+        let id = item.id.lowercased()
+        switch item.kind {
+        case .slide: return slidesByID[id] == nil ? nil : id
+        case .doc: return conceptSlidesByID[id] == nil ? nil : id
+        default: return nil
+        }
+    }
+
     // MARK: The talk slides are from
 
     /// Links a deck or a slide to its talk, an address from `slideTalkAddress`;

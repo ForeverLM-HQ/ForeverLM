@@ -11,6 +11,8 @@ extension Prefs {
         /// Mac they happen to be at, so it follows the account like the rest of
         /// the display preferences above. See `ReaderDarkMode`.
         static let originalPageColors = AccountKey<Bool>("readerOriginalPageColors", default: false)
+        /// How every slide shows its sources (`SlideSourcesStyle`): small grey links, or an icon.
+        static let slideSources = AccountKey<String>("slideSources", default: SlideSourcesStyle.fallback.rawValue)
         /// How wide a Doc's page is drawn, in points (0 fills the pane). A
         /// reading preference like the zoom step above: a line's measure, the
         /// same on any display, so it follows the account. See `ArtifactPageWidth`.
@@ -32,7 +34,8 @@ extension Prefs {
         static let meetingVideoPaneWidthFraction = AccountKey<Double>("reader.meetingVideoPaneWidthFraction", default: 0)
         static let meetingTranscriptHidden = DeviceKey<Bool>("reader.meetingTranscriptHidden", default: false, reason: "view state: whether this Mac's meeting reader hides the transcript")
         static let youtubeSlidesBesideVideo = DeviceKey<Bool>("reader.youtubeSlidesBesideVideo", default: true, reason: "view state: whether this Mac's video reader shows the talk's slides beside the player")
-        static let slideNotesShown = DeviceKey<Bool>("slides.notesShown", default: false, reason: "view state: whether this Mac's deck page shows the speaker notes under the slide")
+        static let slideNotesShown = DeviceKey<Bool>("slides.notesShown", default: true, reason: "view state: whether this Mac's deck page shows the speaker notes under the slide")
+        static let canvasSlideNotesShown = DeviceKey<Bool>("slides.canvasNotesShown", default: false, reason: "view state: whether this Mac's canvases show the speaker notes of the selected slide")
         /// What the reader folded in each doc (`ArtifactOutlineFolds`): how one
         /// reader left a doc on one screen, keyed by doc id.
         static let outlineFolds = DeviceKey<[String: Any]?>("docs.outlineFolds", coding: .dictionary, reason: "view state of each doc on this Mac, not a setting")
@@ -73,10 +76,12 @@ extension Prefs {
 
         static let all: [AnyPreferenceKey] = [
             originalPageColors.erased,
+            slideSources.erased,
             pageColumnWidth.erased,
             youtubeTranscriptBesideVideo.erased,
             youtubeSlidesBesideVideo.erased,
             slideNotesShown.erased,
+            canvasSlideNotesShown.erased,
             youtubeVideoPaneFraction.erased,
             youtubeVideoPaneWidthFraction.erased,
             meetingVideoPaneFraction.erased,

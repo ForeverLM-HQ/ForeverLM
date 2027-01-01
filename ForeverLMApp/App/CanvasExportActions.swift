@@ -403,6 +403,7 @@ enum CanvasSlidePages {
     /// files are not on this Mac: its picture is the slide then. A site's files
     /// are read once, from its folder in `folders`. Call it off the main actor.
     nonisolated static func pages(of figures: [KnowledgeMapFigureCard?], in folders: [String: URL]) -> [KnowledgeMapSlide.Page?] {
+        let sources = SlideSourcesStyle(stored: Preferences.value(Prefs.Readers.slideSources))
         var read: [String: [SiteFile]] = [:]
         var sites: [String: SlidePage.Site] = [:]
         return figures.map { figure in
@@ -410,7 +411,7 @@ enum CanvasSlidePages {
             let id = figure.siteID
             if read[id] == nil {
                 read[id] = SiteFilePath.paths(under: folder).compactMap { path in
-                    (try? Data(contentsOf: folder.appendingPathComponent(path))).map { SiteFile(path: path, data: SlideSourcesWindow.short($0, path: path)) }
+                    (try? Data(contentsOf: folder.appendingPathComponent(path))).map { SiteFile(path: path, data: SlideSourcesDisplay.page($0, path: path, style: sources)) }
                 }
             }
             guard let files = read[id], files.contains(where: { $0.path == figure.page }) else { return nil }

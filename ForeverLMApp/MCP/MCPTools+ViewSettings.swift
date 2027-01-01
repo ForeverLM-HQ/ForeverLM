@@ -310,6 +310,12 @@ extension MCPDataStore {
                 detail: "Read sources as they were published rather than darkened in Dark Mode. Off by default: Dark Mode still means a dark page.",
                 key: Prefs.Readers.originalPageColors, kind: .boolean, absent: false
             ),
+            preferenceEntry(
+                id: "appearance.slide_sources", pane: "Settings › Learning › Slides", title: "Sources on slides",
+                detail: "How every slide shows the papers and other sources it came from: small grey links in its corner such as Shaulson et al. 2024 (text, the default), or one icon that opens a list of them (icon).",
+                key: Prefs.Readers.slideSources, kind: .choice, absent: SlideSourcesStyle.fallback.rawValue,
+                options: SlideSourcesStyle.allCases.map { ($0.rawValue, $0.title) }
+            ),
         ]
     }
 
