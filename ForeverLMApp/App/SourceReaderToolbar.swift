@@ -474,6 +474,11 @@ struct SourceReaderTitleDragHandle: NSViewRepresentable {
 
     func makeNSView(context: Context) -> SourceReaderTitleDragHandleView {
         let view = SourceReaderTitleDragHandleView()
+        // AppKit gives a tooltip and a tracking area a view's `visibleRect`,
+        // which in a SwiftUI host reaches far past the bounds of a view that
+        // does not clip: the small icon's hand and "Drag into a chat" then
+        // stood over the title beside it, whose words select.
+        view.clipsToBounds = true
         // The title text underneath stays the accessibility element; a drag
         // has no accessibility route.
         view.setAccessibilityElement(false)
