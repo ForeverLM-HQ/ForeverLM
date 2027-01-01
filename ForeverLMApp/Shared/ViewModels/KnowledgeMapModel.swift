@@ -322,6 +322,8 @@ final class KnowledgeMapModel {
     /// Whether the details of what is selected show. Off until the learner
     /// asks for them; selecting, dragging or adding never turns it on.
     var showsDetails = false
+    /// Counts Show Notes in a slide's menu; the pane shows its notes then.
+    var notesRequests = 0
     var tool = "select"
     /// Whether the shortcuts popover shows: the keyboard button, or ? on the plane.
     var showsShortcuts = false

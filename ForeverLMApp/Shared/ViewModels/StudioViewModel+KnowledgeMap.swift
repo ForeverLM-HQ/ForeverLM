@@ -890,7 +890,10 @@ extension StudioViewModel {
         case .picture:
             windowState.spaceDestinationKey = SpaceDestination.images.key
             openArtifactsInReader(in: windowState)
-        case .figure, .slide:
+        case .slide:
+            // On the deck page, where its speaker notes are, never as a web page.
+            if !showSlideOrDeck(item.id, in: windowState) { openKnowledgeMapFigure(ref, in: windowState) }
+        case .figure:
             openKnowledgeMapFigure(ref, in: windowState)
         }
     }

@@ -632,14 +632,16 @@ opens in a new tab beside the talk's, and the slides stay on the slide you click
 next paper takes the same tab. A line that names no journal or year, or that
 fits more than one paper, stays plain text.
 
-For what you want to say with a slide, click the note button at the top of the
-deck (**Speaker Notes**) and type under the slide. The notes are saved as
-you write and stay with the slide, in every deck and on every canvas; there,
-select the slide and open the details. They are never drawn on the slide.
+For what you want to say with a slide, type in the speaker notes under it. They
+are there wherever a slide opens, and the note button at the top (**Speaker
+Notes**) hides them. On a canvas, click the note button among the tools, or
+right-click a slide and choose **Show Speaker Notes**, for the notes of the slide
+you select. The notes are saved as you write and stay with the slide, in every
+deck and on every canvas. They are never drawn on the slide.
 **PowerPoint…** puts them in the file's own speaker notes, which Keynote and
 Google Slides read too; an HTML file leaves them out. An assistant can write them
-for you: ask for speaker notes for the deck. On the iPhone, the same button in an
-open deck shows them under the slide.
+for you: ask for speaker notes for the deck. On the iPhone, a deck that
+has notes shows them under the slide, and the same button hides them.
 
 Your animated slides are in decks too: a set is a deck, a set that opens from a
 card is under that card with its name over it, and cards in no set are together
@@ -7266,6 +7268,9 @@ ForeverLM follows [semantic versioning](https://semver.org) against its public s
 
 ## Unreleased
 
+- **Every slide has its speaker notes in sight.** A slide in a deck now has the notes field under it from the start, also when it is still empty; the note button at the top hides it. On a canvas, the new note button among the tools, or **Show Speaker Notes** in a slide's right-click menu, shows the notes of the slide you select.
+- **A slide double-clicked on a canvas opens as a slide,** in its deck or by itself, with its notes under it. It used to open as a web page in the Browser.
+- **On the iPhone and iPad, a deck with speaker notes opens with them showing** under the slide.
 - **The ForeverLM logo is on the opening screen of the iPhone and iPad app.** The screen shown while the app starts now names the logo itself instead of the app icon, which iOS may not draw there.
 - **On the iPhone, buttons stay visible under a red screen filter.** With the red Color Filter some people read with at night, blue and green buttons went black on a dark screen. The player's controls are now white on dark and black on light, the app's blue is a pale blue in Dark Mode, and main buttons carry dark text on it. Marks for done, warnings and recording changed shade the same way.
 - **Your decks of slides are on the iPhone and iPad.** **Slides** in the Space lists them. Open a deck for its slides in order, each under the one it goes deeper into, tap one, and swipe through the rest, one slide at a time and nothing over it. Turn the phone on its side for a larger one, or enlarge it with two fingers.

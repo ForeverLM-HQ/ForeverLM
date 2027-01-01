@@ -28,6 +28,9 @@ struct KnowledgeMapPane: View {
     @State private var findHighlight = 0
     @FocusState private var findFocused: Bool
     @State private var showsSlides = false
+    /// The speaker notes of the slide selected, shown or not in this window.
+    @WindowStorage(Prefs.Readers.canvasSlideNotesShown) private var showsSlideNotes
+    @FocusState private var slideNotesFocused: Bool
     /// How tall the inspector's content is, measured: the card is that tall.
     @State private var inspectorHeight: CGFloat = 200
     @State private var noteText = ""
@@ -201,6 +204,7 @@ struct KnowledgeMapPane: View {
                         Spacer(minLength: 12)
                         switchesOn
                     }
+                    slideNotesCard
                 }
                 .padding(14)
                 // What is selected hangs from the top of the trailing edge, under the
@@ -712,6 +716,7 @@ struct KnowledgeMapPane: View {
                 .accessibilityIdentifier("knowledgeMap.tool.\(tool.id)")
             }
             if canAddSlides { slidesButton }
+            if canAddSlides { slideNotesToggle }
             detailsToggle
             if tabStripVisible { canvasMoreMenu }
         }
@@ -752,6 +757,53 @@ struct KnowledgeMapPane: View {
                 vm.task(in: windowState) { await vm.putDeckSlides(slides, on: map) }
             }
             .environment(vm)
+        }
+    }
+
+    /// The speaker notes at the foot of the canvas. It can be pressed with
+    /// nothing selected, so the learner finds where notes are.
+    private var slideNotesToggle: some View {
+        Button {
+            showsSlideNotes.toggle()
+        } label: {
+            Image(systemName: "note.text")
+                .zoomedSystemFont(size: 14)
+                .frame(width: 32, height: 28)
+                .foregroundStyle(showsSlideNotes ? Color.accentColor : Color.primary.opacity(0.8))
+        }
+        .buttonStyle(.hoverWash(cornerRadius: 8, inset: 0, opacity: 0.10))
+        .help("Speaker notes of the selected slide")
+        .accessibilityLabel("Speaker Notes")
+        .accessibilityValue(showsSlideNotes ? "Showing" : "")
+        .accessibilityIdentifier("knowledgeMap.slideNotes.toggle")
+        // Show Speaker Notes in a slide's menu, in the window it was chosen in.
+        .onChange(of: map.notesRequests) {
+            guard StudioWindowRegistry.shared.activeState === windowState else { return }
+            showsSlideNotes = true
+        }
+    }
+
+    /// The notes of the one slide selected, over the plane's foot rather than
+    /// beside it, so the view does not move as they come and go. They show only
+    /// once asked for; with no slide selected one line says what to do.
+    @ViewBuilder
+    private var slideNotesCard: some View {
+        if showsSlideNotes, canAddSlides, map.memory.review == nil {
+            if map.selection.count == 1, let slideID = vm.notedSlideID(ofCard: map.selection[0]) {
+                SlideNotesEditor(slideID: slideID, isEditable: true, focus: $slideNotesFocused, done: focusPlane)
+                    .id(slideID)
+                    .frame(maxWidth: 720)
+                    .frame(height: 120)
+                    .mapFloatingChrome(cornerRadius: 14)
+            } else {
+                Text("Select one slide to see its speaker notes")
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 8)
+                    .mapFloatingChrome(cornerRadius: 10)
+                    .allowsHitTesting(false)
+            }
         }
     }
 

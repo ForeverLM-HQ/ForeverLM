@@ -1783,6 +1783,12 @@
       "synced": false
     },
     {
+      "name": "slides.canvasNotesShown",
+      "reason": "view state: whether this Mac's canvases show the speaker notes of the selected slide",
+      "scope": "device",
+      "synced": false
+    },
+    {
       "name": "slides.notesShown",
       "reason": "view state: whether this Mac's deck page shows the speaker notes under the slide",
       "scope": "device",

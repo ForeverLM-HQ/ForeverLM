@@ -657,10 +657,10 @@ private struct LibraryDeckSlideMenu: View {
 
 // MARK: - Speaker notes
 
-/// What is said with a slide (`SlideNotes`), written under it on the deck's page
-/// and never on it. Kept a moment after the last letter, and at once when the
+/// What is said with a slide (`SlideNotes`), written under it on the deck's page,
+/// at the foot of a canvas for the slide selected there, and never on it. Kept a moment after the last letter, and at once when the
 /// field is left, another slide comes up or the pane goes.
-private struct SlideNotesEditor: View {
+struct SlideNotesEditor: View {
     @Environment(StudioViewModel.self) private var vm
     let slideID: String
     let isEditable: Bool
@@ -685,7 +685,7 @@ private struct SlideNotesEditor: View {
                     }
                     .overlay(alignment: .topLeading) {
                         if text.isEmpty {
-                            Text("Speaker notes")
+                            Text("Add speaker notes")
                                 .foregroundStyle(.secondary)
                                 .padding(.horizontal, 5)
                                 .allowsHitTesting(false)
