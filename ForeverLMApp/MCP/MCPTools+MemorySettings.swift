@@ -271,7 +271,7 @@ extension MCPDataStore {
 // Codex task on the learner's ChatGPT plan, product owner 2026-12-17) what
 // came in since yesterday, the explainers already made, the learner's taste
 // and their feedback; `rate_explainer` records what the learner says about
-// one. The explainers themselves are saved with `save_animation`.
+// one. The explainers themselves are slides, saved with `save_slides`.
 
 extension MCPDataStore {
 
@@ -288,10 +288,10 @@ extension MCPDataStore {
     static func explainerDigestPayload(studio: StudioViewModel, now: Date, days: Int, includeMeetings: Bool) -> [String: Any] {
         let sources = studio.explainerDigestSources(now: now, days: days, includeMeetings: includeMeetings)
         let feedback = ExplainerFeedbackLedger.entries
-        let animations = studio.explainerAnimations(about: Set(sources.map(\.id)))
+        let explainers = studio.explainers(about: Set(sources.map(\.id)))
         var toMake = 0
         let sourceEntries: [[String: Any]] = sources.map { source in
-            let made = animations.filter { $0.sourceIDs.contains(source.id) }
+            let made = explainers.filter { $0.record.sourceIDs.contains(source.id) }
             if made.isEmpty { toMake += 1 }
             return [
                 "source_id": source.id,
@@ -299,14 +299,17 @@ extension MCPDataStore {
                 "source_type": source.sourceType.rawValue,
                 "added_at": receiptFormatter.string(from: source.dateAdded),
                 "open_url": "https://foreverlm.com/open/source/" + StudioEntityLink.encode(source.id),
-                "explainers": made.map { animation -> [String: Any] in
-                    [
-                        "animation_id": animation.id,
-                        "title": animation.title,
-                        "created_at": receiptFormatter.string(from: animation.createdAt),
-                        "open_url": StudioEntityLink.webAddress(kind: "site", id: animation.id),
-                        "rating": ExplainerFeedbackLedger.rating(of: animation.id, in: feedback)?.rawValue ?? NSNull(),
+                "explainers": made.map { explainer -> [String: Any] in
+                    let record = explainer.record
+                    var entry: [String: Any] = [
+                        "title": record.title,
+                        "created_at": receiptFormatter.string(from: record.createdAt),
+                        "open_url": StudioEntityLink.webAddress(kind: "site", id: record.id),
+                        "rating": ExplainerFeedbackLedger.rating(of: record.id, in: feedback)?.rawValue ?? NSNull(),
                     ]
+                    entry[record.isAnimation ? "animation_id" : "slide_id"] = record.id
+                    if let deckID = explainer.deckID { entry["deck_id"] = deckID }
+                    return entry
                 },
                 "needs_explainer": made.isEmpty,
             ]
@@ -349,7 +352,7 @@ extension MCPDataStore {
 
     func rateExplainer(animation rawHandle: String, rating rawRating: String?, note: String?, change: String?) async throws -> String {
         guard let handle = Self.trimmedOrNil(rawHandle) else {
-            throw MCPError.invalidInput("Pass animation: the explainer's animation_id from save_animation, list_animations or get_explainer_digest.")
+            throw MCPError.invalidInput("Pass animation: the slide's id from list_slides, get_slide_deck or get_explainer_digest.")
         }
         let rating: ExplainerFeedback.Rating?
         switch rawRating?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() {
@@ -363,8 +366,8 @@ extension MCPDataStore {
         guard rating != nil || !words.isEmpty else {
             throw MCPError.invalidInput("Pass rating (up, down or clear), note or change: nothing to record.")
         }
-        guard let artifact = try await existingSiteArtifact(handle: handle), artifact.isAnimation else {
-            throw MCPError.invalidInput("No explainer of yours is named \(handle). Pass the animation_id from save_animation, list_animations or get_explainer_digest.")
+        guard let artifact = try await existingSiteArtifact(handle: handle), artifact.isAnimation || artifact.kind == .slide else {
+            throw MCPError.invalidInput("No slide of yours is named \(handle). Pass its id from list_slides, get_slide_deck or get_explainer_digest.")
         }
         let standing: ExplainerFeedback.Rating? = await MainActor.run {
             ExplainerFeedbackLedger.record(ExplainerFeedback(

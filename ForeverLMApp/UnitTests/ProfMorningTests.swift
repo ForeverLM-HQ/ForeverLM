@@ -6,36 +6,35 @@ import Testing
 struct ProfMorningTests {
     private let now = Date(timeIntervalSince1970: 1_797_000_000)
 
-    /// Cards on top, each about the source named, one with a card under it.
-    private func story(_ tops: [(id: String, source: String)]) -> ConceptStoryMap {
-        let cards = tops.map { top in
-            ConceptStory.Card(
-                id: top.id, title: "About " + top.id, words: ["Words"], source: top.source,
-                rows: [.init(id: "r-" + top.id, name: nil, cards: [.init(id: top.id + "-1", title: "Deeper", words: [], source: top.source)])]
-            )
-        }
-        let sources = Dictionary(tops.map { ($0.source, ConceptStory.Source(id: $0.source, name: $0.source)) }, uniquingKeysWith: { first, _ in first })
-        return ConceptStoryMap(ConceptStory(title: "New", note: "Made at night", chapters: true, sources: sources, cards: cards))
+    private func deck(_ entries: [(String, Int)]) -> LibraryDeck {
+        LibraryDeck(id: "deck-1", name: "New", createdAt: now, updatedAt: now, entries: entries.map { .init($0.0, level: $0.1) })
     }
 
-    @Test("A new slide sums up one source added these days, and each source has one across stories")
+    @Test("A source added these days has one new slide, the highest about it, and each source has one across decks")
     func newSlides() {
         let since = ProfMorning.newSince(now)
         let added = ["new": now, "old": since.addingTimeInterval(-1), "twice": now, "other": now]
+        let sources = ["a": ["new"], "a1": ["new"], "b": ["old"], "c": ["gone"], "c1": ["twice"], "c2": ["twice"], "d": ["new", "other"]]
         var claimed: Set<String> = []
-        let first = story([("a", "new"), ("b", "old"), ("c", "twice"), ("d", "twice"), ("e", "gone")])
-        // Two slides on top about one source: neither is its summary.
-        #expect(ProfMorning.newSlides(in: first, added: added, since: since, claimed: &claimed) == ["a"])
-        #expect(ProfMorning.newSlides(in: story([("f", "new"), ("g", "other")]), added: added, since: since, claimed: &claimed) == ["g"])
+        func new(_ entries: [(String, Int)]) -> [String] {
+            ProfMorning.newSlides(in: deck(entries).entries, sources: { sources[$0] ?? [] }, added: added, since: since, claimed: &claimed)
+        }
+        #expect(new([("a", 0), ("a1", 1), ("b", 0), ("c", 0), ("c1", 1), ("c2", 1)]) == ["a", "c1"])
+        #expect(new([("a", 0), ("d", 0)]) == ["d"])
     }
 
-    @Test("A story cut to its new slides keeps what is under them, and Next goes from one to the next")
-    func only() {
-        let cut = ProfMorning.only(["c", "a"], of: story([("a", "x"), ("b", "y"), ("c", "z")]))
-        #expect(cut.order == ["a", "a-1", "c", "c-1"])
-        #expect(cut["a"]?.row == ["a", "c"])
-        #expect(cut.story.chapters == nil)
-        #expect(cut.story.note == nil)
+    @Test("The new slides follow one another, each with what is deeper under it")
+    func steps() {
+        let slides = ProfMorning.shown(["a", "c"], in: deck([("a", 0), ("a1", 1), ("a2", 1), ("b", 0), ("c", 0), ("c1", 1)]))
+        #expect(slides.map(\.slideID) == ["a", "a1", "a2", "c", "c1"])
+        #expect(ProfMorning.step(.next, from: 0, in: slides) == 3)
+        #expect(ProfMorning.step(.deeper, from: 0, in: slides) == 1)
+        #expect(ProfMorning.step(.next, from: 1, in: slides) == 2)
+        #expect(ProfMorning.step(.next, from: 2, in: slides) == 3)
+        #expect(ProfMorning.step(.out, from: 2, in: slides) == 0)
+        #expect(ProfMorning.step(.previous, from: 3, in: slides) == 0)
+        #expect(ProfMorning.step(.next, from: 4, in: slides) == nil)
+        #expect(ProfMorning.step(.deeper, from: 4, in: slides) == nil)
     }
 
     private func placed(_ slides: [(ref: String, title: String, words: String)]) -> [(canvasID: String, slide: ProfMorning.Slide)] {

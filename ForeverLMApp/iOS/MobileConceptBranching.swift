@@ -153,7 +153,7 @@ struct MobileConceptLinkStrip: View {
                     .padding(.horizontal)
                 }
                 .accessibilityElement(children: .contain)
-                .accessibilityLabel("Linked concept cards")
+                .accessibilityLabel("Linked slides")
             }
         }
         .onAppear { links.read(pages, first: cardID) }
@@ -526,7 +526,7 @@ struct MobileConceptCircleScreen: View {
                             circleClearGeneration: clearGeneration
                         )
                     } else if let failure {
-                        ContentUnavailableView("Concept Unavailable", systemImage: "play.rectangle", description: Text(failure))
+                        ContentUnavailableView("Slide Unavailable", systemImage: "play.rectangle", description: Text(failure))
                     } else {
                         ProgressView()
                     }

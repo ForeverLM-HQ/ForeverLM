@@ -206,7 +206,7 @@ enum SpaceDestination: Hashable, Sendable {
         case .pages: return "Pages"
         case .slides: return "Slides"
         case .sites: return "Sites"
-        case .animations: return "Concepts"
+        case .animations: return "Slides"
         case .canvases: return "Canvases"
         case .images: return "Images"
         case .drive: return "Google Drive"

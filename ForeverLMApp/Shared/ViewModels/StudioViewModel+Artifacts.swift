@@ -318,6 +318,7 @@ extension StudioViewModel {
         switch link {
         case .doc(let id):
             let window = activeWindowState
+            if showMovedStory(id, part: part, in: window) { return }
             guard await waitForArtifact(id) else { return }
             if let part, artifacts.contains(where: { $0.id == id && $0.isAnimation }) {
                 conceptPartRequest = ConceptPartRequest(cardID: id, part: part)

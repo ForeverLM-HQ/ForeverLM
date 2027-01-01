@@ -616,7 +616,7 @@ export const DESKTOP_ONLY_TOOL_NAMES: ReadonlySet<string> = new Set([
   // preferences, written there.
   "get_explainer_digest",
   "rate_explainer",
-  // A change the learner asked for on their concept cards is a synced
+  // A change the learner asked for on their animated slides is a synced
   // preference row the Mac reads and closes.
   "finish_concept_request",
   // A source's cards to check live in its private draft deck, a Markdown body
@@ -890,17 +890,17 @@ export const DESKTOP_ONLY_TOOL_NAMES: ReadonlySet<string> = new Set([
   "delete_slide_deck",
   "move_site_slides",
   "delete_animation",
-  // The order of a source's concept cards is a Setting of the learner's the
+  // The order of a source's animated slides is a Setting of the learner's the
   // Mac writes, checked against the cards in its library.
   "reorder_concept_cards",
-  // A set of concept cards is a Setting of the learner's the Mac writes,
+  // A set of animated slides is a Setting of the learner's the Mac writes,
   // checked against the cards in its library.
   "save_concept_set",
   // The sets as webs, read and changed together, with the undo this Mac keeps.
   "get_concept_web",
   "edit_concept_web",
   "undo_concept_web",
-  // A story made of cards is the files of one concept card, as a site is.
+  // A story made of cards is the files of one animated slide, as a site is.
   "get_card_story",
   "edit_card_story",
   // One part of a site's file replaced in place, and the versions the Mac

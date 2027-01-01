@@ -9,7 +9,7 @@ AI cost review that proposes cheaper model settings from your usage ledger,
 a walkthrough writer that weaves recall questions into a source's explanation,
 an explainer builder that designs a page of prose and working figures and saves it
 as a site, a figure coverage check that finds the papers whose Extended Data or
-supplementary figures are missing from their PDF, the day's concept cards, one idea
+supplementary figures are missing from their PDF, the day's animated slides, one idea
 as one picture for each new source, linked to the sources in your library, and
 Prof's morning, which runs ForeverLM's learning assistant in your own assistant on
 its own credits), so an

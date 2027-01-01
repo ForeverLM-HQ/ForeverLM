@@ -35,11 +35,16 @@ struct MobileSpaceItemScreen: View {
 
     var body: some View {
         let item = store.pages.first { $0.id == pageID }
+        // A set of cards that became a deck: its deck, at the slide the link names.
+        let deckID = store.storyMoves.place(of: pageID)?.deckID ?? ""
+        let isMoved = store.decks.deck(deckID)?.isTrashed == false
         switch item?.spaceKind {
+        case _ where isMoved:
+            MobileSpaceDeckScreen(deckID: deckID, movedFrom: pageID)
         case .animation:
             if let item {
                 if let url = MobileSpacePageMenuItems.webAddress(item) {
-                    Link("Open Concept", destination: url)
+                    Link("Open Slide", destination: url)
                         .navigationTitle(MobileSpacePageTitle.display(item))
                         .onAppear { recents.note(item.id) }
                 } else {
@@ -132,7 +137,7 @@ private struct MobileSpaceLocalSiteScreen: View {
                 MobileAnimationPageWebView(page: openedPart.map { page.opened(at: $0.part) } ?? page, scrolls: true)
                     .id([pageRevision, openedPart?.token.uuidString])
             } else if let failure {
-                ContentUnavailableView(isAnimation ? "Concept Unavailable" : "Site Unavailable",
+                ContentUnavailableView(isAnimation ? "Slide Unavailable" : "Site Unavailable",
                                        systemImage: isAnimation ? "play.rectangle" : "globe", description: Text(failure))
             } else {
                 ProgressView()
@@ -915,7 +920,7 @@ struct MobileConceptReviewView: View {
                 .padding(.bottom, 12)
             }
         } else {
-            ContentUnavailableView("No concepts yet", systemImage: "rectangle.stack")
+            ContentUnavailableView("No slides yet", systemImage: "rectangle.stack")
         }
     }
 
@@ -1084,7 +1089,7 @@ struct MobileConceptReviewView: View {
             }
         } else {
             ContentUnavailableView {
-                Label(review.cards.isEmpty ? "No concepts yet" : "All \(review.cards.count) pictured", systemImage: "checkmark.circle")
+                Label(review.cards.isEmpty ? "No slides yet" : "All \(review.cards.count) pictured", systemImage: "checkmark.circle")
             } actions: {
                 Button("Done") { dismiss() }
             }
@@ -1132,7 +1137,7 @@ private struct MobileConceptCardPage: View {
                 MobileAnimationPageWebView(page: page, scrolls: true, onPageColor: onPageColor)
                     .id(pageRevision)
             } else if let failure {
-                ContentUnavailableView("Concept Unavailable", systemImage: "play.rectangle", description: Text(failure))
+                ContentUnavailableView("Slide Unavailable", systemImage: "play.rectangle", description: Text(failure))
             } else {
                 ProgressView()
             }
@@ -1526,7 +1531,7 @@ struct MobileConceptSourceRow: View {
                             .foregroundStyle(.primary)
                             .lineLimit(2)
                             .multilineTextAlignment(.leading)
-                        Text(source.count == 1 ? "1 concept" : "\(source.count) concepts, in order")
+                        Text(source.count == 1 ? "1 slide" : "\(source.count) slides, in order")
                             .font(.caption)
                             .foregroundStyle(.secondary)
                     }
@@ -1545,7 +1550,7 @@ struct MobileConceptSourceRow: View {
                     .contentShape(Rectangle())
             }
             .buttonStyle(.borderless)
-            .accessibilityLabel("Show all concepts")
+            .accessibilityLabel("Show all slides")
             .accessibilityIdentifier("space.concepts.source.clear")
         }
     }
@@ -1575,7 +1580,7 @@ struct MobileConceptSourcePicker: View {
                         .accessibilityIdentifier("concept.source.all")
                 }
                 ForEach(matches) { source in
-                    row(id: source.id, title: source.title, detail: source.count == 1 ? "1 concept" : "\(source.count) concepts")
+                    row(id: source.id, title: source.title, detail: source.count == 1 ? "1 slide" : "\(source.count) slides")
                         .accessibilityIdentifier("concept.source.\(source.id)")
                 }
             }

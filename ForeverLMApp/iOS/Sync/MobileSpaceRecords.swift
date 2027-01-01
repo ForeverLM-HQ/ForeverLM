@@ -120,6 +120,8 @@ enum MobileSpaceReadModel {
         var slideTalks = SlideTalks()
         /// The slides' speaker notes, to read beside a slide.
         var slideNotes = SlideNotes()
+        /// The sets of cards that became decks, so links to them still open.
+        var storyMoves = StoryMoves()
     }
 
     static func snapshot(in replica: MobileReplica) throws -> Snapshot {
@@ -139,7 +141,8 @@ enum MobileSpaceReadModel {
                         decks: decks,
                         slides: try slides(of: decks, in: replica.connection),
                         slideTalks: SlideTalks(rows: deckRows),
-                        slideNotes: SlideNotes(rows: deckRows))
+                        slideNotes: SlideNotes(rows: deckRows),
+                        storyMoves: StoryMoves(rows: deckRows))
     }
 
     /// The learner's decks of slides, from the account's `slideDeck.<deck id>` Settings.
@@ -160,15 +163,28 @@ enum MobileSpaceReadModel {
         guard !wanted.isEmpty else { return [:] }
         var slides: [String: MobileSpaceSlide] = [:]
         try connection.query("""
-            SELECT id, title, body_hash, kind FROM m_artifacts
+            SELECT id, title, body_hash, kind, source_ids_json FROM m_artifacts
             WHERE zone_key = ? AND kind IN ('slide', 'animation') AND COALESCE(status, '') != 'archived'
         """, [.text(libraryKey)]) { row in
             guard let id = row.text(0), wanted.contains(id.lowercased()) else { return }
             slides[id.lowercased()] = MobileSpaceSlide(
-                id: id, title: row.text(1) ?? "", revision: row.text(2), isCard: row.text(3) == "animation"
+                id: id, title: row.text(1) ?? "", revision: row.text(2), isCard: row.text(3) == "animation",
+                sourceIDs: MobileReadModels.members(row.text(4))
             )
         }
         return slides
+    }
+
+    /// When each thing the learner explained comes back, by its lowercased id: the account's
+    /// `site.recall.<id>` Settings.
+    static func recallStates(in connection: SQLiteConnection) throws -> [String: SiteRecallState] {
+        let prefix = Prefs.Families.siteRecall.prefix
+        var states: [String: SiteRecallState] = [:]
+        for (key, value) in try MobileProjection.settings(withPrefixes: [prefix], in: connection) {
+            let state = SiteRecallState(storedValue: MobileSettingValue.plist(value) as? String)
+            if !state.isEmpty { states[String(key.dropFirst(prefix.count)).lowercased()] = state }
+        }
+        return states
     }
 
     /// The sets of concept cards, from the account's `concept.set.<set id>` Settings.

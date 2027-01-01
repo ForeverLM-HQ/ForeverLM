@@ -158,7 +158,11 @@ extension MCPDataStore {
             .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         let pictureParts = try Self.conceptPictureParts(rawPictureParts)
 
-        // A story made of cards is checked whole, and its page written.
+        // What a story of cards held is slides in a deck now (product owner, 2027-01-01).
+        if existing == nil, siteFiles.contains(where: { $0.path.lowercased() == ConceptStory.fileName }) {
+            throw MCPError.invalidInput("Nothing was saved. A new set of cards is a deck of slides now, one slide a card: make the deck with save_slide_deck (name), then pass its deck_id as deck to save_slides, each slide with key, title and html, a deeper one with under. story.json only changes a story saved before.")
+        }
+        // A story saved before is checked whole, and its page written.
         let isStory = try Self.settleStory(in: &siteFiles) != nil
 
         // A lone video with no page around it gets one: the title, the
@@ -198,7 +202,7 @@ extension MCPDataStore {
             writtenAroundPicture = true
         }
         if !pictureParts.isEmpty, !writtenAroundPicture {
-            throw MCPError.invalidInput("picture_parts are for a concept given as one picture file with no index.html. On a page you wrote, mark each part to quiz with an id and data-recall=\"<its question>\" instead.")
+            throw MCPError.invalidInput("picture_parts are for a slide given as one picture file with no index.html. On a page you wrote, mark each part to quiz with an id and data-recall=\"<its question>\" instead.")
         }
         // The opening question on a page the caller wrote goes on its body,
         // unless the page already asks one.
@@ -501,7 +505,7 @@ extension MCPDataStore {
                  "opens_from": set.opensFrom.filter { held.contains($0.lowercased()) }]
             }
         }
-        payload["guidance"] = "Each animation is a moving explanation of the sources listed under sources, kept in the library (its url is the library address the app plays it from) and listed in the app's Animations section. read_doc with its id returns the description and the page's text; read_site_file with its id lists or reads its files; save_animation with animation set to its id changes only the files passed. An animation is a read-only page here — write_doc and edit_doc refuse it. has_walkthrough says whether the chat can walk the learner through it step by step (get_walkthrough / save_walkthrough with animation set to its id). links lists the concept cards it works with and how they stand to it (builds on, leads to, works with, close-up of, close-up); save_animation's links changes them."
+        payload["guidance"] = "Each animation is a moving explanation of the sources listed under sources, kept in the library (its url is the library address the app plays it from) and listed in the app's Animations section. read_doc with its id returns the description and the page's text; read_site_file with its id lists or reads its files; save_animation with animation set to its id changes only the files passed. An animation is a read-only page here — write_doc and edit_doc refuse it. has_walkthrough says whether the chat can walk the learner through it step by step (get_walkthrough / save_walkthrough with animation set to its id). links lists the animated slides it works with and how they stand to it (builds on, leads to, works with, close-up of, close-up); save_animation's links changes them."
         return try jsonString(payload)
     }
 
@@ -582,7 +586,7 @@ extension MCPDataStore {
         let openers = try rawOpeners.map { handles in
             try handles.map { raw -> String in
                 guard let handle = Self.siteHandle(raw)?.lowercased(), let card = byID[handle] else {
-                    throw MCPError.invalidInput("\(raw) in opens_from is not a concept card of the learner's own; nothing was changed.")
+                    throw MCPError.invalidInput("\(raw) in opens_from is not an animated slide of the learner's own; nothing was changed.")
                 }
                 return card.id
             }
@@ -603,7 +607,7 @@ extension MCPDataStore {
                 ids.append(card.id)
             }
             guard unknown.isEmpty else {
-                throw MCPError.invalidInput("Not concept cards of the learner's own: \(unknown.joined(separator: ", ")). Pass animation_ids from list_animations; nothing was changed.")
+                throw MCPError.invalidInput("Not animated slides of the learner's own: \(unknown.joined(separator: ", ")). Pass animation_ids from list_animations; nothing was changed.")
             }
             named = ids
         }
@@ -686,7 +690,7 @@ extension MCPDataStore {
                 "set_id": set.id,
                 "name": set.name,
                 "sets": listing(sets),
-                "message": "The set is deleted. Its cards stay in Concepts, in no set.",
+                "message": "The set is deleted. Its cards stay in Slides, in no set.",
             ] as [String: Any])
         case .kept(let setID, let sets, let movedFrom):
             guard let index = sets.firstIndex(where: { $0.id == setID }) else {
@@ -702,7 +706,7 @@ extension MCPDataStore {
                     ["animation_id": card.id, "title": card.title, "open_url": ConceptCardLink.address(card.id)]
                 },
                 "sets": listing(sets),
-                "message": "Kept. Concepts lists the set under its name with these cards in this order, ahead of the cards in no set, and One by One goes through them that way, on the Mac; the set follows the learner's account.",
+                "message": "Kept. Slides lists the set under its name with these cards in this order, ahead of the cards in no set, and One by One goes through them that way, on the Mac; the set follows the learner's account.",
             ]
             if !movedFrom.isEmpty { payload["moved_out_of"] = movedFrom }
             if !set.opensFrom.isEmpty { payload["opens_from"] = set.opensFrom }
@@ -850,7 +854,7 @@ extension MCPDataStore {
     /// is not theirs to place.
     func reorderConceptCards(sourceID rawSourceID: String?, animationIDs rawHandles: [String]) async throws -> String {
         guard let token = Self.trimmedOrNil(rawSourceID) else {
-            throw MCPError.invalidInput("Pass source_id: the source whose concept cards to put in order, as list_animations takes it.")
+            throw MCPError.invalidInput("Pass source_id: the source whose animated slides to put in order, as list_animations takes it.")
         }
         guard let sourceID = try resolveAnimationSources([token]).resolved.first else {
             throw MCPError.invalidInput("No library source answers to \(token). Pass a source id from list_sources or search_sources_semantic, a foreverlm://source/<id> link, or a web address the library holds.")
@@ -859,7 +863,7 @@ extension MCPDataStore {
             .filter { $0.isAnimation && $0.teamID == nil && !TeamContentIdentity.isDraftArtifactID($0.id) }
             .filter { $0.sourceIDs.contains(sourceID) }
         guard !cards.isEmpty else {
-            throw MCPError.invalidInput("No concept card of the learner's is about that source. list_animations with source_id lists a source's cards.")
+            throw MCPError.invalidInput("No animated slide of the learner's is about that source. list_animations with source_id lists a source's cards.")
         }
         let byID = Dictionary(cards.map { ($0.id.lowercased(), $0) }, uniquingKeysWith: { first, _ in first })
         var named: [String] = []
@@ -876,7 +880,7 @@ extension MCPDataStore {
             named.append(card.id)
         }
         guard unknown.isEmpty else {
-            throw MCPError.invalidInput("Not concept cards of the learner's about that source: \(unknown.joined(separator: ", ")). Pass animation_ids from list_animations with this source_id; nothing was changed.")
+            throw MCPError.invalidInput("Not animated slides of the learner's about that source: \(unknown.joined(separator: ", ")). Pass animation_ids from list_animations with this source_id; nothing was changed.")
         }
         let refs = cards.map(ConceptCardRef.init)
         let placed = named
@@ -906,7 +910,7 @@ extension MCPDataStore {
                 ["animation_id": ref.id, "title": ref.title, "open_url": ConceptCardLink.address(ref.id)]
             },
             "message": outcome.chosen
-                ? "Kept. Concepts, the card's own \u{2039} n of m \u{203A} strip, One by One and list_animations with this source_id all follow this order, on every device signed in to the learner's account. A card made later follows the ones placed here."
+                ? "Kept. Slides, the card's own \u{2039} n of m \u{203A} strip, One by One and list_animations with this source_id all follow this order, on every device signed in to the learner's account. A card made later follows the ones placed here."
                 : "The chosen order is dropped: the source's cards stand in the order they were made.",
         ] as [String: Any])
     }
@@ -1069,7 +1073,7 @@ extension MCPDataStore {
     func startImportingLinkedPapers(_ addresses: [String], cardTitle: String) -> String {
         MCPRunningWork.shared.startBackground(
             tool: "import_paper_from_url",
-            about: "papers linked by the concept card \(cardTitle)"
+            about: "papers linked by the animated slide \(cardTitle)"
         ) { [self] in
             // Started inside the save's hold of the library, which this
             // outlives: every stretch here takes the gate itself.
@@ -1082,7 +1086,7 @@ extension MCPDataStore {
                             _ = try await readStagedPaperInBackground(staged, tool: "import_paper_from_url", approvedSpendUSD: nil)
                         }
                     } catch {
-                        logger.warning("The paper a concept card links was not imported (\(address, privacy: .public)): \(error.localizedDescription, privacy: .public)")
+                        logger.warning("The paper an animated slide links was not imported (\(address, privacy: .public)): \(error.localizedDescription, privacy: .public)")
                     }
                     Self.linkedPapersBeingImported.withLock { _ = $0.remove(address) }
                 }

@@ -142,7 +142,7 @@ enum Prof {
         }
         if !briefing.explainers.isEmpty {
             // Each opens the explainer, where its thumbs are.
-            parts.append("### New concepts\n" + bullets(briefing.explainers, kind: "site"))
+            parts.append("### New slides\n" + bullets(briefing.explainers, kind: "site"))
         }
         var day: [String] = []
         if !briefing.today.isEmpty {
@@ -182,7 +182,7 @@ enum Prof {
         if !briefing.openChats.isEmpty { text += "\nChats the learner left open\(toolHints ? " (read one with get_review_session_transcript before you talk about it)" : ""):\n" + lines(briefing.openChats, "chat") }
         if !briefing.board.isEmpty { text += "\nOn the Board\(toolHints ? " (list_notebook_tasks for the rest)" : ""):\n" + lines(briefing.board, "Board card") }
         if !briefing.added.isEmpty { text += "\nNewest in the library, newest first:\n" + lines(briefing.added, "source") }
-        if !briefing.explainers.isEmpty { text += "\nConcept cards (one idea as one picture) made for what came in since yesterday (the learner rates them with thumbs\(toolHints ? "; rate_explainer records what they say about one" : "")):\n" + lines(briefing.explainers, "animation") }
+        if !briefing.explainers.isEmpty { text += "\nSlides made for what came in since yesterday (\(toolHints ? "read one with get_slide; rate_explainer records what the learner says about one" : "one summary slide a source")):\n" + lines(briefing.explainers, "slide") }
         if !briefing.drafted.isEmpty { text += "\nYou drafted cards from these overnight; they wait in To Check\(toolHints ? " (list_cards status to_check)" : ""):\n" + lines(briefing.drafted, "source") }
         if !briefing.goals.isEmpty { text += "\nThe learner's open Goals:\n" + lines(briefing.goals, "goal") }
         if !briefing.objectives.isEmpty { text += "\nThis quarter's objectives\(toolHints ? " (get_plan for the whole plan)" : ""):\n" + briefing.objectives.map { "- " + $0 }.joined(separator: "\n") }
@@ -461,9 +461,9 @@ enum ExplainerTaste {
 /// The daily visual explainers (product owner, 2026-12-17): an assistant
 /// outside the app — a Codex automation on the learner's ChatGPT plan, not
 /// ForeverLM's AI credit — reads what came in since yesterday with
-/// `get_explainer_digest`, draws a visual explainer for each source and saves
-/// it with `save_animation`. Prof's morning lists them, each opens with its
-/// thumbs, and the thumbs, notes and asked-for changes teach the next run
+/// `get_explainer_digest`, draws each source as slides and saves
+/// them in a deck with `save_slides`. Prof's morning lists them, and the
+/// thumbs, notes and asked-for changes teach the next run
 /// (`ExplainerFeedback`, `ExplainerTaste`). Spec: docs/visual-explainer-digest.md.
 enum ExplainerDigest {
     /// From the start of the day before: what came in yesterday and today.
@@ -489,25 +489,24 @@ enum ExplainerDigest {
 
     /// What the assistant making them is told (`get_explainer_digest`).
     static let instructions = """
-    You make this learner's concept cards: the first, purely visual pass over what came into their library (product owner, 2026-12-18: "the paradigm should be for sense making / understanding ... the first pass should always be purely visual and not primarily text based"). The cards about one source are one story of slides (product owner, 2026-12-29: "primarily image heavy and text light slides; with different levels of abstraction"): one summary slide of the whole source, and nested under it the slides that explain it deeper. Each slide is one idea as one picture the learner takes in and can then see in their head. It carries a short quiz that ForeverLM runs on the picture itself: it covers the parts you mark, asks each part's question, and uncovers the part when the learner taps. Draw them on this client's own model and the learner's own plan. Never call ForeverLM's paid generation tools for them (generate_explainer, generate_explainer_video, generate_image, explain_later without an animation_id, draft_cards and the like).
+    You make the slides of what came into this learner's library: the first, purely visual pass over it (product owner, 2026-12-18: "the paradigm should be for sense making / understanding ... the first pass should always be purely visual and not primarily text based"). Each source gets one summary slide of the whole of it, and under that the slides that explain it deeper (product owner, 2026-12-29: "primarily image heavy and text light slides; with different levels of abstraction"). All of them go in a deck under Slides. Draw them on this client's own model and the learner's own plan. Never call ForeverLM's paid generation tools for them (generate_explainer, generate_explainer_video, generate_image, explain_later, draft_cards and the like).
 
-    1. Read `taste` first and follow it above everything below: it is what this learner has said they like, kept from their thumbs, notes and the changes they asked for. Then read `feedback`: do again what earned a thumb up and its note, avoid what earned a thumb down, and apply every `change` asked for before to the new cards too.
+    1. Read `taste` first and follow it above everything below: it is what this learner has said they like, kept from their thumbs, notes and the changes they asked for. Then read `feedback`: do again what earned a thumb up and its note, avoid what earned a thumb down, and apply every `change` asked for before to the new slides too.
     2. For each source in `sources` whose `needs_explainer` is true: read it whole with get_source_content (for a paper, look at the figures that carry its argument with inspect_paper_figure). Never draw from a title alone.
     3. Plan the levels. The summary slide says what the source found or argues, so that it alone is enough. Under it come the two to six slides the learner needs to follow how that is known: what was done, the mechanism, the key result, what it does not show, in the order the argument runs, each with slides of its own where there is more to see. For each, write the one sentence the picture must make obvious without being read. An idea that cannot be shown is left out.
-    4. \(Prompts.oneSlideRule) Draw each slide on white, 16:9, as a picture that fills it: things the learner recognizes, large, with a few labels of one to four words, 34 units or more high on the 1600 by 900 the slide is drawn on. No title, sentence, source or paragraph in the picture: ForeverLM draws the title over it and the words beside it. Use the source's own figure (an image among the files) where that is the evidence. The words are one or two sentences saying what the slide shows and why it holds (product owner, 2026-12-20: "there still has to be some relevant text; either besides the image or inside the image. something still needs to make the point. but it can't be a 'wall of text'"), and never more than the source says; a number is the source's own.
-    5. Give the summary slide a question, and no other: one why or how question that its picture and words answer, such as what was found and how they know. ForeverLM schedules it, so each source comes up for review; the slides under it join once the learner has explained them. No label on the picture gives the answer away.
-    6. Save the source's slides as one story with save_animation: files story.json, {title, ground: "#17384a", sources: {key: {id: <source_id>, name}}, drawings: ["art.js"], cards: [the summary slide]}, with the deeper slides in its rows, [{id, name, cards: [...]}]; and art.js, const DRAWINGS = {name: {box: "0 0 1600 900", live: () => `<rect width="1600" height="900" fill="#fff"/>…`}}. A slide is {id, title, words, drawing or image, source: "key?page=3" (or figure=, t=, q=), question on the summary slide}. An id is letters, digits and hyphens, at most 58, and never changes, because the review goes by it. A title is plain and says what the slide shows. Pass sources [the source_id] and a description of one or two plain sentences. No slide is put on a Canvas unless the learner asks. A source that already has cards is skipped. Wherever a card's page names a source, the name is a link to that source in ForeverLM (product owner, 2026-12-21: "the links on these concept cards should actually link to sources within foreverlm"): the episode, video, book or paper the card is drawn from, and each study it cites, written as https://foreverlm.com/open/source/<source_id> (add ?figure=N, ?page=N, ?q=<words> or ?t=1:35 to open it at that place). Never the source's name as plain words, and never a PubMed, DOI, publisher, YouTube or podcast address, even for a source the library holds: those open a web page, not the learner's copy. A study the library does not hold yet is imported first with import_paper_from_url, then linked the same way. save_animation's result says which links to fix (library_sources_linked_by_web_address, and a line when the page links none of its sources): fix them with edit_site_file before going on.
-    7. Link the cards whose ideas work together, so the learner can walk from one to the next: pass links on save_animation, each {to, relation}, where to is the other card's animation_id (list_animations lists the learner's cards with their links) or the exact title of a card you save later in this run, and relation is builds on, leads to, works with or close-up of. Link within a source (its mechanism leads to its key result) and across sources and earlier cards where one idea needs or explains another; a handful at most per card, only links you could say in a sentence (pass it as why).
-    8. Finish with a short list of what you made, each linked as https://foreverlm.com/open/site/<animation_id> beside the source's https://foreverlm.com/open/source/<source_id>. The learner looks at them under Concepts and in Prof's morning, and rates them with the thumbs there.
-
+    4. Draw each slide. \(Prompts.slideRule) The picture fills the slide, on white: things the learner recognizes, large, with a few labels of one to four words. Use the source's own figure where that is the evidence (a file with image, its foreverlm://image address). Beside it stand one or two sentences saying what the slide shows and why it holds (product owner, 2026-12-20: "there still has to be some relevant text; either besides the image or inside the image. something still needs to make the point. but it can't be a 'wall of text'"), never more than the source says; a number is the source's own.
+    5. Give the summary slide a question, and no other: data-recall="<the question>" on its 16:9 element, one why or how question that its picture and words answer, such as what was found and how they know. ForeverLM schedules it, so each source comes up for review; the slides under it join once the learner has explained them.
+    6. Save them. The slides of these runs share one deck: find it with list_slide_decks (`deck_id` of the explainers in `sources` names it), or make it with save_slide_deck, name "New in your library". Then save_slides with deck, each slide with key, title, html, sources [the source_id], and under for a deeper one; the style they share goes in shared_files. A slide's element id never changes, because the review goes by it. Nothing is put on a Canvas unless the learner asks. A source that already has slides is skipped. Behind the slide's Sources icon, each source is a link to it in ForeverLM (product owner, 2026-12-21: links "should actually link to sources within foreverlm"): the episode, video, book or paper the slide is drawn from, and each study it cites, as https://foreverlm.com/open/source/<source_id> (add ?figure=N, ?page=N, ?q=<words> or ?t=1:35 to open it at that place), never a PubMed, DOI, publisher, YouTube or podcast address: those open a web page, not the learner's copy. A study the library does not hold yet is imported first with import_paper_from_url, then linked the same way.
+    7. Look at each slide you saved (get_slide, or screenshot it here) and mend what overlaps, is cut off or too small to read.
+    8. Finish with a short list of what you made, each summary slide linked as https://foreverlm.com/open/site/<slide_id> beside the source's https://foreverlm.com/open/source/<source_id>. The learner looks at them under Slides and in Prof's morning.
 
     Learning the taste. When `feedback` holds entries with folded false (`unfolded_feedback` counts them), rewrite the taste with set_memory_review_settings explainer_taste, which marks them folded: at most 4,000 characters of short lines in the learner's own words where they gave any ("bigger pictures, fewer labels", "always show the mechanism moving"), each a preference that held more than once or that they said outright, a new line replacing one it contradicts. Keep lines that still hold; never invent one.
 
-    Build every card to be changed piece by piece, because the learner changes one by pointing at a part and asking: give each shape, label, arrow, group and step an id of its own, and show a control's state where a browser can read it (aria-selected on the chosen tab, aria-pressed on a toggle, a real input for a scrubber), so the card comes back where they left it after a change.
+    Build every slide to be changed piece by piece, because the learner changes one by pointing at a part and asking: give each shape, label, arrow and group an id of its own, and show a control's state where a browser can read it (aria-pressed on a toggle, a real input for a slider), so the slide comes back where they left it after a change.
 
-    Changes the learner left for you. `change_requests` holds what the learner asked to change on their cards while no assistant could take it, often offline, each in their own words (`text`) with the cards it is about (`cards`: animation_id, title, the sources each explains) and, when it was written on one source's cards, that source with its cards in the order they are listed now (`source.cards_in_order`). A link in the text, https://foreverlm.com/open/site/<id>, names the card whose animation_id is <id>; every site and animation tool takes the link as given. Take these before anything else, the oldest first, whether or not there are new sources: read each card named (read_site_file), make exactly the change asked (edit_site_file for a part, save_animation with the card's animation_id for a rewrite, its links, its sources or its description), passing the learner's words as change_note, then call finish_concept_request with the request_id and a sentence on what you changed. One request may need several cards changed; finish it once all are. Finish only what you made: a request you cannot make stays waiting, and you say why at the end of the run. A request about the order of a source's cards is made with reorder_concept_cards: the source and the cards in the order asked for, which every list of that source's cards then follows. A request to group cards, or to put cards from several sources in the order to learn them in, is made with save_concept_set, one set per theme, never by writing a Page of links to the cards.
+    Changes the learner left for you. `change_requests` holds what the learner asked to change on their animated slides while no assistant could take it, often offline, each in their own words (`text`) with the slides it is about (`cards`: animation_id, title, the sources each explains) and, when it was written on one source's slides, that source with them in the order they are listed now (`source.cards_in_order`). A link in the text, https://foreverlm.com/open/site/<id>, names the slide whose id is <id>; every tool takes the link as given. Take these before anything else, the oldest first, whether or not there are new sources: read each one named (read_site_file), make exactly the change asked (edit_site_file for a part, save_animation with its animation_id for a rewrite, its links, its sources or its description), passing the learner's words as change_note, then call finish_concept_request with the request_id and a sentence on what you changed. One request may need several slides changed; finish it once all are. Finish only what you made: a request you cannot make stays waiting, and you say why at the end of the run. A request about the order of a source's animated slides is made with reorder_concept_cards. A request to group slides, or to put slides from several sources in the order to learn them in, is a deck: save_slide_deck, one deck per theme, never a Page of links.
 
-    When the learner, in any chat or out loud, reacts to a concept card or asks for a change to one: for "this", "this piece" or a card they do not name, call get_app_context first, which gives the card open in ForeverLM, the part their pointer rests on and that part's source. Change just that part with edit_site_file (site: the animation_id, edits by element_id or by the file's own text, change_note: what they asked, in their words); the card redraws in place on their screen, and restore_site_version undoes it when they say so. Use save_animation with the animation's id only for a new file or a rewrite. Say back in a few words what changed. For a reaction without a change call rate_explainer with the thumb and their words as note.
+    When the learner, in any chat or out loud, reacts to a slide or asks for a change to one: for "this", "this piece" or a slide they do not name, call get_app_context first, which gives what is open in ForeverLM, the part their pointer rests on and that part's source. Change just that part with edit_slide, or edit_site_file for an animated slide (change_note: what they asked, in their words); it redraws in place on their screen, and restore_site_version undoes it when they say so. Say back in a few words what changed. For a reaction without a change call rate_explainer with the thumb and their words as note.
     """
 }
 
@@ -614,27 +613,36 @@ extension StudioViewModel {
             .filter { $0.dateAdded >= start && $0.archivedAt == nil && (includeMeetings || $0.sourceType != .meeting) }
     }
 
-    /// The animations about a source, newest first: what the digest counts as
-    /// its explainer.
-    func explainerAnimations(about sourceIDs: Set<String>) -> [ArtifactRecord] {
-        artifacts
-            .filter {
-                $0.isAnimation && !$0.isHidden && !$0.isArchived && !TeamContentIdentity.isDraftArtifactID($0.id)
-                    && $0.sourceIDs.contains(where: sourceIDs.contains)
+    /// What was made to explain these sources, newest first: the slide of each deck that sums one
+    /// up (`ProfMorning.summaries`), with its deck, and the animated slides.
+    func explainers(about sourceIDs: Set<String>) -> [(record: ArtifactRecord, deckID: String?)] {
+        var made: [String: (record: ArtifactRecord, deckID: String?)] = [:]
+        for deck in libraryDecks.all where !deck.isTrashed {
+            let held = Dictionary(slides(ofDeck: deck).filter { !$0.slide.isCard }.map { ($0.slide.id.lowercased(), $0.slide) }, uniquingKeysWith: { first, _ in first })
+            let sources: (String) -> [String] = { held[$0]?.sourceIDs.filter(sourceIDs.contains) ?? [] }
+            for top in ProfMorning.summaries(in: deck.entries { held[$0] != nil }, sources: sources) where made[top.slideID] == nil {
+                guard let record = slide(id: top.slideID)?.record else { continue }
+                made[top.slideID] = (record, deck.id)
             }
-            .sorted { $0.createdAt > $1.createdAt }
+        }
+        for record in artifacts where record.isAnimation && !record.isHidden && !record.isArchived
+            && !TeamContentIdentity.isDraftArtifactID(record.id) && record.sourceIDs.contains(where: sourceIDs.contains) {
+            made[record.id.lowercased()] = (record, nil)
+        }
+        return made.values.sorted { $0.record.createdAt > $1.record.createdAt }
     }
 
-    /// Prof's "Visual explainers": the explainers made for what came in since
+    /// Prof's "New slides": the slides made for what came in since
     /// yesterday, each with the source it explains and the learner's thumb.
     func profExplainerLines(now: Date) -> [Prof.Briefing.Line] {
         let sources = explainerDigestSources(now: now, days: ExplainerDigest.defaultDays)
         let titles = Dictionary(sources.map { ($0.id, displayTitle(for: $0)) }, uniquingKeysWith: { first, _ in first })
         let feedback = ExplainerFeedbackLedger.entries
-        return explainerAnimations(about: Set(titles.keys))
+        return explainers(about: Set(titles.keys))
             .prefix(ExplainerDigest.briefingLines)
-            .map { animation in
-                let about = animation.sourceIDs.compactMap { titles[$0] }.first.map { "from \u{201C}\($0)\u{201D}" } ?? "a concept card"
+            .map { made in
+                let animation = made.record
+                let about = animation.sourceIDs.compactMap { titles[$0] }.first.map { "from \u{201C}\($0)\u{201D}" } ?? "a slide"
                 let thumb = ExplainerDigest.ratingNote(ExplainerFeedbackLedger.rating(of: animation.id, in: feedback))
                 return Prof.Briefing.Line(id: animation.id, title: animation.title, note: [about, thumb].compactMap { $0 }.joined(separator: " \u{00B7} "))
             }
@@ -960,7 +968,7 @@ extension Prof {
             parts.append("The sources above, as they begin:\n\n" + titled.joined(separator: "\n\n"))
         }
         parts.append("""
-        It is the middle of the night; the learner is asleep and will read this in the morning, under the briefing. Write your note for them: at most three things worth following up today, most important first, each in one or two sentences that say what it is and why now. Lead with how what came into the library bears on their Goals and this quarter's objectives, naming the Goal; then threads they left loose (a chat left on a question, a Board card due or handed back) and links between what they took in and what they already have. Propose; do not start anything. No heading, no preamble, no sign-off; plain sentences or a short list. Name a chat, a source or a concept card by its title, as the link that opens it: [Title](foreverlm://chat/CHAT_ID), [Title](foreverlm://source/SOURCE_ID), [Title](foreverlm://site/ANIMATION_ID), [Title](foreverlm://card/BOARD_CARD_ID).
+        It is the middle of the night; the learner is asleep and will read this in the morning, under the briefing. Write your note for them: at most three things worth following up today, most important first, each in one or two sentences that say what it is and why now. Lead with how what came into the library bears on their Goals and this quarter's objectives, naming the Goal; then threads they left loose (a chat left on a question, a Board card due or handed back) and links between what they took in and what they already have. Propose; do not start anything. No heading, no preamble, no sign-off; plain sentences or a short list. Name a chat, a source or a slide by its title, as the link that opens it: [Title](foreverlm://chat/CHAT_ID), [Title](foreverlm://source/SOURCE_ID), [Title](foreverlm://site/SLIDE_ID), [Title](foreverlm://card/BOARD_CARD_ID).
         """)
         return parts.joined(separator: "\n\n")
     }

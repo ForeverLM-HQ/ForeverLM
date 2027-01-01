@@ -42,11 +42,11 @@ Connected assistants write these links on their own. Clicked in a Mac app, such 
 
 A site in your library has an address on your Mac. Choose **Copy Link** in the site's menu and you get something like `http://127.0.0.1:8622/<site_id>/`. Paste it into the in-app browser of Codex or ChatGPT, or any browser on that Mac, and the site opens straight from your library. There is no second copy: change the site in ForeverLM and reload to see it. Paste the same link into a connected chat ("fix the chart on this site: …") and the assistant edits that site. The address works while ForeverLM is running, including when it is only in the menu bar.
 
-To open a site in ForeverLM itself from a link, use `https://foreverlm.com/open/site/<site_id>`. What follows a `#` is handed to a concept card, so a web of cards can open at one card: `https://foreverlm.com/open/site/<animation_id>#11c3`.
+To open a site in ForeverLM itself from a link, use `https://foreverlm.com/open/site/<site_id>`. What follows a `#` is handed to an animated slide, so a web of cards can open at one card: `https://foreverlm.com/open/site/<animation_id>#11c3`.
 
-### A story made of cards
+### Many slides in an order
 
-A concept card can hold a whole story, up to a book, in many small cards: a row on top (a book's chapters, say), and under any card one or more rows that go deeper. ForeverLM on the Mac, iPhone and iPad shows it: the rows over the picture, one short text at a time, and a map of every card. Ask your assistant to make one ("turn this book into a story of cards") or to change one ("split the second card of chapter 3 in two", "move the figures under the card they belong to"). It reads the story with `get_card_story` and changes it with `edit_card_story`; "undo that" puts it back.
+A whole story, up to a book, is a deck: a row of slides on top (a book's chapters, say), and under any slide the ones that go deeper. Ask your assistant to make one ("turn this book into a deck of slides") or to change one ("split the second slide of chapter 3 in two", "move the figures under the slide they belong to"). It makes the deck with `save_slide_deck` and the slides with `save_slides`. A story of cards made before decks existed still opens, and is changed with `edit_card_story`.
 
 ## Review sessions
 

@@ -874,7 +874,7 @@ enum ConceptWebEdit {
                 var seen = Set<String>()
                 var ids: [String] = []
                 for handle in handles {
-                    guard let id = card(handle) else { throw refuse("\(handle) is not a concept card of the learner's own.") }
+                    guard let id = card(handle) else { throw refuse("\(handle) is not an animated slide of the learner's own.") }
                     guard seen.insert(id.lowercased()).inserted else { throw refuse("\(handle) is named twice in \(field).") }
                     ids.append(id)
                 }

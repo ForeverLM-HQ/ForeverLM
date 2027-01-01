@@ -610,6 +610,7 @@ final class MobileConceptThumbnails {
     /// The picture's width in points: enough for a card at the top of the map (`ConceptCardMap`),
     /// and small enough to keep a few hundred.
     private static let pictureWidth: CGFloat = 120
+    private static let largeWidth: CGFloat = 400
     private static let loadTimeout: Duration = .seconds(20)
     /// How long a loaded page has to draw its first frame.
     private static let settleDelay: Duration = .milliseconds(800)
@@ -623,6 +624,11 @@ final class MobileConceptThumbnails {
     @ObservationIgnored private var waiting: [(key: String, cardID: String, number: Int, isSlide: Bool)] = []
     @ObservationIgnored private var asked: Set<String> = []
     @ObservationIgnored private var running = 0
+    @ObservationIgnored private let larges: NSCache<NSString, UIImage> = {
+        let cache = NSCache<NSString, UIImage>()
+        cache.countLimit = 24
+        return cache
+    }()
 
     private init() {}
 
@@ -640,6 +646,17 @@ final class MobileConceptThumbnails {
         waiting.insert((key, cardID, number, isSlide), at: waiting.firstIndex { $0.number > number } ?? waiting.endIndex)
         // Once every row on screen has asked.
         Task { drain() }
+    }
+
+    /// A slide's picture as wide as the phone, for a page that shows a few large. Made once, and made
+    /// again when the slide changed.
+    func large(_ slide: MobileSpaceSlide) async -> UIImage? {
+        let key = Self.key(cardID: slide.id, revision: slide.revision) as NSString
+        if let held = larges.object(forKey: key) { return held }
+        guard case .local(let url)? = try? await MobileAnimationSiteStore.shared.page(forSlideID: slide.id),
+              let image = await Self.photograph(url, isSlide: true, width: Self.largeWidth) else { return nil }
+        larges.setObject(image, forKey: key)
+        return image
     }
 
     /// Takes a card scrolled away out of the line, so those on screen do not wait behind it.
@@ -686,7 +703,7 @@ final class MobileConceptThumbnails {
         return image
     }
 
-    private static func photograph(_ url: URL, isSlide: Bool) async -> UIImage? {
+    private static func photograph(_ url: URL, isSlide: Bool, width: CGFloat = pictureWidth) async -> UIImage? {
         // WebKit draws a page only in a window: this one lies behind the app's own views.
         // Cards on screen as the app comes forward ask before its scene is active.
         var active: UIWindow?
@@ -714,7 +731,7 @@ final class MobileConceptThumbnails {
         guard await load.finished(url, in: webView, timeout: loadTimeout) else { return nil }
         try? await Task.sleep(for: settleDelay)
         let snapshot = WKSnapshotConfiguration()
-        snapshot.snapshotWidth = NSNumber(value: Double(pictureWidth))
+        snapshot.snapshotWidth = NSNumber(value: Double(width))
         if isSlide, var slide = await MobileSlidePage.frame(in: webView) {
             // One lower on its page is whole only once the page is laid out that tall.
             let height = MobileSlidePage.pageHeight(for: slide)

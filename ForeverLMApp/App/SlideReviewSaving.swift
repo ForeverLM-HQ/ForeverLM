@@ -710,19 +710,27 @@ extension StudioViewModel {
     }
 
     /// Prof's morning over the window: the new slides, then those to explain. No card follows.
-    func startProfMorning(stories: [ConceptStorySite], asked: (story: String, card: String)?, due: [SiteRecallDue], onEnd: @escaping () -> Void) {
+    func startProfMorning(
+        slides: [ProfMorning.Shown], asked: String?, due: [SiteRecallDue], in windowState: StudioWindowState?, onEnd: @escaping () -> Void
+    ) {
         let stops = due.map { due in
             SlideSittingView.Stop(count: due.figureIDs.count) { [weak self] in await self?.sittingReview(due) }
         }
+        let shown = slides.filter { slide(id: $0.slideID) != nil }
         CanvasSheetPresenter.present(self, size: Self.slideSheetSize) { [weak self] close in
             let end = {
                 close()
                 onEnd()
             }
-            ProfMorningSitting(stories: stories, asked: asked, explains: !stops.isEmpty, openLink: { link in
-                end()
-                self?.openStoryLink(link)
-            }, end: end) {
+            ProfMorningSitting(slides: shown, asked: asked, explains: !stops.isEmpty, end: end) { shown, step in
+                if let self, let slide = self.slide(id: shown.slideID) {
+                    ProfMorningStage(slide: slide, deckID: shown.deckID, step: step) { [weak self] link in
+                        guard let self else { return }
+                        end()
+                        SlideLinkOpening.open(link, beside: .chat, vm: self, in: windowState ?? self.activeWindowState)
+                    }
+                }
+            } explain: {
                 SlideSittingView(stops: stops, cardsFollow: false) { _ in end() }
                     .modifier(SlideSittingClock(storage: self?.storage))
             }
@@ -806,8 +814,12 @@ extension StudioViewModel {
                     pages[key] = (try? String(contentsOf: folder.appendingPathComponent(figure.page), encoding: .utf8)) ?? ""
                 }
                 let html = pages[key] ?? ""
-                return SlideReviewDeck.Slide(id: id, level: slide.level, title: figure.question,
-                                             words: DeckSlidePage.words(inHTML: html) ?? SlideReviewDeck.words(ofElement: figure.figureID, inHTML: html))
+                // A slide of the library's own may ask something of its own; what it asks is not its title.
+                let asked = figure.own == true ? (try? SlidePage.slide(inHTML: html)).flatMap { $0.recalls ? $0.question : nil } : nil
+                let isNamed = asked == nil || figure.question != asked || figure.siteTitle == Slide.kindName
+                return SlideReviewDeck.Slide(id: id, level: slide.level, title: isNamed ? figure.question : figure.siteTitle,
+                                             words: DeckSlidePage.words(inHTML: html) ?? SlideReviewDeck.words(ofElement: figure.figureID, inHTML: html),
+                                             question: asked.flatMap { SlideReviewDeck.question($0) })
             }
         }.value
         let figures = Dictionary(uniqueKeysWithValues: slides.enumerated().map { ("s\($0.offset + 1)", $0.element.figure) })

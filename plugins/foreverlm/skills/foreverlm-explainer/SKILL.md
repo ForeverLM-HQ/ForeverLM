@@ -153,9 +153,9 @@ files inline as `files: [{path, content}]`. `index.html` at the root is required
   stored. To change one part of a file (a shape, a label, a rule in the stylesheet), `edit_site_file`
   replaces that part alone, by its element id or its own text, and `restore_site_version` undoes it.
   For a wording fix found by the text as it reads on the page, `replace_site_text`.
-- **"Change this" about an open site or concept card:** call `get_app_context` first. It names the
+- **"Change this" about an open site or animated slide:** call `get_app_context` first. It names the
   one open in ForeverLM, the part the user's pointer rests on and that part's source; change that
-  part with `edit_site_file`. In a story made of cards (a concept card with a `story.json`), the
+  part with `edit_site_file`. In a story made of cards (an animated slide with a `story.json`), the
   words, cards and rows are changed with `edit_card_story`, after `get_card_story`.
   A web page that has its own cards and reads the arrow keys itself says so in its head, with
   `<meta name="foreverlm-keys" content="arrows">`; the Mac app then leaves the keys to it.
