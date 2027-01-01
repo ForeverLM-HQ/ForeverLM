@@ -1532,13 +1532,14 @@
     // stands in the slide's bottom right corner (`Prompts.slideRule`), so
     // only a click there is passed on, and the page answers whether a button
     // named Sources, or one that opens a window, was under it (`LocalSiteServing.canvasLiveScript`).
+    // Sources written out there as links (`SlideSourcesDisplay`) open on that click as well.
     // Everything else on a slide still waits until it is chosen: the click
     // that chooses it changes nothing on it. `otherwise` is what the click
     // does when there is no such button, as folding what is under the slide.
     const PRESS_PATIENCE = 1500
     function onSourcesCorner(ref, px, py) {
       const node = state.byRef.get(ref), r = state.liveSpots.get(ref)
-      return !!(node && node.slide && node.live && r && r.w >= LIVE_MIN_W && px >= r.x + r.w * 0.8 && px <= r.x + r.w && py >= r.y + r.h * 0.88 && py <= r.y + r.h)
+      return !!(node && node.slide && node.live && r && r.w >= LIVE_MIN_W && px >= r.x + r.w * 0.4 && px <= r.x + r.w && py >= r.y + r.h * 0.88 && py <= r.y + r.h)
     }
     function pressSlide(ref, px, py, otherwise) {
       // The second click of two is the first one's: it neither closes what
@@ -1602,7 +1603,10 @@
       for (const v of state.live.values()) {
         if (v.frame.contentWindow !== event.source) continue
         if (d.ready === true) showLive(v)
-        if (typeof d.pressed === 'boolean' && state.press && state.press.asked === event.source) endPress(state.press, d.pressed)
+        if (typeof d.pressed === 'boolean' && state.press && state.press.asked === event.source) {
+          if (typeof d.open === 'string') host.post('linkPressed', { url: d.open })
+          endPress(state.press, d.pressed)
+        }
         if (d.menu) menuFromPage(v, d.menu.x, d.menu.y)
         if (typeof d.h !== 'number') continue
         const h = Math.max(20, Math.min(4000, Math.ceil(d.h)))

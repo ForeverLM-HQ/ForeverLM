@@ -7268,6 +7268,7 @@ ForeverLM follows [semantic versioning](https://semver.org) against its public s
 
 ## Unreleased
 
+- **A slide says where it came from in small grey letters.** Its sources stand in the bottom right corner as short links, such as "Shaulson et al. 2024", on the slides you already have too; one click opens the paper. More than three are behind "+1", which opens the list. **Settings › Learning › Slides** brings the icon back.
 - **Every slide has its speaker notes in sight.** A slide in a deck now has the notes field under it from the start, also when it is still empty; the note button at the top hides it. On a canvas, the new note button among the tools, or **Show Speaker Notes** in a slide's right-click menu, shows the notes of the slide you select.
 - **A slide double-clicked on a canvas opens as a slide,** in its deck or by itself, with its notes under it. It used to open as a web page in the Browser.
 - **On the iPhone and iPad, a deck with speaker notes opens with them showing** under the slide.

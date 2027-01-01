@@ -92,14 +92,16 @@ struct LinkedPageTests {
         #expect(LocalSiteSchemeHandler.byteRange("items=0-1", length: 100) == nil)
     }
 
-    @Test("A slide's controls script is served with the rule that keeps Sources short, and no other file is changed")
-    func shortSources() {
-        let controls = Data("document.createElement('norn-controls')".utf8)
-        let served = SlideSourcesWindow.short(controls, path: "canvas-controls.js")
-        #expect(served == controls + Data(SlideSourcesWindow.shortScript.utf8))
-        #expect(SlideSourcesWindow.short(controls, path: "index.html") == controls)
-        let other = Data("draw()".utf8)
-        #expect(SlideSourcesWindow.short(other, path: "data.js") == other)
+    @Test("A slide's page is served with its sources as the learner chose, and no other file is changed")
+    func slideSources() {
+        let slide = Data("<figure data-canvas=\"A\"></figure>".utf8)
+        let served = SlideSourcesDisplay.page(slide, path: "index.html", style: .icon)
+        #expect(served.starts(with: slide))
+        #expect(String(decoding: served, as: UTF8.self).hasSuffix("('icon')</script>"))
+        #expect(SlideSourcesDisplay.page(slide, path: "slide.js", style: .text) == slide)
+        let site = Data("<h1>Home</h1>".utf8)
+        #expect(SlideSourcesDisplay.page(site, path: "index.html", style: .text) == site)
+        #expect(SlideSourcesStyle(stored: "gone") == .text)
     }
 
     /// Sites are no longer put on the web (2026-10-10): a ForeverLM site is a
