@@ -39,6 +39,9 @@ html,body{margin:0;height:100%;overflow:hidden;background:transparent}
   }
   function reveal(s) {
     if (s !== coming) return
+    // Not from under words being typed in.
+    s.ready = true
+    if (typing && typing === shown) return
     const had = shown && document.activeElement === shown.frame
     shown?.wrap.remove()
     shown = s
@@ -48,8 +51,21 @@ html,body{margin:0;height:100%;overflow:hidden;background:transparent}
     // Once it is on the screen: the picture over it goes then.
     requestAnimationFrame(() => requestAnimationFrame(() => { if (s === shown) tell({ shown: s.url }) }))
   }
+  // The slide whose words were double-clicked, until they are typed in (`SlideWords`).
+  let asked = null, typing = null
+  window.editWords = () => {
+    if (!asked || asked !== shown) { tell({ typed: { changes: [], done: true } }); return }
+    asked.frame.focus()
+    asked.frame.contentWindow.postMessage({ foreverlmDeckEdit: true }, '*')
+    typing = asked
+    asked = null
+  }
+  // Its page is no longer what its file says.
+  window.forgetSlide = () => { if (shown) shown.url = '' }
   window.showSlide = (url, title) => {
     if ((coming || shown)?.url === url) return
+    asked = null
+    shown?.frame.contentWindow?.postMessage({ foreverlmDeckEdit: 'finish' }, '*')
     coming?.wrap.remove()
     coming = null
     if (!url) { shown?.wrap.remove(); shown = null; tell({ shown: '' }); return }
@@ -73,6 +89,14 @@ html,body{margin:0;height:100%;overflow:hidden;background:transparent}
     if (!s || !event.data) return
     if (typeof event.data.foreverlmDeckKey === 'string') tell({ key: event.data.foreverlmDeckKey })
     if (event.data.foreverlmDeckGrab === true && s === shown) tell({ grab: true })
+    if (event.data.foreverlmDeckWords && s === shown) { asked = s; tell({ words: event.data.foreverlmDeckWords }) }
+    if (event.data.foreverlmDeckWordsNow && s === typing) {
+      tell({ typed: event.data.foreverlmDeckWordsNow })
+      if (event.data.foreverlmDeckWordsNow.done === true) {
+        typing = null
+        if (coming?.ready) reveal(coming)
+      }
+    }
     const d = event.data.foreverlmLive
     if (!d) return
     if (typeof d.h === 'number') {

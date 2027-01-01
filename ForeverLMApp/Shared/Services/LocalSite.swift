@@ -226,6 +226,59 @@ enum SiteTextEdit {
         )
     }
 
+    // MARK: Words changed where they stand
+
+    /// One run of text as the page's own document has it: between two tags,
+    /// whitespace collapsed, and which one it is of the runs that read the same.
+    struct Run: Equatable, Sendable {
+        let text: String
+        /// Its place among the runs with this text, from 0, and how many there are.
+        let index: Int
+        let count: Int
+    }
+
+    /// What a run is to read instead.
+    struct RunChange: Equatable, Sendable {
+        let run: Run
+        /// Empty to take the words away. A space at its start or end is kept.
+        let new: String
+    }
+
+    /// `html` with runs changed and nothing else, or nil when one of them is not
+    /// in the source as the page shows it: a script wrote it, or the file has
+    /// changed since. The tags around a run and the space beside it stay.
+    static func changing(_ changes: [RunChange], inHTML html: String) -> String? {
+        let chars = Array(html)
+        var places: [String: [Range<Int>]] = [:]
+        for line in visibleLines(of: chars) {
+            var index = 0
+            while index < line.cells.count {
+                var end = index
+                while end < line.cells.count, line.cells[end].run == line.cells[index].run { end += 1 }
+                let cells = line.cells[index..<end]
+                if let first = cells.first(where: { $0.char != " " }), let last = cells.last(where: { $0.char != " " }) {
+                    places[collapsed(String(cells.map(\.char))), default: []].append(first.source.lowerBound..<last.source.upperBound)
+                }
+                index = end
+            }
+        }
+        var edits: [(range: Range<Int>, text: String)] = []
+        for change in changes {
+            guard let found = places[collapsed(change.run.text)], found.count == change.run.count,
+                  found.indices.contains(change.run.index) else { return nil }
+            edits.append((found[change.run.index], encoded(change.new)))
+        }
+        edits.sort { $0.range.lowerBound > $1.range.lowerBound }
+        var output = chars
+        for edit in edits { output.replaceSubrange(edit.range, with: Array(edit.text)) }
+        return String(output)
+    }
+
+    /// Whether every one of `runs` can be changed in `html`.
+    static func holds(_ runs: [Run], inHTML html: String) -> Bool {
+        !runs.isEmpty && changing(runs.map { RunChange(run: $0, new: $0.text) }, inHTML: html) != nil
+    }
+
     // MARK: The source, as visible lines
 
     /// One character of a visible line: what it reads as, the run it came
