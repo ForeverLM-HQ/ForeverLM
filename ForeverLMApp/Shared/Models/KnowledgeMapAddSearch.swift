@@ -225,12 +225,13 @@ enum KnowledgeMapAddSearch {
     }
 
     /// 0 when every word of the query is a whole word of a slide's text, 1 when
-    /// some only start one, nil when one is neither there nor in the title.
+    /// some only start one, nil when one is neither there nor in the title, or the
+    /// slide says none of them itself.
     private static func wordRank(_ lowered: String, title: String, _ needles: [[UInt8]]) -> Int? {
         var lowered = lowered
         return lowered.withUTF8 { bytes -> Int? in
             guard let start = bytes.baseAddress else { return nil }
-            var rank = 0
+            var rank = 0, isSaid = false
             for needle in needles {
                 var isStart = false, isWhole = false
                 needle.withUnsafeBufferPointer { word in
@@ -247,9 +248,10 @@ enum KnowledgeMapAddSearch {
                     }
                 }
                 if !isStart, !holds(title, needle) { return nil }
+                if isStart { isSaid = true }
                 if !isWhole { rank = 1 }
             }
-            return rank
+            return isSaid ? rank : nil
         }
     }
 
