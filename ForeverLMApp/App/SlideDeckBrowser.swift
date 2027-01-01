@@ -497,6 +497,7 @@ struct SlideDeckBrowser: View {
 final class SlideFullScreen {
     fileprivate(set) var slides: [YouTubeSlideFrameContext] = []
     fileprivate(set) var index = 0
+    fileprivate(set) var count = 0
     @ObservationIgnored private var window: SlideFullScreenWindow?
     @ObservationIgnored private var onStep: (Int) -> Void = { _ in }
     @ObservationIgnored private var leaving: NSObjectProtocol?
@@ -504,9 +505,25 @@ final class SlideFullScreen {
     var isShown: Bool { window != nil }
 
     func show(slides: [YouTubeSlideFrameContext], index: Int, onStep: @escaping (Int) -> Void, openPaper: @escaping (SlidePaperLink) -> Void) {
-        guard !slides.isEmpty, window == nil, let screen = NSApp.keyWindow?.screen ?? NSScreen.main else { return }
+        guard window == nil else { return }
         self.slides = slides
-        self.index = SlideDeckPosition.moved(index, by: 0, count: slides.count)
+        show(count: slides.count, index: index, onStep: onStep) { screen in
+            SlideFullScreenView(
+                show: self,
+                maxPixel: max(screen.frame.width, screen.frame.height) * screen.backingScaleFactor,
+                openPaper: { [weak self] paper in
+                    self?.close()
+                    openPaper(paper)
+                }
+            )
+        }
+    }
+
+    /// The same for slides `content` draws, from `index` as it stands.
+    func show<Content: View>(count: Int, index: Int, onStep: @escaping (Int) -> Void, content: (NSScreen) -> Content) {
+        guard count > 0, window == nil, let screen = NSApp.keyWindow?.screen ?? NSScreen.main else { return }
+        self.count = count
+        self.index = SlideDeckPosition.moved(index, by: 0, count: count)
         self.onStep = onStep
 
         let window = SlideFullScreenWindow(contentRect: screen.frame, styleMask: [.borderless], backing: .buffered, defer: false)
@@ -518,14 +535,7 @@ final class SlideFullScreen {
         window.collectionBehavior = [.fullScreenAuxiliary, .ignoresCycle]
         window.animationBehavior = .none
         window.onKey = { [weak self] in self?.take($0) ?? false }
-        window.contentView = NSHostingView(rootView: SlideFullScreenView(
-            show: self,
-            maxPixel: max(screen.frame.width, screen.frame.height) * screen.backingScaleFactor,
-            openPaper: { [weak self] paper in
-                self?.close()
-                openPaper(paper)
-            }
-        ))
+        window.contentView = NSHostingView(rootView: content(screen))
         window.setFrame(screen.frame, display: true)
         window.makeKeyAndOrderFront(nil)
         window.makeFirstResponder(nil)
@@ -554,11 +564,12 @@ final class SlideFullScreen {
         guard isShown else { return }
         guard !slides.isEmpty else { return close() }
         self.slides = slides
-        self.index = SlideDeckPosition.moved(index, by: 0, count: slides.count)
+        count = slides.count
+        self.index = SlideDeckPosition.moved(index, by: 0, count: count)
     }
 
     func step(_ by: Int) {
-        let next = SlideDeckPosition.moved(index, by: by, count: slides.count)
+        let next = SlideDeckPosition.moved(index, by: by, count: count)
         guard next != index else { return }
         index = next
         onStep(next)
@@ -574,8 +585,8 @@ final class SlideFullScreen {
         switch event.specialKey {
         case .leftArrow?, .upArrow?, .pageUp?: step(-1)
         case .rightArrow?, .downArrow?, .pageDown?: step(1)
-        case .home?: step(-slides.count)
-        case .end?: step(slides.count)
+        case .home?: step(-count)
+        case .end?: step(count)
         default:
             switch event.charactersIgnoringModifiers {
             case " ": step(1)
@@ -612,22 +623,41 @@ private struct SlideFullScreenView: View {
     let maxPixel: CGFloat
     let openPaper: (SlidePaperLink) -> Void
 
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var papers: (path: String, areas: [SlidePaperArea]) = ("", [])
+
+    var body: some View {
+        let slide = show.slides[safe: show.index]
+        SlideFullScreenChrome(show: show) {
+            if let slide {
+                SlideDeckImage(slide: slide, maxPixel: maxPixel, papers: papers.path == slide.imagePath ? papers.areas : [], openPaper: openPaper)
+                    .accessibilityElement(children: .contain)
+                    .accessibilityLabel("Slide \(show.index + 1) of \(show.slides.count)")
+            }
+        }
+        .task(id: slide?.imagePath) {
+            guard let slide else { return }
+            let areas = await SlidePaperLinker.shared.areas(onPictureAt: slide.imagePath)
+            if !Task.isCancelled { papers = (slide.imagePath, areas) }
+        }
+    }
+}
+
+/// What stands around a slide on the whole display: black, a click that goes on,
+/// and the small bar that shows while the pointer moves.
+struct SlideFullScreenChrome<Content: View>: View {
+    let show: SlideFullScreen
+    @ViewBuilder let content: () -> Content
+
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var showsControls = false
     @State private var isOverControls = false
     /// Counts the pointer's moves, so the controls go once it has rested.
     @State private var moves = 0
 
     var body: some View {
-        let slide = show.slides[safe: show.index]
         ZStack {
             Color.black
-            if let slide {
-                SlideDeckImage(slide: slide, maxPixel: maxPixel, papers: papers.path == slide.imagePath ? papers.areas : [], openPaper: openPaper)
-                    .accessibilityElement(children: .contain)
-                    .accessibilityLabel("Slide \(show.index + 1) of \(show.slides.count)")
-            }
+            content()
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .contentShape(Rectangle())
@@ -649,11 +679,6 @@ private struct SlideFullScreenView: View {
             showsControls = false
             NSCursor.setHiddenUntilMouseMoves(true)
         }
-        .task(id: slide?.imagePath) {
-            guard let slide else { return }
-            let areas = await SlidePaperLinker.shared.areas(onPictureAt: slide.imagePath)
-            if !Task.isCancelled { papers = (slide.imagePath, areas) }
-        }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("studio.reader.slideFullScreen")
     }
@@ -662,11 +687,11 @@ private struct SlideFullScreenView: View {
         HStack(spacing: StudioDesign.Spacing.small) {
             StudioChromeIconButton(systemImage: "chevron.left", label: "Previous Slide") { show.step(-1) }
                 .disabled(show.index == 0)
-            Text("\(show.index + 1) of \(show.slides.count)")
+            Text("\(show.index + 1) of \(show.count)")
                 .font(.callout.monospacedDigit())
                 .frame(minWidth: 64)
             StudioChromeIconButton(systemImage: "chevron.right", label: "Next Slide") { show.step(1) }
-                .disabled(show.index >= show.slides.count - 1)
+                .disabled(show.index >= show.count - 1)
             StudioChromeIconButton(systemImage: "xmark", label: "Leave Full Screen") { show.close() }
         }
         .padding(StudioDesign.Spacing.small)

@@ -1793,9 +1793,13 @@ struct SpaceBrowseView: View {
         // in a chat or drawn by an assistant, and a button for it sat over
         // every card (product owner, 2026-12-21: "get rid of that animate a
         // source button").
-        // Nor has Slides: a deck comes from a canvas's slides or an assistant.
-        case .images, .board, .plan, .animations, .slides, .deck:
+        case .images, .board, .plan, .animations, .deck:
             EmptyView()
+        case .slides:
+            if vm.activeTeamID == nil {
+                SpaceDarkPillButton(title: "New Deck", systemImage: nil, image: nil) { newDeck() }
+                    .accessibilityIdentifier("space.newDeck")
+            }
         case .notebooks:
             // The place lists only notebooks, so its one next step makes
             // one: a page, a list or a canvas made here would not show in it.
@@ -1878,6 +1882,9 @@ struct SpaceBrowseView: View {
                 })
             }
         }
+        if vm.activeTeamID == nil {
+            make.append(SpaceMenuItem(id: "space.new.deck", title: "Slide Deck", systemImage: Slide.symbolName) { newDeck() })
+        }
         let space: [SpaceMenuItem] = vm.activeTeamID == nil
             ? [SpaceMenuItem(id: "space.new.space", title: "Space\u{2026}", systemImage: "square.stack", action: onNewSpace)]
             : []
@@ -1911,6 +1918,12 @@ struct SpaceBrowseView: View {
     /// opened in this window.
     private func newCanvas() {
         vm.makeAndOpenCanvas(inPageSpace: destination.pageSpaceID, in: windowState)
+    }
+
+    /// **New Deck** on Slides and **New ▸ Slide Deck**: empty, in the space on
+    /// screen when it is one, and opened.
+    private func newDeck() {
+        vm.makeAndOpenDeck(inPageSpace: destination.pageSpaceID, in: windowState)
     }
 
     private func scopePills(_ scopes: [SpaceScope]) -> some View {
@@ -2807,6 +2820,9 @@ struct SpaceBrowseView: View {
                     }
                 case .slides:
                     emptyLine(systemImage: SpaceDestination.slides.symbolName, "No decks yet")
+                    if vm.activeTeamID == nil {
+                        SpaceDarkPillButton(title: "New Deck", systemImage: nil, image: nil) { newDeck() }
+                    }
                 case .list, .deck, .board, .plan:
                     EmptyView()
                 }

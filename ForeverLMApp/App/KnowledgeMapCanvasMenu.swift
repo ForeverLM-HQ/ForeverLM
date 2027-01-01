@@ -206,6 +206,7 @@ struct KnowledgeMapCanvasMenu {
         menu.addItem(item("Cut", enabled: !placed.isEmpty && !model.isReadOnly) { vm.copyKnowledgeMapCards(placed, cut: true, on: model) })
         menu.addItem(item("Copy", enabled: !placed.isEmpty) { vm.copyKnowledgeMapCards(placed, on: model) })
         menu.addItem(pasteItem())
+        if vm.activeTeamID == nil, placed.contains(where: { LibraryDecks.slideID(of: $0) != nil }) { menu.addItem(addToDeckItem(placed)) }
         menu.addItem(.separator())
         menu.addItem(exportItem(placed, enabled: !placed.isEmpty))
         menu.addItem(item("Copy as Markdown") { vm.copyKnowledgeMapMarkdown(refs) })
@@ -402,6 +403,27 @@ struct KnowledgeMapCanvasMenu {
         let menu = NSMenu(title: title)
         menu.autoenablesItems = false
         return menu
+    }
+
+    /// **Add to Deck ▸**, with the slides under each: they stay on the canvas too.
+    private func addToDeckItem(_ refs: [String]) -> NSMenuItem {
+        let vm = vm, model = model
+        func add(to deckID: () -> String) {
+            guard let copied = model.copied(refs) else { return }
+            let slides = vm.deckEntries(in: copied.layout)
+            if !slides.isEmpty { vm.addSlides(slides, toDeck: deckID()) }
+        }
+        func row(_ deck: LibraryDeck) -> NSMenuItem { item(deck.name) { add { deck.id } } }
+        let decks = vm.decksToAddTo()
+        var rows = decks.prefix(AddToDeckMenu.shown).map(row)
+        if decks.count > AddToDeckMenu.shown {
+            rows.append(submenu("All Decks", decks.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }.map(row)))
+        }
+        if !rows.isEmpty { rows.append(.separator()) }
+        rows.append(item("New Deck\u{2026}") {
+            LibraryDeckNamePrompt.ask { name in add { vm.createLibraryDeck(named: name).id } }
+        })
+        return submenu("Add to Deck", rows)
     }
 
     private func item(_ title: String, enabled: Bool = true, checked: Bool = false, _ action: @escaping () -> Void) -> NSMenuItem {

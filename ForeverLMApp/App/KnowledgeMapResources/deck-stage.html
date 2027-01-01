@@ -89,6 +89,7 @@ html,body{margin:0;height:100%;overflow:hidden;background:transparent}
     event.preventDefault()
     tell({ key: event.key })
   })
+  addEventListener('click', () => tell({ beside: true }))
   addEventListener('contextmenu', event => { event.preventDefault(); tell({ menu: { x: event.clientX, y: event.clientY } }) })
   tell({ ready: true })
 })()

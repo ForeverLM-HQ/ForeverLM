@@ -803,6 +803,11 @@ struct KnowledgeMapCanvasView: NSViewRepresentable {
         /// Pastes cards copied on a canvas at `spot` on the plane, else in the
         /// middle of the view; anything else as the web view does.
         func paste(at spot: KnowledgeMapArranging.Spot?) {
+            if let actions, let copied = LibraryDeckCopied(pasting: .general) {
+                let canvasID = model.mapID
+                actions.vm.task(in: actions.windowState) { await actions.vm.addToCanvas(refs: copied.refs, canvasID: canvasID) }
+                return
+            }
             guard let actions, let copied = KnowledgeMapOutside.Copied(pasting: .general) else {
                 (webView as? KnowledgeMapWebView)?.paste(nil)
                 return
@@ -1260,7 +1265,7 @@ final class KnowledgeMapWebView: WKWebView {
     /// Idea). The page is one canvas with no field of its own, so a paste is
     /// never text typed into it.
     @objc func paste(_ sender: Any?) {
-        if let onPasteCards, KnowledgeMapOutside.Copied.isOn(.general) { return onPasteCards() }
+        if let onPasteCards, KnowledgeMapOutside.Copied.isOn(.general) || LibraryDeckCopied.isOn(.general) { return onPasteCards() }
         guard let onDrop else { return }
         let clipType = NSPasteboard.PasteboardType(UTType.studioClip.identifier)
         let clips = (NSPasteboard.general.pasteboardItems ?? []).compactMap { item in

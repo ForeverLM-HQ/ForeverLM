@@ -631,6 +631,9 @@ struct SpaceSidebar: View {
             }
         }
         if vm.activeTeamID == nil {
+            Button("New Slide Deck", systemImage: Slide.symbolName) {
+                vm.makeAndOpenDeck(inPageSpace: selection?.pageSpaceID, in: windowState)
+            }
             Divider()
             Button("New Space…", systemImage: "square.stack", action: onNewSpace)
         }
