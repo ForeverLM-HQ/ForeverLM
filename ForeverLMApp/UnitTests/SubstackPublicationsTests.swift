@@ -45,6 +45,26 @@ struct SubstackPublicationsTests {
         #expect(!note.archiveHTML.contains("The feed around it"))
     }
 
+    @Test("A paid episode is kept as what its page shows, not refused")
+    func paidEpisode() throws {
+        let html = #"""
+        <html><head><script src="https://substackcdn.com/bundle/main.js"></script><script>window._preloads = 1</script>
+        <script type="application/ld+json">{"@type":"NewsArticle","headline":"An Episode","description":"Listen now (25 mins) | On letters",
+        "isAccessibleForFree":false,"author":[{"name":"Zara Holt"}],"publisher":{"name":"Example Letters"}}</script></head>
+        <body><div class="available-content"><div class="body markup"><p>One <em>free</em> line &amp; no more.</p></div></div>
+        <div data-testid="paywall"><p>Subscribe</p></div></body></html>
+        """#
+        let url = "https://example.substack.com/p/an-episode"
+        let preview = try #require(SourceService.substackPreview(.insufficientContent, pageText: "One free line", html: html, url: url))
+        #expect(preview.authorName == "Zara Holt")
+        #expect(preview.summary == "On letters")
+        #expect(preview.paragraphs == ["One free line &amp; no more."])
+        #expect(preview.closingLine == "The rest is for paid subscribers of Example Letters.")
+        // Kept at the next launch too, where any other site's page this short is not.
+        #expect(StudioViewModel.nonArticleReason(text: "One free line", title: "", url: url) == nil)
+        #expect(SubstackPreview.parse(html: "<html><body>404</body></html>", url: url) == nil)
+    }
+
     private static let page = #"""
     {"items":[
       {"context":{"type":"note_like","timestamp":"2026-05-03T10:00:00.500Z"},"comment":{"id":42,"type":"feed","handle":"zaraholt","body":"A short thought"}},

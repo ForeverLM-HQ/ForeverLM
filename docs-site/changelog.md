@@ -6,6 +6,8 @@ ForeverLM follows [semantic versioning](https://semver.org) against its public s
 
 ## Unreleased
 
+- **Substack episodes and subscriber-only posts no longer show an error.** A podcast episode or paid post with almost no public text said "The page had no article text to read" in red. It is now kept with its title, its summary and the words its page shows, and a line saying the rest is for paid subscribers. The ones already in your library are read again by themselves.
+- **Short Substack posts saved before 1.7.64 lose the feed around them.** Their title and author were corrected, but the old text stayed because the post itself is shorter. One you highlighted keeps its text.
 - **Back still works after an update or a restart.** The arrow in the Reader goes back to the paper you came from, and the arrows at the top of the window to the places before, where they used to have forgotten both. Back from a link you followed inside a PDF is kept too.
 - **Hide the text on any Library tab and keep its icon.** Right-click **Podcasts**, **Recent** or any other tab and choose **Hide Podcasts Text**; the name still shows when you point at it. The same menu brings it back.
 - **Your Substack likes can come in by themselves.** On the Mac, right-click the **Substack** tab, choose **Import My Likes…** and type your profile's name: the articles and Notes it likes are added, from the last 30 days on, and new ones about once an hour while you use ForeverLM. It is off until you turn it on. Substack has no official way to do this and its terms don't allow automatic reading, so it can stop working.

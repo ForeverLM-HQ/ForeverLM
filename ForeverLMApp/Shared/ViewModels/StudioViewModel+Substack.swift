@@ -68,6 +68,27 @@ extension StudioViewModel {
             }
         }
         await correctSubstackBylines()
+        await rereadSubstackNotesSavedWithTheirFeed()
+    }
+
+    /// A short post saved before those were read from the page's own record
+    /// holds Substack's feed around it. Each is read again once a launch.
+    private func rereadSubstackNotesSavedWithTheirFeed() async {
+        let notes = articles.filter {
+            SubstackPublications.isNote($0.url) && Self.canRefreshArticleFromWebsite($0)
+                && !substackFeedCheckedIDs.contains($0.id)
+        }.map(\.id)
+        for id in notes {
+            substackFeedCheckedIDs.insert(id)
+            guard let text = await storage.loadSourceContent(id), Self.holdsSubstackFeed(text),
+                  await hasNoMarks(id) else { continue }
+            _ = await refreshArticleFromWebsiteOutcome(id)
+        }
+    }
+
+    /// Whether saved text is Substack's feed page: two of its own headings.
+    nonisolated static func holdsSubstackFeed(_ text: String) -> Bool {
+        text.contains("Start your Substack") && text.contains("Great discussions")
     }
 
     /// A post saved from Substack's reader has "Substack" for its author, and a

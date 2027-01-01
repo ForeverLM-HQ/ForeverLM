@@ -80,7 +80,8 @@ struct SubstackNote: Equatable, Sendable {
         return result + String(rest).htmlEscaped
     }
 
-    private static func records(in html: String) -> [[String: Any]] {
+    /// The schema.org records a page publishes for search engines.
+    static func records(in html: String) -> [[String: Any]] {
         var found: [[String: Any]] = []
         var rest = html[...]
         while let open = rest.range(of: #"<script[^>]*application/ld\+json[^>]*>"#, options: .regularExpression),
