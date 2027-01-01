@@ -62,6 +62,7 @@
 		059E2A4089CBC956422F7AA3 /* ReviewChatConversationMockTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0B66A2ECA5BB1F8D1DADB5D5 /* ReviewChatConversationMockTests.swift */; };
 		05ACC61AE1C63FEB1E25A4E5 /* ConceptStoryPlace.swift in Sources */ = {isa = PBXBuildFile; fileRef = 91B50153ADFADEF4CDE4D627 /* ConceptStoryPlace.swift */; };
 		81A98FB0648C06082AA1EAD1 /* StudioViewModel+Substack.swift in Sources */ = {isa = PBXBuildFile; fileRef = C36EA861BB25E3EFFFD63C95 /* StudioViewModel+Substack.swift */; };
+		AAD468BF0461F722A88683B4 /* SubstackPreview.swift in Sources */ = {isa = PBXBuildFile; fileRef = 47AB2E69659DC635F90D0477 /* SubstackPreview.swift */; };
 		AF663E1BB8A128AFF0667235 /* SubstackNote.swift in Sources */ = {isa = PBXBuildFile; fileRef = A516717BAF03B51C4148BF56 /* SubstackNote.swift */; };
 		DC409B140200A92E4668B8E5 /* SlideReview.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4EAC95F2672F7BDCAEBA7023 /* SlideReview.swift */; };
 		72AAD8C63934DDB2E8478A1F /* ProfMorning.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2DE926F99D2FC2528EC08243 /* ProfMorning.swift */; };
@@ -2651,6 +2652,7 @@
 
 /* Begin PBXFileReference section */
 		3A92172F453AB28E8CEAA3D0 /* SubstackLikes.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SubstackLikes.swift; sourceTree = "<group>"; };
+		47AB2E69659DC635F90D0477 /* SubstackPreview.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SubstackPreview.swift; sourceTree = "<group>"; };
 		66C167EABE25EF8157797798 /* SubstackPublications.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SubstackPublications.swift; sourceTree = "<group>"; };
 		9C79D9D3C56A9146691725D8 /* SubstackLikesAlert.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SubstackLikesAlert.swift; sourceTree = "<group>"; };
 		A516717BAF03B51C4148BF56 /* SubstackNote.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SubstackNote.swift; sourceTree = "<group>"; };
@@ -7023,6 +7025,7 @@
 				7DC90E28189597661E8610CB /* SubstackAppLink.swift */,
 				3A92172F453AB28E8CEAA3D0 /* SubstackLikes.swift */,
 				A516717BAF03B51C4148BF56 /* SubstackNote.swift */,
+				47AB2E69659DC635F90D0477 /* SubstackPreview.swift */,
 				66C167EABE25EF8157797798 /* SubstackPublications.swift */,
 				FAB36D9DCDC08DA87A26B978 /* TeachableCourseService.swift */,
 				1BCCF00E277F222F834DF3C3 /* XAccounts.swift */,
@@ -10704,6 +10707,7 @@
 				45368FFBA37E624FE4A3737E /* StudioWorkChip.swift in Sources */,
 				648E732B1FB8CF1EB422A501 /* SubstackAppLink.swift in Sources */,
 				24B8906DCBC36B77D6E30D22 /* SubstackLikes.swift in Sources */,
+				AAD468BF0461F722A88683B4 /* SubstackPreview.swift in Sources */,
 				AF663E1BB8A128AFF0667235 /* SubstackNote.swift in Sources */,
 				4EA1383591C9A07DF7A15B1E /* SubstackPublications.swift in Sources */,
 				B1AE098562F7E575F913AA31 /* SyncBackfillDrain.swift in Sources */,
