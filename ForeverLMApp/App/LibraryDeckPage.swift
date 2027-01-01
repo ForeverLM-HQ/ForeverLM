@@ -121,6 +121,8 @@ struct LibraryDeckPage: View {
         .onChange(of: windowState?.deckSlideAsk) { _, _ in
             guard let asked = takeAskedSlide() else { return }
             openAncestors(of: asked.slideID, in: rows)
+            // “The full text of this card” on a slide that was a card: its notes hold that text.
+            if !asked.isQuiz, asked.slideID == shownID, vm.slideNotes.text(of: asked.slideID) != nil { showsNotes = true }
             if asked.isQuiz || !asked.takesKeys { shownID = asked.slideID } else { show(asked.slideID) }
         }
         .onChange(of: windowState?.resumeRevision) { _, _ in
