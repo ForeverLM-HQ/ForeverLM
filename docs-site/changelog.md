@@ -6,6 +6,7 @@ ForeverLM follows [semantic versioning](https://semver.org) against its public s
 
 ## Unreleased
 
+- **Hide the text on any Library tab and keep its icon.** Right-click **Podcasts**, **Recent** or any other tab and choose **Hide Podcasts Text**; the name still shows when you point at it. The same menu brings it back.
 - **Your Substack likes can come in by themselves.** On the Mac, right-click the **Substack** tab, choose **Import My Likes…** and type your profile's name: the articles and Notes it likes are added, from the last 30 days on, and new ones about once an hour while you use ForeverLM. It is off until you turn it on. Substack has no official way to do this and its terms don't allow automatic reading, so it can stop working.
 - **The blue box around the open slide no longer covers its number** in a deck's list.
 - **On the iPhone and iPad, a deck with speaker notes opens with them showing** under the slide.

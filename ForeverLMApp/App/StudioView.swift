@@ -1756,6 +1756,10 @@ struct StudioActivityStatusRow: View {
 struct SidebarTabIcon: View {
     let tab: StudioSidebarTab
     let showLabel: Bool
+    /// This tab alone goes without its text in a row that shows labels. A chip
+    /// closes up around its icon; under an icon the line stays, empty, so the
+    /// icons of the row keep one height.
+    var hidesText = false
     var isRoomy = false
     var badgeCount = 0
     /// A plain red dot at the badge position, for a tab whose plugin needs
@@ -1826,6 +1830,7 @@ struct SidebarTabIcon: View {
                             .lineLimit(1)
                             .allowsTightening(true)
                             .fixedSize(horizontal: true, vertical: false)
+                            .opacity(hidesText ? 0 : 1)
                     }
                 }
             }
@@ -1837,7 +1842,7 @@ struct SidebarTabIcon: View {
         HStack(spacing: 6) {
             glyph
             // The X logo is the name already; "X X" says it twice.
-            if showLabel, tab != .xPosts {
+            if showLabel, !hidesText, tab != .xPosts {
                 Text(tab.rawValue)
                     .zoomedSystemFont(size: 13, weight: .medium)
             }

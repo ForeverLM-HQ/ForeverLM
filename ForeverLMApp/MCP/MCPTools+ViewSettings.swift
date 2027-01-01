@@ -286,6 +286,11 @@ extension MCPDataStore {
                 key: Prefs.Studio.showSourceTabLabels, kind: .boolean, absent: true
             ),
             preferenceEntry(
+                id: "sources.tabs_without_text", pane: "Sources sidebar › tab menu (no pane)", title: "Source tabs that show only their icon",
+                detail: "The tabs whose text is hidden while the others keep theirs, by the name on the tab: Recent, \(StudioSidebarTab.allCases.map(\.rawValue).joined(separator: ", ")). Has no effect while sources.show_tab_labels is off. The whole list is replaced.",
+                key: Prefs.Studio.sourceTabHiddenLabels, kind: .stringList, absent: [String]()
+            ),
+            preferenceEntry(
                 id: "sources.tab_icon_size", pane: "Sources sidebar › tab bar (no pane)", title: "Source tab icon size",
                 detail: "The size of the source tabs' icons, and with it the tab bar's height.",
                 key: Prefs.Studio.sourceTabIconSize, kind: .choice, absent: SourceTabIconSize.medium.rawValue,
