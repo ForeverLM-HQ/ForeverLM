@@ -516,6 +516,20 @@ struct StudioListeningOptionsTests {
         #expect(options.choices.first?.state == .making)
     }
 
+    @Test("a source stays on screen while one of the Readers showing it remains")
+    func sourceInTwoReaders() {
+        let window = StudioWindowState()
+        let old = UUID(), new = UUID()
+        window.reader(old, shows: first.id)
+        window.reader(new, shows: first.id)
+        window.reader(old, shows: nil)
+        #expect(window.readerSourceIDsOnScreen == [first.id])
+        window.reader(new, shows: second.id)
+        #expect(window.readerSourceIDsOnScreen == [second.id])
+        window.reader(new, shows: nil)
+        #expect(window.readerSourceIDsOnScreen.isEmpty)
+    }
+
     @Test("a source with its own audio does not offer text to speech")
     func originalRecording() {
         let podcast = StudioArticle(url: "https://example.org/episode", title: "Field notes", sourceType: .podcast)

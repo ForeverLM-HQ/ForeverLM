@@ -884,35 +884,62 @@ struct ArticleSpeechCacheDeleteMenuItem: View {
     }
 }
 
-/// Keep the Reader's menu usable when the learner deliberately hides
-/// Listening in Show in Sidebar. Otherwise the speaker owns playback.
+/// Listen in a Reader's ⋯, for every source that can be read aloud, whether
+/// or not the strip shows its speaker (product owner, 2027-01-01: "it doesn't
+/// have listen when you click the 3 dots"). While the source is being read,
+/// Pause and Stop take its place. The player behind the speaker has the voice
+/// settings and the sleep timer, so those are here only when the speaker is hidden.
 struct ArticleSpeechListenMenuItem: View {
     @ObservedObject var speech: ArticleSpeechService
     let article: StudioArticle
     @PreferenceStorage(Prefs.Rail.hiddenFooterItems) private var hiddenItems: String
 
     var body: some View {
-        if StudioStripFooterHiddenItems(storage: hiddenItems).contains(.listening) {
-            if speech.isNarrating(article.id) {
-                if speech.isPlaying && !speech.isWaitingForFirstChunk {
-                    Button(speech.isPaused ? "Resume Listening" : "Pause Listening") {
-                        speech.pauseOrResume()
-                    }
+        if speech.isNarrating(article.id) {
+            if speech.isPlaying && !speech.isWaitingForFirstChunk {
+                Button {
+                    speech.pauseOrResume()
+                } label: {
+                    Label(
+                        speech.isPaused ? "Resume Listening" : "Pause Listening",
+                        systemImage: speech.isPaused ? "play" : "pause"
+                    )
                 }
-                Button("Stop Listening") { speech.stop() }
-                Button("Text to Speech Settings") { TextToSpeechSettingsNavigation.open() }
+            }
+            Button {
+                speech.stop()
+            } label: {
+                Label("Stop Listening", systemImage: "stop")
+            }
+            if StudioStripFooterHiddenItems(storage: hiddenItems).contains(.listening) {
+                Button {
+                    TextToSpeechSettingsNavigation.open()
+                } label: {
+                    Label("Text to Speech Settings", systemImage: "gearshape")
+                }
                 ArticleSpeechListeningOverflowItems(speech: speech)
-            } else if let choice = StudioListeningOptions(
-                articles: [article], speech: speech, queue: .shared
-            ).choices.first {
-                switch choice.state {
-                case .ready:
-                    Button("Listen") { speech.listen(to: article) }
-                case .making:
-                    Button("Stop Making Narration") { speech.stopMakingNarration(sourceID: article.id) }
-                case .waitingForText:
-                    Button("Listen (Text Not Ready)") {}.disabled(true)
+            }
+        } else if let choice = StudioListeningOptions(
+            articles: [article], speech: speech, queue: .shared
+        ).choices.first {
+            switch choice.state {
+            case .ready:
+                Button {
+                    speech.listen(to: article)
+                } label: {
+                    Label("Listen", systemImage: "speaker.wave.2")
                 }
+            case .making:
+                Button {
+                    speech.stopMakingNarration(sourceID: article.id)
+                } label: {
+                    Label("Stop Making Narration", systemImage: "stop")
+                }
+            case .waitingForText:
+                Button {} label: {
+                    Label("Listen (Text Not Ready)", systemImage: "speaker.wave.2")
+                }
+                .disabled(true)
             }
         }
     }
