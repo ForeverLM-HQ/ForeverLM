@@ -485,9 +485,19 @@ struct KnowledgeMapCanvasView: NSViewRepresentable {
                 for start in stride(from: 0, to: pending.count, by: Self.figuresAtOnce) {
                     guard let self else { return }
                     let batch = pending[start..<min(start + Self.figuresAtOnce, pending.count)].filter { self.isCurrentFigure($0) }
-                    let ready = await KnowledgeMapFigurePictures.shared.readyPictures(for: batch, width: KnowledgeMapFigureFiles.smallWidth)
+                    var ready = await KnowledgeMapFigurePictures.shared.readyPictures(for: batch, width: KnowledgeMapFigureFiles.smallWidth)
+                    // A photograph from before the sources were written on slides does for a
+                    // card this small: it is taken again once it is looked at up close
+                    // (`servePictures`), not thousands at a time.
+                    let lacking = batch.filter { ready[$0.ref] == nil }
+                    if !lacking.isEmpty {
+                        let earlier = await KnowledgeMapFigurePictures.shared.readyPictures(for: lacking, width: KnowledgeMapFigureFiles.smallWidth, earlier: true)
+                        ready.merge(earlier) { new, _ in new }
+                    }
                     let current = batch.filter { self.isCurrentFigure($0) }
-                    wanted += current.filter { ready[$0.ref] == nil }
+                    // Another member of a shared canvas is only ever given the new one.
+                    let old = Set(lacking.map(\.ref))
+                    wanted += current.filter { ready[$0.ref] == nil || (old.contains($0.ref) && self.needsGiving($0.ref)) }
                     let pictures = ready.filter { ref, _ in current.contains { $0.ref == ref } }
                     let rebuilds = ContinuousClock.now - shapesAt > Self.shapesEvery
                     if rebuilds { shapesAt = .now }
@@ -548,7 +558,11 @@ struct KnowledgeMapCanvasView: NSViewRepresentable {
                     guard let self else { return }
                     if self.isCurrentFigure(figure) {
                         if picture.isEmpty {
-                            self.photographFirst(figure, width: want.width)
+                            let earlier = await KnowledgeMapFigurePictures.shared.readyPictures(for: [figure], width: want.width, earlier: true)
+                            if self.isCurrentFigure(figure) {
+                                await self.push(earlier, width: want.width)
+                                self.photographFirst(figure, width: want.width)
+                            }
                         } else {
                             await self.push(picture, width: want.width)
                         }
@@ -577,10 +591,15 @@ struct KnowledgeMapCanvasView: NSViewRepresentable {
         func bringExportPictures(scale: Double, refs: String) async throws {
             let answer = try await webView?.evaluateJavaScript("window.knowledgeMap ? window.knowledgeMap.picturesForExport(\(scale), \(refs)) : []")
             let wants = KnowledgeMapPictureWant.list(answer)
+            // A few slides get their sources on them first. Many would take too long: those
+            // not looked at since go as they were.
+            if wants.count <= 40 { _ = await KnowledgeMapFigurePictures.shared.pictures(for: wants.compactMap { model.figureCards[$0.ref] }) }
             for (width, group) in Dictionary(grouping: wants, by: \.width) {
                 for start in stride(from: 0, to: group.count, by: 16) {
                     let figures = group[start..<min(start + 16, group.count)].compactMap { model.figureCards[$0.ref] }
-                    let pictures = await KnowledgeMapFigurePictures.shared.readyPictures(for: figures, width: width)
+                    let new = await KnowledgeMapFigurePictures.shared.readyPictures(for: figures, width: width)
+                    let earlier = await KnowledgeMapFigurePictures.shared.readyPictures(for: figures.filter { new[$0.ref] == nil }, width: width, earlier: true)
+                    let pictures = new.merging(earlier) { new, _ in new }
                     let list: [[String: Any]] = figures.compactMap { figure in
                         pictures[figure.ref].map { ["ref": figure.ref, "tier": width, "live": figure.liveAddress, "src": $0.dataURL] }
                     }

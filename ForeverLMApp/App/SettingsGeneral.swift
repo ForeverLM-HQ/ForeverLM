@@ -34,7 +34,6 @@ struct LearningSettingsDetailView: View {
             VStack(alignment: .leading, spacing: 24) {
                 SettingsDaySection()
                 SettingsThinkFirstSection()
-                SettingsSlidesSection()
                 LearningChatSkillsSection()
                 QuickAssistantSettingsSection()
             }
@@ -778,29 +777,6 @@ struct SettingsPapersSection: View {
                         .accessibilityIdentifier("settings.papers.readReferencesWithModel")
                 }
                 .settingsFocusRow(.papersReadReferences)
-            }
-        }
-    }
-}
-
-/// Settings › Learning › Slides: how every slide is shown.
-struct SettingsSlidesSection: View {
-    @PreferenceStorage(Prefs.Readers.slideSources)
-    private var slideSources: String
-
-    var body: some View {
-        SettingsSection(title: "Slides") {
-            SettingsCard {
-                SettingsRow("Sources on slides", detail: "Small text links each paper in the corner, such as Shaulson et al. 2024. An open slide changes when you open it again.") {
-                    Picker("Sources on slides", selection: $slideSources) {
-                        ForEach(SlideSourcesStyle.allCases, id: \.self) { style in
-                            Text(style.title).tag(style.rawValue)
-                        }
-                    }
-                    .labelsHidden()
-                    .frame(width: SettingsLayout.controlWidth, alignment: .trailing)
-                    .accessibilityIdentifier("settings.slides.sources")
-                }
             }
         }
     }

@@ -11,8 +11,9 @@ extension Prefs {
         /// Mac they happen to be at, so it follows the account like the rest of
         /// the display preferences above. See `ReaderDarkMode`.
         static let originalPageColors = AccountKey<Bool>("readerOriginalPageColors", default: false)
-        /// How every slide shows its sources (`SlideSourcesStyle`): small grey links, or an icon.
-        static let slideSources = AccountKey<String>("slideSources", default: SlideSourcesStyle.fallback.rawValue)
+        /// Retired 2027-01-01, the day it was made: a slide always shows its sources as
+        /// small grey links (`SlideSourcesDisplay`). Kept so a synced row stays known.
+        static let slideSources = AccountKey<String>("slideSources", default: "text")
         /// How wide a Doc's page is drawn, in points (0 fills the pane). A
         /// reading preference like the zoom step above: a line's measure, the
         /// same on any display, so it follows the account. See `ArtifactPageWidth`.

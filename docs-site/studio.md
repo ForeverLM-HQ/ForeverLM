@@ -608,7 +608,7 @@ those too: then only the chosen ones go in. Right-click the empty canvas for all
 
 A 16:9 slide from one of your sites is a card with nothing around it. Drag it to
 move it, chosen or not; click it once more to use what is on the slide, such as
-a button. **Sources**, in a slide's bottom right corner, opens on the first click.
+a button. A source in a slide's bottom right corner opens on the first click.
 
 The details of a card, a region or an arrow, and your note on why it is on this
 canvas, show when you ask for them: the **ⓘ** beside the tools, **I**, or **Show
@@ -645,7 +645,7 @@ place. The find field at the top (**⌘F**) finds the same.
 The **Slides** button among the canvas's tools searches your slides, and under
 **Decks** the slides of your talks, recordings and PDFs. Open a deck, click the
 slides you want, or **Choose All**, and press **Put on Canvas**. Each becomes a
-slide like any other on the canvas; its **Sources** icon plays the talk from
+slide like any other on the canvas; the small grey source in its corner plays the talk from
 that slide, or opens the PDF at that page. A slide you add twice is the same slide.
 
 #### Speaking to a canvas

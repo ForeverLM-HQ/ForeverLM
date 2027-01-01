@@ -482,7 +482,6 @@ enum LocalSiteServing {
         for request: URLRequest,
         missingPage: String,
         contentSecurityPolicy policy: String = LocalSiteServing.contentSecurityPolicy,
-        slideSources: SlideSourcesStyle = .fallback,
         siteDirectory: (String) -> URL
     ) -> (response: URLResponse, body: Data) {
         let url = request.url ?? URL(string: "\(scheme)://missing/")!
@@ -507,7 +506,7 @@ enum LocalSiteServing {
             let response = HTTPURLResponse(url: url, statusCode: 404, httpVersion: "HTTP/1.1", headerFields: headers)!
             return (response, body)
         }
-        let data = SlideSourcesDisplay.page(stored, path: file.lastPathComponent, style: slideSources)
+        let data = SlideSourcesDisplay.page(stored, path: file.lastPathComponent)
         var type = UTType(filenameExtension: file.pathExtension)?.preferredMIMEType ?? "application/octet-stream"
         if type.hasPrefix("text/") || type == "application/javascript" || type == "application/json" || type == "image/svg+xml" {
             type += "; charset=utf-8"
@@ -543,34 +542,17 @@ enum LocalSiteServing {
     }
 }
 
-/// How a slide shows its sources: the learner's choice, for every slide.
-enum SlideSourcesStyle: String, CaseIterable, Sendable {
-    /// Small grey links in the corner, "Shaulson et al. 2024".
-    case text
-    /// One icon in the corner that opens the Sources window.
-    case icon
-
-    static let fallback = SlideSourcesStyle.text
-
-    var title: String {
-        switch self {
-        case .text: "Small text"
-        case .icon: "Icon"
-        }
-    }
-
-    init(stored: String?) { self = stored.flatMap(Self.init(rawValue:)) ?? .fallback }
-}
-
 /// The sources of a slide, drawn by the app over what the slide's own page has.
 ///
 /// Every slide keeps a Sources button and a window that lists its links: the
 /// shared controls script (`<norn-controls>`), a talk's slide (`DeckSlidePage`),
 /// a story's card (`ConceptStoryStage`), or an assistant's own. This script
-/// reads those links and, as text, writes them in the corner as small grey
+/// reads those links and writes them in the corner as small grey
 /// citations in place of the button (product owner, 2027-01-01: "just say the
 /// paper that it came from in small grey letters that are non disturbing; but
-/// keep the link", "maybe shaulson et al 2024 makes sense"). What does not fit
+/// keep the link", "maybe shaulson et al 2024 makes sense"; "please just get rid
+/// of that book icon; and always just show a simple XYZ et al 2022 type text").
+/// The page's button is never seen. What does not fit
 /// (a fourth source, a second one cited the same) is behind "+1", which opens
 /// the window. In the window a source is its link, with nothing under it
 /// (2026-12-31: "no need for so much text and subtext").
@@ -580,20 +562,20 @@ enum SlideSourcesStyle: String, CaseIterable, Sendable {
 /// shortened to its speaker or its first part, and wraps if it is still long.
 ///
 /// It is added where a page is read: when it is served, and when a slide goes
-/// into an exported file. Thousands of saved slides so follow the choice, and
+/// into an exported file. Thousands of saved slides so show it, and
 /// their files stay as they were saved.
 enum SlideSourcesDisplay {
     /// `data` with the script after it when it is a slide's page; as it is otherwise.
-    static func page(_ data: Data, path: String, style: SlideSourcesStyle) -> Data {
+    static func page(_ data: Data, path: String) -> Data {
         guard path.lowercased().hasSuffix(".html"), marks.contains(where: { data.range(of: $0) != nil }) else { return data }
-        return data + Data("\n<script>(\(script))('\(style.rawValue)')</script>".utf8)
+        return data + Data("\n<script>(\(script))()</script>".utf8)
     }
 
     private static let marks = [Data("data-canvas".utf8), Data(ConceptStoryStage.scriptName.utf8)]
 
-    static let script = #"""
-    function (style) {
-      var MOST = 3, collecting = false;
+    /// What a source is called on a slide: `cite(label)`. For a slide drawn
+    /// without its page too (`DeckSlidePage`).
+    static let names = #"""
       function clean(text) { return (text || '').replace(/\s+/g, ' ').replace(/\s*↗$/, '').trim(); }
       // "Shaulson, Cohen & Picard (2024) · The brain…" is "Shaulson et al. 2024".
       function cite(label) {
@@ -618,6 +600,12 @@ enum SlideSourcesDisplay {
         if (said) return said[1];
         return title.length > 40 ? title.split(/: | \(| [|–—-] |(?<=\?) /)[0] : title;
       }
+    """#
+
+    static let script = "function () {\n" + names + "\n" + drawing
+
+    private static let drawing = #"""
+      var MOST = 3, collecting = false;
       function links(scope) {
         return Array.prototype.map.call(scope.querySelectorAll('a[href]'), function (a) {
           var words = a.querySelector('span') || a, first = words.firstChild;
@@ -649,10 +637,12 @@ enum SlideSourcesDisplay {
           var slide = button.closest('[data-canvas], main > figure');
           var box = document.getElementById(button.getAttribute('aria-controls') || '') || button.nextElementSibling;
           if (!slide || !box) return;
-          out.push({ button: button, slide: slide, read: function () {
+          // A list of words alone, with nothing to open, is a note.
+          function notes() { return !slide.querySelector('#from > p') && !links(box).length && !!clean(box.textContent).replace(/^sources\s*×?$/i, ''); }
+          out.push({ button: button, slide: slide, notes: notes, read: function () {
             // A talk's slide names the talk over the link to its moment.
             var title = slide.querySelector('#from > p'), all = links(box);
-            if (title && title.parentElement === box && all.length) all = [{ name: clean(title.textContent), url: all[0].url }];
+            if (title && title.parentElement === box) all = [{ name: clean(title.textContent), url: all.length ? all[0].url : '' }];
             return all.map(function (link) { return { name: cite(link.name), full: link.name, url: link.url }; });
           } });
         });
@@ -672,8 +662,8 @@ enum SlideSourcesDisplay {
         if (at.slide.flmSources && at.slide.flmSources.isConnected && at.slide.flmSources.key === key) return;
         if (at.slide.flmSources) at.slide.flmSources.remove();
         at.slide.flmSources = null;
-        at.button.style.visibility = all.length ? 'hidden' : '';
-        if (!all.length) return;
+        at.button.style.visibility = 'hidden';
+        if (!all.length && !notes) return;
         // All on one line: what does not fit goes behind "+1". One alone may take a second line.
         for (var most = MOST; most; most -= 1) {
           if (at.slide.flmSources) at.slide.flmSources.remove();
@@ -701,9 +691,10 @@ enum SlideSourcesDisplay {
         line.setAttribute('role', 'group');
         line.setAttribute('aria-label', 'Sources');
         shown.forEach(function (link, index) {
-          if (index) line.append('·');
-          var a = document.createElement('a');
-          a.href = link.url; a.target = '_blank'; a.rel = 'noopener'; a.textContent = link.name;
+          if (index) line.append('\u00b7');
+          var a = document.createElement(link.url ? 'a' : 'span');
+          a.textContent = link.name;
+          if (link.url) { a.href = link.url; a.target = '_blank'; a.rel = 'noopener'; }
           if (link.full !== link.name) a.setAttribute('aria-label', link.full);
           line.append(a);
         });
@@ -735,7 +726,7 @@ enum SlideSourcesDisplay {
               at.root.append(rule);
             }
             var popup = at.root && at.root.querySelector('dialog');
-            if (style === 'text' && !(popup && popup.open)) draw(at);
+            if (!(popup && popup.open)) draw(at);
           });
         } catch (e) {}
         collecting = false;
