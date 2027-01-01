@@ -538,6 +538,7 @@ struct SourceReaderWindow: View {
     /// primary interface.
     private func readerOverflowMenu(for article: StudioArticle) -> some View {
         Menu {
+            ArticleSpeechListenMenuItem(speech: speech, article: displayedArticle)
             RealtimeVoiceMenuItems(article: article, notebookID: nil)
             ExplainerMenuItems(article: article)
             ReaderLevelsMenuItem(article: article, state: readerPanels.levels)

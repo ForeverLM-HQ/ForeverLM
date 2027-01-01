@@ -13,7 +13,9 @@ On the Mac, open a source in the Reader and click the **speaker at the bottom le
 
 Click the same speaker to reopen the player, pause, skip, change speed or stop. Audio continues when you close the Reader or switch to Chat. Click the title in the player to return to the source. If you open a different source, you can choose it in the player without having to stop the first one yourself.
 
-You can drag the speaker to reorder it or right-click to hide it. If you hide it, **Listen** moves to the Reader’s **⋯** menu. Bring the speaker back from **⋯ → Show in Sidebar → Listening** on the left strip.
+**Listen** is also in the Reader’s **⋯** menu at the top right. While the source is being read aloud, the menu has **Pause Listening** and **Stop Listening** instead.
+
+You can drag the speaker to reorder it or right-click to hide it. Bring the speaker back from **⋯ → Show in Sidebar → Listening** on the left strip.
 
 You can also right-click inside the Reader and choose **Text to Speech**. To prepare the complete audio without starting playback, right-click the source in Studio and choose **Generate Audio**.
 
