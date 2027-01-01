@@ -51,7 +51,7 @@ extension StudioViewModel {
 
     // MARK: With Undo
 
-    /// Changes which slides are in a deck and in what order, as one step of
+    /// Changes which slides are in a deck, their order and its sections, as one step of
     /// Undo named `name`, which shows `slideID` in `window`. False when nothing changed.
     @discardableResult
     func editDeck(
@@ -62,7 +62,8 @@ extension StudioViewModel {
         guard let before = libraryDecks.deck(deckID) else { return false }
         var changed = before
         change(&changed)
-        guard changed.entries != before.entries else { return false }
+        changed.names = changed.heldNames
+        guard changed.entries != before.entries || changed.names != before.heldNames else { return false }
         guard changed.entries.count <= LibraryDecks.slideLimit else {
             showToast("A deck holds at most \(LibraryDecks.slideLimit) slides")
             return false
@@ -79,13 +80,13 @@ extension StudioViewModel {
             MainActor.assumeIsolated {
                 vm.refreshLibraryDecksFromRows()
                 // Never over what an assistant or another Mac did meanwhile.
-                guard vm.libraryDecks.deck(now.id)?.entries == now.entries else {
+                guard let deck = vm.libraryDecks.deck(now.id), deck.entries == now.entries, deck.heldNames == now.heldNames else {
                     vm.showToast("This deck has changed since, so that can\u{2019}t be undone")
                     return
                 }
                 vm.updateLibraryDeck(now.id) {
                     $0.replace(with: then.entries)
-                    $0.names.merge(then.names) { own, _ in own }
+                    $0.names = then.names
                 }
                 if let window, let slideID, then.index(of: slideID) != nil { vm.showSlide(slideID, inDeck: then.id, in: window) }
                 // ⇧⌘Z does it again.
@@ -235,18 +236,22 @@ struct AddToDeckMenu: View {
 
 @MainActor
 enum LibraryDeckNamePrompt {
-    static func ask(then create: @escaping (String) -> Void) {
+    static func ask(
+        _ title: String = "New Deck", name: String = "", usual: String = LibraryDecks.newName, button: String = "Create",
+        then create: @escaping (String) -> Void
+    ) {
         let alert = NSAlert()
-        alert.messageText = "New Deck"
+        alert.messageText = title
         let field = NSTextField(frame: NSRect(x: 0, y: 0, width: 260, height: 24))
-        field.placeholderString = LibraryDecks.newName
+        field.stringValue = name
+        field.placeholderString = usual
         alert.accessoryView = field
-        alert.addButton(withTitle: "Create")
+        alert.addButton(withTitle: button)
         alert.addButton(withTitle: "Cancel")
         alert.window.initialFirstResponder = field
         let finish: (NSApplication.ModalResponse) -> Void = { response in
             guard response == .alertFirstButtonReturn else { return }
-            create(LibraryDecks.cleanedName(field.stringValue) ?? LibraryDecks.newName)
+            create(LibraryDecks.cleanedName(field.stringValue) ?? usual)
         }
         if let window = NSApp.keyWindow ?? NSApp.mainWindow {
             alert.beginSheetModal(for: window, completionHandler: finish)

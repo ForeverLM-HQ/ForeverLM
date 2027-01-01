@@ -26,6 +26,8 @@ struct LibraryDeckStage: NSViewRepresentable {
     /// A click on nothing the slide uses itself. Given only where the slide is
     /// on the whole display, whose black surround is no part of its look.
     var onClick: (() -> Void)?
+    /// What a double-click on the slide's words does; nil where they stay as they are.
+    var words: () -> SlideWordsEditing? = { nil }
 
     static let handlerName = "deckStage"
 
@@ -86,13 +88,13 @@ struct LibraryDeckStage: NSViewRepresentable {
         LocalSiteSchemeHandler.install(on: configuration)
         configuration.mediaTypesRequiringUserActionForPlayback = .audio
         configuration.preferences.javaScriptCanOpenWindowsAutomatically = false
-        for source in [LocalSiteServing.figureFocusScript, LocalSiteServing.canvasLiveScript, Self.keyScript, Self.grabScript] {
+        for source in [LocalSiteServing.figureFocusScript, LocalSiteServing.canvasLiveScript, Self.keyScript, Self.grabScript, SlideWords.script] {
             configuration.userContentController.addUserScript(
                 WKUserScript(source: source, injectionTime: .atDocumentEnd, forMainFrameOnly: false)
             )
         }
         configuration.userContentController.add(Relay(context.coordinator), name: Self.handlerName)
-        let webView = WKWebView(frame: .zero, configuration: configuration)
+        let webView = SlideStageWebView(frame: .zero, configuration: configuration)
         webView.setValue(false, forKey: "drawsBackground")
         // That window is dark; the slide looks as it does in the app.
         if onClick != nil { webView.appearance = NSApp.effectiveAppearance }
@@ -117,6 +119,7 @@ struct LibraryDeckStage: NSViewRepresentable {
     static func dismantleNSView(_ webView: WKWebView, coordinator: Coordinator) {
         webView.configuration.userContentController.removeScriptMessageHandler(forName: handlerName)
         coordinator.dragOut.stop()
+        coordinator.endWords()
         webView.stopLoading()
         coordinator.webView = nil
     }
@@ -140,12 +143,17 @@ struct LibraryDeckStage: NSViewRepresentable {
         private(set) lazy var dragOut = SlideDragOut({ [weak self] in self?.parent.dragged() }, clicked: { [weak self] in self?.parent.onClick?() })
         private var isReady = false
         private var shown: String?
+        /// The slide whose words are typed in, and what they read so far.
+        private var editing: SlideWordsEditing?
+        private var typed: [SiteTextEdit.RunChange] = []
 
         init(_ parent: LibraryDeckStage) { self.parent = parent }
 
         func show() {
             let address = parent.address ?? ""
             guard isReady, shown != address, let webView else { return }
+            // A change just saved is drawn once the next one is typed.
+            if let editing, parent.words()?.slideID == editing.slideID { return }
             shown = address
             webView.callAsyncJavaScript(
                 "showSlide(url, title)", arguments: ["url": address, "title": parent.title],
@@ -153,14 +161,56 @@ struct LibraryDeckStage: NSViewRepresentable {
             )
         }
 
+        // MARK: Its words
+
+        private func askedForWords(_ asked: [String: Any]) {
+            endWords()
+            guard let editing = parent.words() else { return }
+            if asked["picture"] as? Bool == true { return editing.isPicture() }
+            let runs = SlideWords.runs(asked["runs"])
+            guard !runs.isEmpty else { return }
+            Task { [weak self] in
+                guard await editing.begin(runs), let self, let webView = self.webView,
+                      self.parent.words()?.slideID == editing.slideID else { return }
+                self.editing = editing
+                (webView as? SlideStageWebView)?.isTyping = true
+                webView.callAsyncJavaScript("editWords()", arguments: [:], in: nil, in: .page, completionHandler: nil)
+            }
+        }
+
+        /// Keeps what was typed, also when the page went before it said it was done.
+        func endWords() {
+            guard let editing else { return }
+            let typed = typed
+            self.editing = nil
+            self.typed = []
+            (webView as? SlideStageWebView)?.isTyping = false
+            if !typed.isEmpty {
+                editing.save(typed) { [weak self] in
+                    self?.webView?.callAsyncJavaScript("forgetSlide()", arguments: [:], in: nil, in: .page, completionHandler: nil)
+                    self?.shown = nil
+                    self?.show()
+                }
+            }
+            show()
+        }
+
         func receive(_ body: Any) {
             guard let body = body as? [String: Any] else { return }
-            if body["ready"] as? Bool == true {
+            if let asked = body["words"] as? [String: Any] {
+                askedForWords(asked)
+            } else if let now = body["typed"] as? [String: Any] {
+                guard editing != nil else { return }
+                typed = SlideWords.changes(now["changes"])
+                if now["done"] as? Bool == true { endWords() }
+            } else if body["ready"] as? Bool == true {
+                endWords()
                 isReady = true
                 shown = nil
                 parent.onShown(nil)
                 show()
             } else if let drawn = body["shown"] as? String {
+                endWords()
                 parent.onShown(drawn.isEmpty ? nil : drawn)
             } else if body["grab"] as? Bool == true {
                 dragOut.arm()
@@ -198,6 +248,7 @@ struct LibraryDeckStage: NSViewRepresentable {
 
         func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
             isReady = false
+            endWords()
             parent.onShown(nil)
             webView.reload()
         }

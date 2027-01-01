@@ -32,6 +32,8 @@ struct LibraryDeckPage: View {
     /// The slide a quiz in a chat opened, whose notes would give it away.
     @State private var quizzedID: String?
     @State private var opened: Set<String> = []
+    /// The sections of which only the header is listed, by their first slides.
+    @State private var folded: Set<String> = []
     @State private var card: LibraryDeckCard?
     /// The address of the slide whose own page is drawn on the stage.
     @State private var liveAddress: String?
@@ -68,9 +70,13 @@ struct LibraryDeckPage: View {
     }
     /// The slide each deck was left at, while the app runs.
     private static var leftAt: [String: String] = [:]
+    /// And the sections folded in it.
+    private static var foldedIn: [String: Set<String>] = [:]
+    /// A deck longer than this opens as the list of its sections.
+    private static let slidesListedOpen = 60
 
     var body: some View {
-        let rows = LibraryDeckRow.rows(vm.slides(ofDeck: deck), names: deck.names)
+        let rows = LibraryDeckRow.rows(vm.slides(ofDeck: deck))
         let index = rows.firstIndex { $0.id == shownID } ?? 0
         VStack(spacing: 0) {
             header(rows, index: index)
@@ -120,6 +126,7 @@ struct LibraryDeckPage: View {
             shownID = asked?.slideID ?? Self.leftAt[deck.id] ?? resumedSlide(in: rows) ?? rows.first?.id
             // A book's first slide holds its chapters: those are listed.
             if rows.filter({ $0.level == 0 }).count == 1, let first = rows.first { opened.insert(first.id) }
+            folded = Self.foldedIn[deck.id] ?? (rows.count > Self.slidesListedOpen ? Set(LibraryDeckOutline(rows, of: deck).sections.map(\.id)) : [])
             openAncestors(of: shownID, in: rows)
             if !deck.isOneSlide { SpaceRecents.shared.note(.deck, id: deck.id) }
             // The learner of a quiz is typing in the chat.
@@ -135,6 +142,7 @@ struct LibraryDeckPage: View {
         .onChange(of: windowState?.resumeRevision) { _, _ in
             if let slideID = resumedSlide(in: rows) { shownID = slideID }
         }
+        .onChange(of: folded) { _, folded in Self.foldedIn[deck.id] = folded }
         .onChange(of: paneTabIsShown) { _, isShown in keysFocused = isShown }
         .onChange(of: shownID) { _, shown in
             Self.leftAt[deck.id] = shown
@@ -397,28 +405,27 @@ struct LibraryDeckPage: View {
 
     private func list(_ rows: [LibraryDeckRow], shown: String) -> some View {
         let picked = chosen(in: rows)
+        let outline = LibraryDeckOutline(rows, of: deck)
+        let items = outline.items(opened: opened, folded: folded)
+        let visible = items.compactMap(\.row)
         return ScrollViewReader { proxy in
             ScrollView {
                 LazyVStack(spacing: 0) {
-                    let visible = LibraryDeckRow.visible(rows, opened: opened)
-                    ForEach(visible) { row in
-                        VStack(alignment: .leading, spacing: 0) {
-                            if let name = row.name {
-                                Text(name)
-                                    .font(.caption.weight(.medium))
-                                    .foregroundStyle(.secondary)
-                                    .lineLimit(2)
-                                    .padding(.leading, Self.foldWidth + Self.indent(level: row.level))
-                                    .padding(.top, StudioDesign.Spacing.small)
-                                    .accessibilityAddTraits(.isHeader)
-                            }
-                            listRow(row, chosen: picked, visible: visible)
+                    ForEach(items) { item in
+                        switch item {
+                        case .section(let section, let indent):
+                            sectionHeader(section, indent: indent, in: outline)
+                        case .end:
+                            Divider()
+                                .padding(.leading, Self.foldWidth)
+                                .padding(.vertical, StudioDesign.Spacing.small)
+                        case .slide(let row, let indent, let folds):
+                            listRow(row, indent: indent, folds: folds, chosen: picked, visible: visible)
+                                .background(LibraryDeckDropTarget(
+                                    deckID: deck.id, rowID: row.id, height: Self.rowHeight(level: indent),
+                                    isAllowed: canRemoveSlides && paneTabIsInFront, drop: $dropAt, move: take
+                                ))
                         }
-                        .background(LibraryDeckDropTarget(
-                            deckID: deck.id, rowID: row.id, height: Self.rowHeight(level: row.level),
-                            isAllowed: canRemoveSlides && paneTabIsInFront, drop: $dropAt, move: take
-                        ))
-                        .id(row.id)
                     }
                 }
                 .overlay { LibraryDeckDropMark(place: dropAt.flatMap { $0.rowID == nil ? $0.place : nil }) }
@@ -435,7 +442,98 @@ struct LibraryDeckPage: View {
         .accessibilityIdentifier("space.deck.list")
     }
 
-    private func listRow(_ row: LibraryDeckRow, chosen: Set<String>, visible: [LibraryDeckRow]) -> some View {
+    /// A section's name and how many slides it has. A click folds them away
+    /// under it, or lists them again; slides let go on it go in it.
+    private func sectionHeader(_ section: LibraryDeckSection, indent: Int, in outline: LibraryDeckOutline) -> some View {
+        let isFolded = folded.contains(section.id)
+        let name = outline.name(of: section)
+        return Button {
+            if folded.remove(section.id) == nil { folded.insert(section.id) }
+            keysFocused = true
+        } label: {
+            HStack(alignment: .firstTextBaseline, spacing: 0) {
+                Image(systemName: "chevron.right")
+                    .font(.system(size: 9, weight: .semibold))
+                    .foregroundStyle(.secondary)
+                    .rotationEffect(.degrees(isFolded ? 0 : 90))
+                    .frame(width: Self.foldWidth)
+                Text(name)
+                    .font(.callout.weight(.semibold))
+                    .lineLimit(2)
+                    .multilineTextAlignment(.leading)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                Text("\(section.range.count)")
+                    .font(.caption.monospacedDigit())
+                    .foregroundStyle(.secondary)
+                    .padding(.horizontal, StudioDesign.Spacing.small)
+            }
+            .padding(.vertical, 5)
+            .background(Color.primary.opacity(0.05), in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .help(name)
+        .overlay { LibraryDeckDropMark(place: dropAt?.rowID == LibraryDeckDrop.section(section.id) ? .under : nil) }
+        .padding(.leading, Self.indent(level: indent))
+        .padding(.vertical, 3)
+        .background(LibraryDeckDropTarget(
+            deckID: deck.id, rowID: LibraryDeckDrop.section(section.id),
+            isAllowed: canRemoveSlides && paneTabIsInFront, drop: $dropAt, move: take
+        ))
+        .contextMenu { sectionMenu(section, in: outline) }
+        .accessibilityLabel("\(name), \(section.range.count == 1 ? "1 slide" : "\(section.range.count) slides")")
+        .accessibilityValue(isFolded ? "Collapsed" : "Expanded")
+        .accessibilityAddTraits(.isHeader)
+        .accessibilityIdentifier("space.deck.section.\(section.id)")
+    }
+
+    @ViewBuilder
+    private func sectionMenu(_ section: LibraryDeckSection, in outline: LibraryDeckOutline) -> some View {
+        if canRemoveSlides {
+            Button("Rename Section\u{2026}", systemImage: "pencil") {
+                let name = outline.name(of: section)
+                LibraryDeckNamePrompt.ask("Rename Section", name: name, usual: name, button: "Rename") { nameSection(at: section.id, $0) }
+            }
+            if section.name != nil {
+                // Its slides stay where they are.
+                Button("Remove Section", systemImage: "minus.circle") {
+                    vm.editDeck(deck.id, "Remove Section", undo: undoManager, in: windowState) { $0.names[section.id] = nil }
+                }
+            }
+            Divider()
+            Button("Move Section Up", systemImage: "arrow.up") { move(section, past: outline.beside(section, by: -1)) }
+                .disabled(outline.beside(section, by: -1) == nil)
+            Button("Move Section Down", systemImage: "arrow.down") { move(section, past: outline.beside(section, by: 1)) }
+                .disabled(outline.beside(section, by: 1) == nil)
+            Divider()
+        }
+        Button("Collapse All") { folded = Set(outline.sections.map(\.id)) }
+        Button("Expand All") { folded = [] }
+    }
+
+    /// Names a section, or begins one at a slide. The sections that went by their
+    /// first slides' titles get those as their names, so they stay as they are.
+    private func nameSection(at slideID: String, _ name: String) {
+        let outline = LibraryDeckOutline(currentRows, of: deck)
+        vm.editDeck(deck.id, outline.sections.contains { $0.id == slideID } ? "Rename Section" : "Add Section", undo: undoManager, in: windowState) { deck in
+            for section in outline.sections where section.name == nil { deck.names[section.id] = outline.name(of: section) }
+            deck.names[slideID] = name
+        }
+        folded.remove(slideID)
+    }
+
+    /// A section with its slides, to the other side of the one beside it.
+    private func move(_ section: LibraryDeckSection, past other: LibraryDeckSection?) {
+        guard let other, let stored = vm.libraryDecks.deck(deck.id) else { return }
+        let rows = LibraryDeckRow.rows(vm.slides(ofDeck: deck))
+        func members(_ section: LibraryDeckSection) -> [String] { rows[section.range].filter { $0.level == section.level }.map(\.id) }
+        let moving = Set(members(section))
+        guard let last = members(other).last else { return }
+        let place: LibraryDeck.Place = other.range.lowerBound < section.range.lowerBound ? .before(other.id) : .after(last)
+        vm.editDeck(deck.id, "Move Section", undo: undoManager, in: windowState) { $0.insert(stored.block(ofAll: moving), at: place) }
+    }
+
+    private func listRow(_ row: LibraryDeckRow, indent: Int, folds: Bool, chosen: Set<String>, visible: [LibraryDeckRow]) -> some View {
         let isChosen = chosen.contains(row.id)
         return HStack(spacing: 0) {
             Button {
@@ -449,10 +547,10 @@ struct LibraryDeckPage: View {
                     .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .opacity(row.holdsSlides ? 1 : 0)
-            .disabled(!row.holdsSlides)
+            .opacity(folds ? 1 : 0)
+            .disabled(!folds)
             .accessibilityLabel(opened.contains(row.id) ? "Hide the slides under this one" : "Show the slides under this one")
-            .accessibilityHidden(!row.holdsSlides)
+            .accessibilityHidden(!folds)
             // A tap, not a Button: a Button can keep the press the drag needs.
             LibraryDeckThumb(slide: row.slide)
                 .slideThumbMark(isCurrent: isChosen)
@@ -464,7 +562,7 @@ struct LibraryDeckPage: View {
                 .accessibilityAction { show(row.id) }
             .contextMenu { slideMenu(row.id, of: chosen) }
         }
-        .padding(.leading, Self.indent(level: row.level))
+        .padding(.leading, Self.indent(level: indent))
         .padding(.vertical, Self.rowPadding)
         .overlay { LibraryDeckDropMark(place: dropAt?.rowID == row.id ? dropAt?.place : nil) }
         .onDrag { LibraryDeckDrag.provider(row.id, ofDeck: deck.id, with: deck.block(ofAll: isChosen ? chosen : [row.id])) }
@@ -537,7 +635,8 @@ struct LibraryDeckPage: View {
                 dragged: {
                     LibraryDeckDrag.begin(deck.block(of: row.id), ofDeck: deck.id)
                     return (.slide(row.id, deckID: deck.id), LibraryDeckPictures.now(row.slide))
-                }
+                },
+                words: { vm.wordsEditing(of: row.slide, inDeck: deck, undo: undoManager, in: windowState) }
             )
             // Its picture at once, until its own page is drawn over there.
             if !isLive(row) {
@@ -591,9 +690,17 @@ struct LibraryDeckPage: View {
         return LibraryDeckSlideMenu(
             deck: deck, slideID: slideID, chosen: ids,
             copy: { copy(ids) }, cut: { cut(ids) }, paste: { paste(after: slideID) }, duplicate: { duplicate(ids) },
-            move: { move(slideID, $0) }, remove: { remove(ids) }, openTalk: openTalk,
+            move: { move(slideID, $0) }, addSection: sectionStart(at: slideID), remove: { remove(ids) }, openTalk: openTalk,
             linkTalk: { linkingTalk = SlideTalkAsk(id: slideID, name: vm.slidesByID[slideID]?.title ?? vm.conceptSlidesByID[slideID]?.title ?? Slide.kindName) }
         )
+    }
+
+    /// **Add Section** for a slide on the level of the deck's sections that begins none yet.
+    private func sectionStart(at slideID: String) -> (() -> Void)? {
+        guard canRemoveSlides, let index = deck.index(of: slideID),
+              deck.entries[index].level == LibraryDeck.sectionLevel(of: deck.entries),
+              !LibraryDeck.sections(deck.entries, names: deck.names).contains(where: { $0.id == slideID.lowercased() }) else { return nil }
+        return { LibraryDeckNamePrompt.ask("New Section", usual: "Untitled Section", button: "Add") { nameSection(at: slideID.lowercased(), $0) } }
     }
 
     // MARK: Acts
@@ -645,6 +752,7 @@ struct LibraryDeckPage: View {
             opened.insert(row.id)
             level = row.level
         }
+        for section in LibraryDeckOutline(rows, of: deck).sections where section.range.contains(index) { folded.remove(section.id) }
     }
 
     // MARK: Several slides
@@ -714,8 +822,13 @@ struct LibraryDeckPage: View {
         guard !copied.isEmpty else { return }
         let rows = LibraryDeckRow.rows(vm.slides(ofDeck: deck)), ids = chosen(in: rows)
         guard let last = slideID ?? rows.last(where: { ids.contains($0.id) })?.id else { return put(copied, at: .end, named: "Paste") }
-        let isOpen = opened.contains(last) && rows.contains { $0.id == last && $0.holdsSlides }
+        let isOpen = isListedOpen(last, in: rows) && rows.contains { $0.id == last && $0.holdsSlides }
         put(copied, at: isOpen ? deck.top(under: last) : .after(last), named: "Paste")
+    }
+
+    /// Whether the slides under a slide are listed below it.
+    private func isListedOpen(_ slideID: String, in rows: [LibraryDeckRow]) -> Bool {
+        opened.contains(slideID) || LibraryDeckOutline(rows, of: deck).staysOpen.contains(slideID)
     }
 
     private func duplicate(_ ids: Set<String>) {
@@ -803,11 +916,21 @@ struct LibraryDeckPage: View {
         let place: LibraryDeck.Place
         switch (drop.rowID, drop.place) {
         case (nil, _): place = .end
+        // On a section's header: its last.
+        case (let id?, _) where id.hasPrefix(LibraryDeckDrop.sectionPrefix):
+            let rows = currentRows, sectionID = String(id.dropFirst(LibraryDeckDrop.sectionPrefix.count))
+            guard let section = LibraryDeckOutline(rows, of: deck).sections.first(where: { $0.id == sectionID }) else { return }
+            if section.name == nil {
+                place = .under(section.id)
+            } else {
+                guard let last = rows[section.range].last(where: { $0.level == section.level && !moving.contains($0.id) }) else { return }
+                place = .after(last.id)
+            }
         case (let id?, .before): place = .before(id)
         case (let id?, .under): place = .under(id)
         // At the foot of a slide whose own are listed below it: the first of those.
         case (let id?, .after):
-            let isOpen = opened.contains(id) && (deck.index(of: id).map { deck.span(at: $0).count > 1 } ?? false)
+            let isOpen = isListedOpen(id, in: currentRows) && (deck.index(of: id).map { deck.span(at: $0).count > 1 } ?? false)
             place = isOpen ? deck.top(under: id, besides: moving) : .after(id)
         }
         let name = isOwn ? (slides.entries.filter { $0.level == 0 }.count == 1 ? "Move Slide" : "Move Slides") : "Add Slides"
@@ -873,6 +996,7 @@ private struct LibraryDeckSlideMenu: View {
     let paste: () -> Void
     let duplicate: () -> Void
     let move: (LibraryDeck.Step) -> Void
+    let addSection: (() -> Void)?
     let remove: () -> Void
     let openTalk: (URL) -> Void
     let linkTalk: () -> Void
@@ -908,6 +1032,10 @@ private struct LibraryDeckSlideMenu: View {
                     .disabled(!deck.canMove(slideID, .deeper))
                 Button("Move Out a Level", systemImage: "decrease.indent") { move(.out) }
                     .disabled(!deck.canMove(slideID, .out))
+                if let addSection {
+                    Divider()
+                    Button("Add Section\u{2026}", systemImage: "text.line.first.and.arrowtriangle.forward", action: addSection)
+                }
             }
             Divider()
             // The slides stay in the library, and on the canvases they are on.
@@ -1003,32 +1131,102 @@ struct LibraryDeckRow: Identifiable, Equatable {
     let slide: Slide
     let level: Int
     let holdsSlides: Bool
-    /// What the slides from here on are about (`LibraryDeck.names`).
-    var name: String?
 
-    static func rows(_ slides: [(slide: Slide, level: Int)], names: [String: String] = [:]) -> [LibraryDeckRow] {
+    static func rows(_ slides: [(slide: Slide, level: Int)]) -> [LibraryDeckRow] {
         slides.enumerated().map { offset, entry in
             LibraryDeckRow(
                 id: entry.slide.id.lowercased(), slide: entry.slide, level: entry.level,
-                holdsSlides: offset + 1 < slides.count && slides[offset + 1].level > entry.level,
-                name: names[entry.slide.id.lowercased()]
+                holdsSlides: offset + 1 < slides.count && slides[offset + 1].level > entry.level
             )
         }
     }
 
-    /// The rows under no folded one.
-    static func visible(_ rows: [LibraryDeckRow], opened: Set<String>) -> [LibraryDeckRow] {
-        var foldedAt: Int?
-        return rows.filter { row in
-            if let level = foldedAt {
-                if row.level > level { return false }
-                foldedAt = nil
+}
+
+/// A deck's list with its sections (product owner, 2027-01-01: sections that "look
+/// more like sections in powerpoint", with "headers etc that can be collapsed"):
+/// what is listed while some are folded, and how far in each slide stands.
+struct LibraryDeckOutline {
+    enum Item: Identifiable {
+        case section(LibraryDeckSection, indent: Int)
+        /// `folds` when the slides under it can be hidden by themselves.
+        case slide(LibraryDeckRow, indent: Int, folds: Bool)
+        /// Under the last slide of a section, when the next is in none.
+        case end(beforeSlide: String)
+
+        var id: String {
+            switch self {
+            case .section(let section, _): LibraryDeckDrop.section(section.id)
+            case .slide(let row, _, _): row.id
+            case .end(let id): "end:" + id
             }
-            if row.holdsSlides, !opened.contains(row.id) { foldedAt = row.level }
-            return true
+        }
+
+        var row: LibraryDeckRow? {
+            if case .slide(let row, _, _) = self { row } else { nil }
         }
     }
 
+    let rows: [LibraryDeckRow]
+    let sections: [LibraryDeckSection]
+    /// Slides whose header, or whose place over all sections, already says what is
+    /// under them: those are always listed.
+    let staysOpen: Set<String>
+    private let level: Int
+
+    init(_ rows: [LibraryDeckRow], of deck: LibraryDeck) {
+        self.rows = rows
+        let entries = rows.map { LibraryDeck.Entry($0.id, level: $0.level) }
+        sections = LibraryDeck.sections(entries, names: deck.names)
+        level = LibraryDeck.sectionLevel(of: entries)
+        var open = Set(sections.filter { $0.name == nil }.map(\.id))
+        if level == 1, !sections.isEmpty, let first = rows.first { open.insert(first.id) }
+        staysOpen = open
+    }
+
+    func name(of section: LibraryDeckSection) -> String {
+        if let name = section.name { return name }
+        let title = rows.indices.contains(section.range.lowerBound) ? rows[section.range.lowerBound].slide.title : ""
+        return title.isEmpty ? Slide.kindName : title
+    }
+
+    /// The section before or after one, on its level and under the same slide.
+    func beside(_ section: LibraryDeckSection, by step: Int) -> LibraryDeckSection? {
+        let all = sections.filter { $0.level == section.level }
+        guard let at = all.firstIndex(where: { $0.id == section.id }), all.indices.contains(at + step) else { return nil }
+        let other = all[at + step]
+        let between = min(other.range.lowerBound, section.range.lowerBound)..<max(other.range.lowerBound, section.range.lowerBound)
+        return rows[between].contains { $0.level < section.level } ? nil : other
+    }
+
+    func items(opened: Set<String>, folded: Set<String>) -> [Item] {
+        let begins = Dictionary(sections.map { ($0.range.lowerBound, $0) }, uniquingKeysWith: { first, _ in first })
+        var items: [Item] = []
+        // The slides of a section stand under its header, not further in than its first.
+        var flushUntil = 0
+        var index = 0
+        while index < rows.count {
+            let row = rows[index]
+            func indent(_ level: Int) -> Int { max(level - self.level - (index < flushUntil ? 1 : 0), 0) }
+            if let section = begins[index] {
+                items.append(.section(section, indent: indent(row.level)))
+                if section.name == nil { flushUntil = section.range.upperBound }
+                if folded.contains(section.id) {
+                    index = section.range.upperBound
+                    continue
+                }
+            } else if index > 0, index == flushUntil {
+                items.append(.end(beforeSlide: row.id))
+            }
+            let stays = staysOpen.contains(row.id)
+            items.append(.slide(row, indent: indent(row.level), folds: row.holdsSlides && !stays))
+            index += 1
+            if row.holdsSlides, !stays, !opened.contains(row.id) {
+                while index < rows.count, rows[index].level > row.level { index += 1 }
+            }
+        }
+        return items
+    }
 }
 
 /// The page of the slide shown, once it was read.
@@ -1307,9 +1505,12 @@ private struct LibraryDeckBookCover<Other: View>: View {
 
 struct LibraryDeckDrop: Equatable {
     enum Place { case before, under, after }
-    /// Nil for the end of the deck.
+    /// Nil for the end of the deck; a slide, or a section's header (`section`).
     let rowID: String?
     let place: Place
+
+    static let sectionPrefix = "section:"
+    static func section(_ id: String) -> String { sectionPrefix + id }
 }
 
 @MainActor
@@ -1380,8 +1581,7 @@ private struct LibraryDeckDropTarget: NSViewRepresentable {
     let deckID: String
     /// Nil for the end of the deck.
     let rowID: String?
-    /// The height of the row's picture, at the foot of what this is behind: a
-    /// name may stand over it.
+    /// The height of the row.
     var height: CGFloat = 0
     let isAllowed: Bool
     @Binding var drop: LibraryDeckDrop?
@@ -1424,6 +1624,7 @@ private struct LibraryDeckDropTarget: NSViewRepresentable {
 
     private func spot(at y: CGFloat, in whole: CGFloat) -> LibraryDeckDrop? {
         guard let rowID else { return LibraryDeckDrop(rowID: nil, place: .after) }
+        if rowID.hasPrefix(LibraryDeckDrop.sectionPrefix) { return LibraryDeckDrop(rowID: rowID, place: .under) }
         let at = (y - (whole - height)) / max(height, 1)
         // Mostly between slides, as a drag in a list is for; its middle puts it under this one.
         return LibraryDeckDrop(rowID: rowID, place: at < 0.36 ? .before : at > 0.64 ? .after : .under)

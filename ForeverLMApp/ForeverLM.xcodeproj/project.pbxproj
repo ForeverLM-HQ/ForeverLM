@@ -2136,6 +2136,7 @@
 		5A0C3E71B9D24F6681E7A212 /* TalkPointsWriter.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A0C3E71B9D24F6681E7A211 /* TalkPointsWriter.swift */; };
 		BF976882DA0B1BA9E8F15EC7 /* LibraryDeckStage.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1F24A761ADDB5414FA871F11 /* LibraryDeckStage.swift */; };
 		D7A1C04E93B25F6814EC0B71 /* LibraryDeckEditing.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8E52F0B97D1C46A3B90D2E4F /* LibraryDeckEditing.swift */; };
+		D7A1C04E93B25F6814EC0B72 /* SlideWords.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8E52F0B97D1C46A3B90D2E50 /* SlideWords.swift */; };
 		55F9234DC01CA15D9D296A63 /* LibraryDeckPage.swift in Sources */ = {isa = PBXBuildFile; fileRef = 309B63607B2DB322651F0671 /* LibraryDeckPage.swift */; };
 		D672BC3E38D64A7923C6E438 /* PurgeHandlingTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = ECC5066F120D120FE09C0732 /* PurgeHandlingTests.swift */; };
 		D67D50D8F78B2CC5AD1092AF /* PaperReference.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0FF5968B2AE5B0414A65868F /* PaperReference.swift */; };
@@ -4922,6 +4923,7 @@
 		5A0C3E71B9D24F6681E7A211 /* TalkPointsWriter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TalkPointsWriter.swift; sourceTree = "<group>"; };
 		1F24A761ADDB5414FA871F11 /* LibraryDeckStage.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LibraryDeckStage.swift; sourceTree = "<group>"; };
 		8E52F0B97D1C46A3B90D2E4F /* LibraryDeckEditing.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LibraryDeckEditing.swift; sourceTree = "<group>"; };
+		8E52F0B97D1C46A3B90D2E50 /* SlideWords.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SlideWords.swift; sourceTree = "<group>"; };
 		309B63607B2DB322651F0671 /* LibraryDeckPage.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LibraryDeckPage.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
@@ -6837,6 +6839,7 @@
 				5A0C3E71B9D24F6681E7A211 /* TalkPointsWriter.swift */,
 				1F24A761ADDB5414FA871F11 /* LibraryDeckStage.swift */,
 				8E52F0B97D1C46A3B90D2E4F /* LibraryDeckEditing.swift */,
+				8E52F0B97D1C46A3B90D2E50 /* SlideWords.swift */,
 				309B63607B2DB322651F0671 /* LibraryDeckPage.swift */,
 				6A84BC883B8F97B0197E7B0B /* SlowFreeModelOffer.swift */,
 				5EC8FC4A09589338AD216860 /* SourceAudioGenerationQueue.swift */,
@@ -10396,6 +10399,7 @@
 				5A0C3E71B9D24F6681E7A212 /* TalkPointsWriter.swift in Sources */,
 				BF976882DA0B1BA9E8F15EC7 /* LibraryDeckStage.swift in Sources */,
 				D7A1C04E93B25F6814EC0B71 /* LibraryDeckEditing.swift in Sources */,
+				D7A1C04E93B25F6814EC0B72 /* SlideWords.swift in Sources */,
 				55F9234DC01CA15D9D296A63 /* LibraryDeckPage.swift in Sources */,
 				C8567F6E4533F8CBC52128E6 /* SlideFrameExtraction.swift in Sources */,
 				A4C28B89B0B8E48AD533EBAE /* SlideCutout.swift in Sources */,
@@ -11006,7 +11010,7 @@
 				CODE_SIGN_STYLE = Automatic;
 				COMBINE_HIDPI_IMAGES = YES;
 				COPY_PHASE_STRIP = NO;
-				CURRENT_PROJECT_VERSION = 457;
+				CURRENT_PROJECT_VERSION = 458;
 				ENABLE_HARDENED_RUNTIME = YES;
 				FOREVERLM_BUNDLE_NAME = "ForeverLM (Dev)";
 				FOREVERLM_CLOUDKIT_CONTAINER = iCloud.com.foreverlm.knowledge;
@@ -11019,7 +11023,7 @@
 				INFOPLIST_KEY_NSMicrophoneUsageDescription = "ForeverLM uses the microphone for dictation.";
 				INFOPLIST_KEY_NSSpeechRecognitionUsageDescription = "ForeverLM uses speech recognition for voice answers in Review Chat.";
 				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/../Frameworks";
-				MARKETING_VERSION = 1.7.57;
+				MARKETING_VERSION = 1.7.58;
 				ONLY_ACTIVE_ARCH = YES;
 				PRODUCT_BUNDLE_IDENTIFIER = com.foreverlm.dev;
 				PRODUCT_MODULE_NAME = ForeverLM;
@@ -11042,7 +11046,7 @@
 				CODE_SIGN_STYLE = Automatic;
 				COMBINE_HIDPI_IMAGES = YES;
 				COPY_PHASE_STRIP = NO;
-				CURRENT_PROJECT_VERSION = 457;
+				CURRENT_PROJECT_VERSION = 458;
 				ENABLE_HARDENED_RUNTIME = YES;
 				FOREVERLM_BUNDLE_NAME = ForeverLM;
 				FOREVERLM_CLOUDKIT_CONTAINER = iCloud.com.foreverlm.knowledge;
@@ -11055,7 +11059,7 @@
 				INFOPLIST_KEY_NSMicrophoneUsageDescription = "ForeverLM uses the microphone for dictation.";
 				INFOPLIST_KEY_NSSpeechRecognitionUsageDescription = "ForeverLM uses speech recognition for voice answers in Review Chat.";
 				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/../Frameworks";
-				MARKETING_VERSION = 1.7.57;
+				MARKETING_VERSION = 1.7.58;
 				ONLY_ACTIVE_ARCH = NO;
 				PRODUCT_BUNDLE_IDENTIFIER = com.foreverlm;
 				PRODUCT_MODULE_NAME = ForeverLM;
@@ -11254,7 +11258,7 @@
 				CODE_SIGN_STYLE = Manual;
 				COMBINE_HIDPI_IMAGES = YES;
 				COPY_PHASE_STRIP = NO;
-				CURRENT_PROJECT_VERSION = 457;
+				CURRENT_PROJECT_VERSION = 458;
 				ENABLE_HARDENED_RUNTIME = YES;
 				FOREVERLM_BUNDLE_NAME = "ForeverLM (First Run)";
 				FOREVERLM_CLOUDKIT_CONTAINER = iCloud.com.foreverlm.knowledge;
@@ -11267,7 +11271,7 @@
 				INFOPLIST_KEY_NSMicrophoneUsageDescription = "ForeverLM uses the microphone for dictation.";
 				INFOPLIST_KEY_NSSpeechRecognitionUsageDescription = "ForeverLM uses speech recognition for voice answers in Review Chat.";
 				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/../Frameworks";
-				MARKETING_VERSION = 1.7.57;
+				MARKETING_VERSION = 1.7.58;
 				ONLY_ACTIVE_ARCH = YES;
 				PRODUCT_BUNDLE_IDENTIFIER = com.foreverlm.dev.firstrun;
 				PRODUCT_MODULE_NAME = ForeverLM;

@@ -423,7 +423,22 @@ came from too. The slides under a slide come along.
 Open a deck to see its slides small on the left and one large beside them. What
 moves or can be clicked on a slide works there. The arrow keys, **Page Up** and
 **Page Down**, **Home** and **End** go through the whole deck, and the arrow
-beside a small slide shows or hides the slides under it. Drag a small slide to
+beside a small slide shows or hides the slides under it.
+
+A deck with chapters lists them as **sections**, each under a header with its
+name and number of slides. Click a header to fold its slides away or list them
+again. Right-click it for **Rename Section…**, **Move Section Up** and **Down**,
+**Collapse All** and **Expand All**; right-click a slide for **Add Section…**,
+which begins one there. **Remove Section** takes away only the header. Slides
+dropped on a header go to the end of that section.
+
+**Double-click words** on the large slide to change them. Press **Return** or
+**Esc**, or click elsewhere, when you are done; **⌘Z** brings the old words back.
+The slide changes everywhere it is used. A picture's words, such as those of a
+slide made from a PDF page, and words a slide's own script draws can't be
+changed this way: ask an assistant.
+
+Drag a small slide to
 move it: between two others, or onto one to put it under that one, with
 everything under it. Right-click for the same moves and **Add to Canvas**.
 
