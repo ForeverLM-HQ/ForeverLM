@@ -5,6 +5,30 @@ import Foundation
 import OSLog
 import UIKit
 
+/// What the system's progress bar shows for the books being made. It never
+/// steps back, and between two finished parts it creeps on toward a little past
+/// what is done, slower the longer nothing lands, so it always moves and never
+/// runs far ahead of the work.
+struct MobileAudiobookTaskProgress: Equatable {
+    /// Fine enough that the smallest step is still a step.
+    static let units: Int64 = 1_000_000_000
+    private static let headroom = units / 50
+    private static let smallestStep: Int64 = 1_000
+
+    private(set) var shown: Int64 = 0
+    private var done: Int64 = 0
+
+    mutating func report(_ fraction: Double) {
+        done = Int64(min(max(fraction, 0), 1) * Double(Self.units))
+        shown = min(max(shown, done), Self.units - 1)
+    }
+
+    mutating func beat() {
+        let step = max((done + Self.headroom - shown) / 50, Self.smallestStep)
+        shown = min(shown + step, Self.units - 1)
+    }
+}
+
 /// The system's continued processing task for Generate Audiobook (iOS 26).
 ///
 /// A book takes many minutes of requests, and iOS suspends an app within
@@ -16,6 +40,13 @@ import UIKit
 /// One task covers every book being made. When the system refuses or ends it,
 /// nothing is lost: the books go on while the app is open and pick up from
 /// their finished parts when it is opened again.
+///
+/// The system ends a task whose progress has not moved for about 30 seconds,
+/// and shows "Task Failed" (Apple, developer.apple.com/forums/thread/805554
+/// and 808756). One part of a chapter takes that long by itself, so the bar
+/// also moves between parts (`MobileAudiobookTaskProgress`, every
+/// `beatInterval`). Books that got nowhere for `stallLimit` are paused by the
+/// app itself, before the system calls them failed.
 @available(iOS 26.0, *)
 @MainActor
 final class MobileAudiobookBackgroundTask {
@@ -25,7 +56,8 @@ final class MobileAudiobookBackgroundTask {
     /// identifier of its own, since the system ends an app that registers one
     /// twice.
     private static let identifierPrefix = "com.foreverlm.audiobook."
-    private static let progressUnits: Int64 = 10_000
+    private static let beatInterval: Duration = .seconds(2)
+    private static let stallLimit: TimeInterval = 30 * 60
     private static let logger = Logger(subsystem: "com.foreverlm.mobile", category: "AudiobookBackgroundTask")
 
     private var task: BGContinuedProcessingTask?
@@ -36,6 +68,10 @@ final class MobileAudiobookBackgroundTask {
     /// phone needing the resources), so it is not asked again until the
     /// learner is next back in the app.
     private var isHeld = false
+    private var progress = MobileAudiobookTaskProgress()
+    /// When the books last really got further.
+    private var lastAdvance = Date()
+    private var beats: Task<Void, Never>?
 
     var isRunning: Bool { task != nil }
 
@@ -47,6 +83,7 @@ final class MobileAudiobookBackgroundTask {
     func report(_ summary: MobileAudiobookGeneration.Summary) {
         guard summary != self.summary || identifier == nil else { return }
         self.summary = summary
+        lastAdvance = Date()
         if identifier == nil {
             start(summary)
         } else {
@@ -56,8 +93,10 @@ final class MobileAudiobookBackgroundTask {
 
     /// Every book is finished or stopped.
     func finish() {
+        beats?.cancel()
+        beats = nil
         if let task {
-            task.progress.completedUnitCount = Self.progressUnits
+            task.progress.completedUnitCount = MobileAudiobookTaskProgress.units
             task.setTaskCompleted(success: true)
         } else if let identifier {
             BGTaskScheduler.shared.cancel(taskRequestWithIdentifier: identifier)
@@ -85,6 +124,7 @@ final class MobileAudiobookBackgroundTask {
             return
         }
         self.identifier = identifier
+        progress = MobileAudiobookTaskProgress()
         let title = summary.title
         let detail = summary.detail
         // Off the main thread, as the scheduler asks.
@@ -121,13 +161,47 @@ final class MobileAudiobookBackgroundTask {
                 MobileAudiobookBackgroundTask.shared.expired(identifier: identifier)
             }
         }
-        task.progress.totalUnitCount = Self.progressUnits
+        task.progress.totalUnitCount = MobileAudiobookTaskProgress.units
         if let summary { show(summary) }
+        lastAdvance = Date()
+        beats?.cancel()
+        beats = Task { [weak self] in
+            while !Task.isCancelled {
+                try? await Task.sleep(for: Self.beatInterval)
+                guard !Task.isCancelled else { return }
+                self?.beat()
+            }
+        }
+    }
+
+    private func beat() {
+        guard let task else { return }
+        guard Date().timeIntervalSince(lastAdvance) < Self.stallLimit else {
+            pause()
+            return
+        }
+        progress.beat()
+        task.progress.completedUnitCount = progress.shown
+    }
+
+    /// Ends the task with the books unfinished and says so, where letting it
+    /// run out would say "Task Failed". They go on when the app is opened.
+    private func pause() {
+        guard let task else { return }
+        isHeld = true
+        task.updateTitle("Audiobook paused", subtitle: "Open ForeverLM to go on")
+        task.setTaskCompleted(success: true)
+        beats?.cancel()
+        beats = nil
+        self.task = nil
+        identifier = nil
     }
 
     private func expired(identifier: String) {
         guard self.identifier == identifier else { return }
         isHeld = true
+        beats?.cancel()
+        beats = nil
         task?.setTaskCompleted(success: false)
         task = nil
         self.identifier = nil
@@ -135,7 +209,8 @@ final class MobileAudiobookBackgroundTask {
 
     private func show(_ summary: MobileAudiobookGeneration.Summary) {
         guard let task else { return }
-        task.progress.completedUnitCount = Int64(summary.fractionCompleted * Double(Self.progressUnits))
+        progress.report(summary.fractionCompleted)
+        task.progress.completedUnitCount = progress.shown
         if task.title != summary.title || task.subtitle != summary.detail {
             task.updateTitle(summary.title, subtitle: summary.detail)
         }

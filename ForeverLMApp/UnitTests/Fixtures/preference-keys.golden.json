@@ -695,6 +695,12 @@
       "synced": false
     },
     {
+      "name": "ios.listen.unfinishedAudiobooks",
+      "reason": "iPhone-local: the books whose audio this phone was still making, resumed at the next launch",
+      "scope": "device",
+      "synced": false
+    },
+    {
       "name": "ios.notebooks.lastOpenedNotebookID",
       "reason": "iPhone-local: the notebook this phone reopens",
       "scope": "device",
