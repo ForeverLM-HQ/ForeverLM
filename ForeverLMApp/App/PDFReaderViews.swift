@@ -1533,6 +1533,7 @@ struct PDFKitInlineView: NSViewRepresentable {
     /// they were published.
     @PreferenceStorage(Prefs.Readers.originalPageColors) private var originalPageColors
     @Environment(\.readerOpensCitedSource) private var opensCitedSource
+    @Environment(\.studioPaneGroupID) private var paneGroupID
 
     private var darkensPage: Bool {
         ReaderDarkMode.darkensPage(in: colorScheme, originalPageColors: originalPageColors)
@@ -1639,7 +1640,8 @@ struct PDFKitInlineView: NSViewRepresentable {
     }
 
     /// A citation card opens its paper where this reader lives: a Source
-    /// Reader window hands its own route down; the Studio's Reader moves to it.
+    /// Reader window hands its own route down; the Studio's Reader moves to it,
+    /// and shows one the card just added in a new tab.
     private func configureReferencePreview(_ preview: ReaderPDFReferencePreview, place: ReaderPDFPlace) {
         preview.documentData = documentData
         preview.chapterFiles = chapterFiles
@@ -1656,6 +1658,11 @@ struct PDFKitInlineView: NSViewRepresentable {
         }
         preview.openSource = opensCitedSource ?? { [weak vm] sourceID in
             Task { await vm?.revealSourceInReader(sourceID) }
+        }
+        preview.openAddedSource = opensCitedSource ?? { [weak vm, weak windowState, paneGroupID] sourceID in
+            guard let vm else { return }
+            let window = windowState ?? vm.activeWindowState
+            Task { await vm.openAddedSourceInNewTab(sourceID, inPane: paneGroupID, in: window) }
         }
         preview.linkPrintedCitations()
     }

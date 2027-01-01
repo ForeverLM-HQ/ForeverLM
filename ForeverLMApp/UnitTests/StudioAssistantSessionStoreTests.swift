@@ -1096,6 +1096,27 @@ struct StudioSideChatSplitTests {
         #expect(window.readerArticleID == "talk-zeta")
     }
 
+    @Test("a paper added from a side reader opens in another pane, and the one being read stays")
+    func addedPaperLeavesTheSideReader() throws {
+        let restore = Self.capturedLayout()
+        defer { restore() }
+        let vm = makeViewModel()
+        let window = vm.activeWindowState
+        vm.centerTabGroups = StudioCenterTabGroups(groups: [
+            .init(tabs: [.artifacts, .reader, .chat], activeTab: .reader, openTabs: [.reader]),
+        ])
+        window.readerArticleID = "paper-read"
+        let pane = try #require(vm.centerTabGroups.groups.first).id
+
+        vm.showAddedSourceTab("paper-zeta", inPane: pane, in: window)
+        #expect(window.sideReaderSources == [pane: "paper-zeta"])
+        vm.showAddedSourceTab("paper-eta", inPane: pane, in: window)
+        #expect(vm.centerTabGroups.groups.count == 2)
+        let side = try #require(vm.centerTabGroups.groups.last).id
+        #expect(window.sideReaderSources == [pane: "paper-zeta", side: "paper-eta"])
+        #expect(window.readerArticleID == "paper-read")
+    }
+
     @Test("a paper's tab dragged to the side, or back onto the strip, still shows the paper")
     func draggedPaperTabKeepsItsPaper() throws {
         let restore = Self.capturedLayout()
