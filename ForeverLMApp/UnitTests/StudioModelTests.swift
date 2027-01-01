@@ -1249,11 +1249,11 @@ struct StudioSidebarTabTests {
         }
     }
 
-    @Test("Tab count is 7")
+    @Test("Tab count is 8")
     func tabCount() {
-        // articles, papers, books, meetings, podcasts, videos, xPosts. Courses
+        // articles, papers, books, meetings, podcasts, videos, xPosts, substack. Courses
         // left for the rail on 2026-09-27 (courses-design.md).
-        #expect(StudioSidebarTab.allCases.count == 7)
+        #expect(StudioSidebarTab.allCases.count == 8)
         // Zoom's brand mark did not go away with its tab; it moved onto the row,
         // where it says which provider a session came from.
         #expect(MeetingProvider.zoom.iconAsset == "ZoomIcon")
@@ -1377,7 +1377,7 @@ struct StudioSidebarTabTests {
     @Test("Tabs that need an integration set up first are classified for pin defaults")
     func integrationBackedTabs() {
         let integrations = StudioSidebarTab.allCases.filter(\.requiresIntegrationSetup)
-        #expect(integrations == [.meetings, .xPosts])
+        #expect(integrations == [.meetings, .xPosts, .substack])
         // First-party ingestion from this Mac claims no connected account, and
         // both are Getting Started steps.
         #expect(!StudioSidebarTab.podcasts.requiresIntegrationSetup)

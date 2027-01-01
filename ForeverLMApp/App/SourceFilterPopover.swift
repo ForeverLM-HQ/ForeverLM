@@ -164,6 +164,7 @@ struct HiddenItemsModel {
         case .meetings: return ("meeting group", "session")
         case .papers: return (nil, "paper")
         case .articles: return (nil, "article")
+        case .substack: return (nil, "post")
         default: return (nil, "source")
         }
     }

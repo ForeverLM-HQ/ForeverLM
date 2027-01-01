@@ -265,6 +265,11 @@ extension MCPDataStore {
                 key: Prefs.Discovery.youtubeFallbackShows, kind: .stringList, absent: [String]()
             ),
             preferenceEntry(
+                id: "sources.substack_domains", pane: "Sources › Substack (no pane)", title: "Substack publications on their own domain",
+                detail: "The web domains that are Substack publications, such as example.org, without www. ForeverLM finds them itself; articles on them are listed under Substack. The whole list is replaced.",
+                key: Prefs.Discovery.substackDomains, kind: .stringList, absent: [String]()
+            ),
+            preferenceEntry(
                 id: "sources.tab_bar_layout", pane: "Sources sidebar › tab bar (no pane)", title: "Source tab bar layout",
                 detail: "Compact keeps the source types in one narrow row; roomy shows them across two rows with larger icons.",
                 key: Prefs.Studio.sourceTabBarLayout, kind: .choice, absent: SourceTabBarLayout.compact.rawValue,

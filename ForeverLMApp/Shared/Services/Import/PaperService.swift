@@ -1401,6 +1401,8 @@ enum PaperService {
         let names = candidates
             .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
             .filter { !$0.isEmpty && SourceAuthor.isPlausible($0) }
+            // Substack's reader names Substack where a post's own page names its author.
+            .filter { $0.caseInsensitiveCompare("Substack") != .orderedSame }
             .filter { seen.insert($0.lowercased()).inserted }
         switch names.count {
         case 0: return nil

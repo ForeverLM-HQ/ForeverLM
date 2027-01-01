@@ -1211,6 +1211,7 @@
       "chat.slowFreeModelOffer.dismissed": {"type": "bool", "mcp": {"tool": "set_app_setting", "setting": "chat.slow_free_model_offer_dismissed"}, "doc": "Don't Ask Again on the offer to leave a slow free chat model."},
       "studio.applePodcastDiscoveryScope": {"type": "string", "values": ["listened", "downloadedOrListened", "completed"], "mcp": {"tool": "set_app_setting", "setting": "sources.apple_podcast_discovery_scope"}, "doc": "Which Apple Podcasts episodes discovery reads."},
       "podcasts.youtubeFallbackShows": {"type": "array", "mcp": {"tool": "set_app_setting", "setting": "sources.youtube_fallback_shows"}, "doc": "Shows whose episodes are matched on YouTube when their feed has no transcript (strings)."},
+      "sources.substackDomains": {"type": "array", "mcp": {"tool": "set_app_setting", "setting": "sources.substack_domains"}, "doc": "The Substack publications on domains of their own that hold an article of the library (strings, without www.)."},
       "studio.courseOrder": {"type": "array", "mcp": {"tool": "set_app_setting", "setting": "window.course_order"}, "doc": "The Courses tab's order: one account-wide array of course ids (StudioViewModel.courseOrder), not a notebook's."},
       "userCourseNames": {"type": "array", "mcp": {"tool": "set_app_setting", "setting": "courses.user_names"}, "doc": "Course group names the learner made (strings)."},
       "userMeetingGroupNames": {"type": "array", "mcp": {"tool": "set_app_setting", "setting": "meetings.user_group_names"}, "doc": "Meeting group names the learner made (strings)."},
