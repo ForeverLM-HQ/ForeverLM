@@ -2197,13 +2197,22 @@ struct VideoStackedResizeHandle: View {
     let clamp: (CGFloat) -> CGFloat
     let onReset: () -> Void
     let onCommit: (Double) -> Void
+    /// On the edge of a floating card, which has an edge of its own, a short bar
+    /// to take hold of stands for the line.
+    var isOnCard = false
 
     var body: some View {
         Rectangle()
             .fill(Color.clear)
-            .frame(height: 8)
+            .frame(height: isOnCard ? 12 : 8)
             .frame(maxWidth: .infinity)
-            .overlay { Divider() }
+            .overlay {
+                if isOnCard {
+                    Capsule().fill(.tertiary).frame(width: 36, height: 4)
+                } else {
+                    Divider()
+                }
+            }
             .contentShape(Rectangle())
             .cursor(.resizeUpDown)
             .onTapGesture(count: 2) { onReset() }
