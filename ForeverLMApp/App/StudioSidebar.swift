@@ -74,6 +74,8 @@ struct StudioSidebar: View, Equatable {
     @PreferenceStorage(Prefs.Studio.metadataVisibility, default: MetadataVisibilitySettings()) var metadataVisibility
     @PreferenceStorage(Prefs.Studio.sourceTabBarLayout, default: SourceTabBarLayout.compact) var sourceTabBarLayout
     @PreferenceStorage(Prefs.Studio.showSourceTabLabels) var showSourceTabLabels
+    /// The names of the tabs that show only their icon while the others keep their text.
+    @PreferenceStorage(Prefs.Studio.sourceTabHiddenLabels, default: []) var hiddenSourceTabLabels
     @PreferenceStorage(Prefs.Studio.sourceTabIconSize, default: SourceTabIconSize.medium) var sourceTabIconSize
     @PreferenceStorage(Prefs.MCP.assistantIntegrationsEnabled) var assistantIntegrationsEnabled
     /// The source type being dragged to a new position in the tab bar, and the

@@ -1402,7 +1402,7 @@ Sources flow into Studio from multiple directions:
 - **YouTube** — connect the [YouTube plugin](/external-plugins#youtube) and import Liked videos or a playlist named ForeverLM
 - **Meetings** — connect [Google Drive](/external-plugins#google-drive) and choose a meeting folder, use [a plugin you build](/build-your-own-plugin) (Read AI, Fireflies, …), or ask an assistant to import transcript files directly. The tab groups sessions by meeting series; turn on **By date** beside its search to list every session on its own row instead, newest first, each naming its series
 
-Each source type has its own tab in the sidebar. Right-click a tab and choose **Customize Source Types…** to pin, unpin and reorder the types. When the bar has no room for every pinned type, a **⋯** at its end lists the rest and offers the same. See the dedicated guides for details on [Articles](/articles), [Papers](/papers), [Books](/books), [Podcasts](/podcasts), [X Posts](/x-posts), and [Plugins](/external-plugins) (YouTube, X — and [build your own](/build-your-own-plugin) for anything else). Courses are not a source type: every course is in the Space (its **All** and its **Courses**), and a course's lecture videos and papers are listed under YouTube and Papers as well. See [Courses](/courses).
+Each source type has its own tab in the sidebar. Right-click a tab and choose **Customize Source Types…** to pin, unpin and reorder the types. To keep only a tab's icon, as X always has in the Library, right-click it and choose **Hide Podcasts Text** (the item names the tab); **Show Podcasts Text** brings it back. **Show Labels** does the same for all tabs at once. When the bar has no room for every pinned type, a **⋯** at its end lists the rest and offers the same. See the dedicated guides for details on [Articles](/articles), [Papers](/papers), [Books](/books), [Podcasts](/podcasts), [X Posts](/x-posts), and [Plugins](/external-plugins) (YouTube, X — and [build your own](/build-your-own-plugin) for anything else). Courses are not a source type: every course is in the Space (its **All** and its **Courses**), and a course's lecture videos and papers are listed under YouTube and Papers as well. See [Courses](/courses).
 
 ## Source lifecycle
 
@@ -7313,6 +7313,7 @@ ForeverLM follows [semantic versioning](https://semver.org) against its public s
 
 ## Unreleased
 
+- **Hide the text on any Library tab and keep its icon.** Right-click **Podcasts**, **Recent** or any other tab and choose **Hide Podcasts Text**; the name still shows when you point at it. The same menu brings it back.
 - **Your Substack likes can come in by themselves.** On the Mac, right-click the **Substack** tab, choose **Import My Likes…** and type your profile's name: the articles and Notes it likes are added, from the last 30 days on, and new ones about once an hour while you use ForeverLM. It is off until you turn it on. Substack has no official way to do this and its terms don't allow automatic reading, so it can stop working.
 - **The blue box around the open slide no longer covers its number** in a deck's list.
 - **On the iPhone and iPad, a deck with speaker notes opens with them showing** under the slide.
