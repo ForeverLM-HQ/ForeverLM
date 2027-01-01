@@ -26,6 +26,8 @@ extension Prefs {
         static let navigationRailVisible = AccountKey<Bool?>("studio.navigationRailVisible")
         static let sourceTabBarLayout = AccountKey<String?>("studio.sourceTabBarLayout")
         static let showSourceTabLabels = AccountKey<Bool>("studio.showSourceTabLabels", default: true)
+        /// The Library tabs that show only their icon, by name, Recent included.
+        static let sourceTabHiddenLabels = AccountKey<[String]?>("studio.sourceTabHiddenLabels")
         /// Whether a chat is told, with every message, what is open beside it
         /// (`ChatOpenPanes`). Off by default (product owner, 2026-11-26: "by
         /// default; maybe don't put what's open in the context; but make this
@@ -109,6 +111,7 @@ extension Prefs {
             navigationRailVisible.erased,
             sourceTabBarLayout.erased,
             showSourceTabLabels.erased,
+            sourceTabHiddenLabels.erased,
             chatSeesWhatIsOpen.erased,
             chatSkipsApprovals.erased,
             sourceTabIconSize.erased,

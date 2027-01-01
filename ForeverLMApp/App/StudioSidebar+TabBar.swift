@@ -32,11 +32,7 @@ extension StudioSidebar {
         } else if let band = titlebarBandHeight, sourceTabBarLayout != .roomy {
             GeometryReader { proxy in
                 let presentation = compactSourceTabPresentation(availableWidth: proxy.size.width)
-                let showLabels = showSourceTabLabels
-                    && shouldShowSidebarTabLabels(
-                        presentation.visible,
-                        availableWidth: proxy.size.width
-                    )
+                let showLabels = shouldShowSidebarTabLabels(presentation.visible, availableWidth: proxy.size.width)
                 HStack(spacing: 2) {
                     recentTabButton(showLabel: showLabels, isChip: false, inTitlebarBand: true)
                     ForEach(presentation.visible, id: \.self) { tab in
@@ -69,7 +65,7 @@ extension StudioSidebar {
                                 // titlebar drag exactly like the compact row.
                                 sidebarTabButton(
                                     tab: tab,
-                                    showLabel: showSourceTabLabels,
+                                    showLabel: showsAnySourceTabLabel(vm.visibleTabs),
                                     isRoomy: true,
                                     inTitlebarBand: titlebarBandHeight != nil
                                 )
@@ -79,11 +75,7 @@ extension StudioSidebar {
                     }
                 } else {
                     let presentation = compactSourceTabPresentation(availableWidth: proxy.size.width)
-                    let showLabels = showSourceTabLabels
-                        && shouldShowSidebarTabLabels(
-                            presentation.visible,
-                            availableWidth: proxy.size.width
-                        )
+                    let showLabels = shouldShowSidebarTabLabels(presentation.visible, availableWidth: proxy.size.width)
                     HStack(spacing: 0) {
                         recentTabButton(showLabel: showLabels, isChip: false)
                         ForEach(presentation.visible, id: \.self) { tab in
@@ -113,7 +105,7 @@ extension StudioSidebar {
     private var wideSourceTabBar: some View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 2) {
-                recentTabButton(showLabel: true, isChip: true)
+                recentTabButton(showLabel: showSourceTabLabels, isChip: true)
                 ForEach(vm.visibleTabs, id: \.self) { tab in
                     sidebarTabButton(
                         tab: tab,
@@ -288,6 +280,8 @@ extension StudioSidebar {
     ) -> some View {
         let cornerRadius: CGFloat = isChip ? 7 : 6
         let isSelected = sidebar.sidebarTab == tab && !sidebar.showsRecent
+        let hidesText = hiddenSourceTabLabels.contains(tab.rawValue)
+        let showsText = showLabel && !hidesText
         Button {
             activateSidebarTab(tab)
         } label: {
@@ -299,6 +293,7 @@ extension StudioSidebar {
             SidebarTabIcon(
                 tab: tab,
                 showLabel: showLabel,
+                hidesText: hidesText,
                 isRoomy: isRoomy,
                 badgeCount: tab == .papers ? windowVM.papersWithoutPDFBadgeCount : 0,
                 attentionLabel: tab == .xPosts ? vm.xPluginAttention : nil,
@@ -323,11 +318,11 @@ extension StudioSidebar {
         .accessibilityLabel(tab.rawValue)
         .accessibilityValue(isSelected ? "Selected" : "Not selected")
         .accessibilityAddTraits(isSelected ? .isSelected : [])
-        // Whenever the row hides labels (setting off, or a panel narrow enough
-        // that the glyphs have scaled down), surface the tab name as a tooltip.
+        // Whenever the tab shows no text (its own or the row's setting, or a
+        // panel too narrow for labels), surface the tab name as a tooltip.
         // A red attention dot outranks the name: the dot says something is
         // wrong, and hovering it is how a learner finds out what.
-        .help((tab == .xPosts ? vm.xPluginAttention : nil) ?? (showLabel ? "" : tab.rawValue))
+        .help((tab == .xPosts ? vm.xPluginAttention : nil) ?? (showsText ? "" : tab.rawValue))
         .onDrag {
             draggedSourceTab = tab
             return sidebarTabDragProvider(for: tab)
@@ -387,7 +382,7 @@ extension StudioSidebar {
             if inTitlebarBand {
                 StudioSourceTabDragHandle(
                     tab: tab,
-                    toolTip: showLabel ? "Drag to reorder" : "\(tab.rawValue) — drag to reorder",
+                    toolTip: showsText ? "Drag to reorder" : "\(tab.rawValue) — drag to reorder",
                     onActivate: { activateSidebarTab(tab) },
                     onDragBegan: { draggedSourceTab = tab },
                     onDragEnded: {
@@ -418,6 +413,45 @@ extension StudioSidebar {
             sidebar.showsRecent = true
             SourceSearchShortcutRouter.shared.noteSourcesInteraction()
         }
+        .contextMenu {
+            sourceTabTextToggle(Self.recentTabName)
+            sourceTabAppearanceMenuItems
+        }
+    }
+
+    /// Recent is no source type, so its name stands for it among the tabs
+    /// whose text is hidden.
+    private static let recentTabName = "Recent"
+
+    /// One tab down to its icon, as X always is (product owner, 2027-01-01:
+    /// "for each label we should be able to hide the text; just like for X").
+    /// Not offered while the whole row hides its labels.
+    @ViewBuilder
+    private func sourceTabTextToggle(_ name: String) -> some View {
+        if showSourceTabLabels {
+            let isHidden = hiddenSourceTabLabels.contains(name)
+            Button {
+                hiddenSourceTabLabels = isHidden
+                    ? hiddenSourceTabLabels.filter { $0 != name }
+                    : hiddenSourceTabLabels + [name]
+            } label: {
+                Label(isHidden ? "Show \(name) Text" : "Hide \(name) Text", systemImage: "character.textbox")
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var sourceTabAppearanceMenuItems: some View {
+        Toggle(isOn: $showSourceTabLabels) {
+            Label("Show Labels", systemImage: "textformat")
+        }
+        Picker(selection: $sourceTabIconSize) {
+            ForEach(SourceTabIconSize.allCases, id: \.self) { size in
+                Text(size.title).tag(size)
+            }
+        } label: {
+            Label("Icon Size", systemImage: "textformat.size")
+        }
     }
 
     private func leadingListButton(
@@ -425,14 +459,17 @@ extension StudioSidebar {
         isSelected: Bool, showLabel: Bool, isChip: Bool, inTitlebarBand: Bool, action: @escaping () -> Void
     ) -> some View {
         let cornerRadius: CGFloat = isChip ? 7 : 6
+        let hidesText = hiddenSourceTabLabels.contains(title)
         return Button(action: action) {
             Group {
                 if isChip {
                     HStack(spacing: 5) {
                         Image(systemName: systemImage)
                             .zoomedSystemFont(size: 12)
-                        Text(title)
-                            .zoomedSystemFont(size: 12, weight: isSelected ? .medium : .regular)
+                        if showLabel, !hidesText {
+                            Text(title)
+                                .zoomedSystemFont(size: 12, weight: isSelected ? .medium : .regular)
+                        }
                     }
                 } else {
                     VStack(spacing: 2) {
@@ -442,6 +479,7 @@ extension StudioSidebar {
                             Text(title)
                                 .zoomedSystemFont(size: 10)
                                 .lineLimit(1)
+                                .opacity(hidesText ? 0 : 1)
                         }
                     }
                 }
@@ -555,16 +593,11 @@ extension StudioSidebar {
             }
             Divider()
         }
-        Toggle(isOn: $showSourceTabLabels) {
-            Label("Show Labels", systemImage: "textformat")
+        // A chip never writes X's name beside its logo, so there is none to hide.
+        if tab != .xPosts || sourcesListLayout != .wide {
+            sourceTabTextToggle(tab.rawValue)
         }
-        Picker(selection: $sourceTabIconSize) {
-            ForEach(SourceTabIconSize.allCases, id: \.self) { size in
-                Text(size.title).tag(size)
-            }
-        } label: {
-            Label("Icon Size", systemImage: "textformat.size")
-        }
+        sourceTabAppearanceMenuItems
         Divider()
         Button {
             windowVM.inWindow { $0.hideTab(tab) }
@@ -584,10 +617,19 @@ extension StudioSidebar {
         availableWidth: CGFloat
     ) -> Bool {
         let tabs = tabs ?? vm.visibleTabs
+        guard showsAnySourceTabLabel(tabs) else { return false }
         let tabCount = max(tabs.count, 1)
         let tabWidth = availableWidth / CGFloat(tabCount)
-        let requiredWidth = tabs.map(\.minimumLabeledTabWidth).max() ?? 0
+        let requiredWidth = tabs
+            .filter { !hiddenSourceTabLabels.contains($0.rawValue) }
+            .map(\.minimumLabeledTabWidth).max() ?? 0
         return tabWidth >= requiredWidth
+    }
+
+    /// Whether the row keeps a line for labels at all. With every tab's text
+    /// hidden one by one, the icons take that room, as with Show Labels off.
+    private func showsAnySourceTabLabel(_ tabs: [StudioSidebarTab]) -> Bool {
+        showSourceTabLabels && !tabs.allSatisfy { hiddenSourceTabLabels.contains($0.rawValue) }
     }
 
     /// Binding into one of the sidebar source-list filters that also resets

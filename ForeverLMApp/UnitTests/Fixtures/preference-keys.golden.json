@@ -2265,6 +2265,12 @@
       "traits": []
     },
     {
+      "name": "studio.sourceTabHiddenLabels",
+      "scope": "account",
+      "synced": true,
+      "traits": []
+    },
+    {
       "name": "studio.sourceTabIconSize",
       "scope": "account",
       "synced": true,
