@@ -33,6 +33,47 @@ struct LibraryDecksTests {
         #expect(LibraryDecks(rows: [LibraryDecks.key(deckID: "deck-1"): value, "map.layout.x": value]).all == [made])
     }
 
+    @Test("A deck's sections: its names, else each slide on the first level that holds others, under a book's first slide too")
+    func sections() {
+        func read(_ deck: LibraryDeck) -> [String] {
+            LibraryDeck.sections(deck.entries, names: deck.names).map { "\($0.id) \($0.name ?? "-") \($0.range.lowerBound)-\($0.range.upperBound)" }
+        }
+        var flat = deck([("a", 0), ("b", 1), ("c", 0), ("d", 0), ("e", 1)])
+        #expect(read(flat) == ["a - 0-2", "d - 3-5"])
+        #expect(read(deck([("book", 0), ("a", 1), ("b", 2), ("c", 1)])) == ["a - 1-3"])
+        #expect(read(deck([("a", 0), ("b", 0)])).isEmpty)
+        flat.names = ["a": "One", "c": "Two"]
+        #expect(read(flat) == ["a One 0-2", "c Two 2-5"])
+    }
+
+    @Test("A section keeps its name when its first slide is taken out or moved away, and the name goes along with a section of one")
+    func sectionNames() {
+        var before = deck([("a", 0), ("b", 0), ("c", 0), ("d", 0)])
+        before.names = ["b": "Two", "d": "Three"]
+        var removed = before
+        removed.remove(["b"])
+        #expect(removed.names == ["c": "Two", "d": "Three"])
+        var below = before
+        below.insert([.init("b")], at: .after("c"))
+        #expect(below.names == ["c": "Two", "d": "Three"])
+        var above = before
+        above.insert([.init("b")], at: .before("a"))
+        #expect(above.names == ["c": "Two", "d": "Three"])
+        var alone = before
+        alone.insert([.init("d")], at: .before("a"))
+        #expect(alone.names == ["b": "Two", "d": "Three"])
+        // One dropped right below its first slide comes into it.
+        var joined = before
+        joined.insert([.init("a")], at: .after("b"))
+        #expect(joined.names == before.names)
+        removed.putBack("b", from: before)
+        #expect(removed.names == before.names)
+        // A whole section moved keeps it.
+        var whole = before
+        whole.insert([.init("b"), .init("c")], at: .after("d"))
+        #expect(whole.names == before.names)
+    }
+
     @Test("The names of runs are kept with the slides that begin them, and go with them")
     func names() {
         var made = deck([("a", 0), ("b", 1)])

@@ -143,6 +143,64 @@ struct LibraryDeck: Identifiable, Equatable, Hashable, Sendable {
         return settled(out)
     }
 
+    // MARK: Sections
+
+    /// The level a deck's sections stand on: the first, or the one under the
+    /// slide that holds the whole deck, as a book's first slide holds its chapters.
+    static func sectionLevel(of entries: [Entry]) -> Int {
+        entries.count > 1 && entries.filter { $0.level == 0 }.count == 1 ? 1 : 0
+    }
+
+    /// The sections of slides in their order, each from its first slide on. A
+    /// name begins one (`names`), which runs to the next on its level. Where no
+    /// name stands on `sectionLevel`, each slide there with others under it heads
+    /// a section of those, so a deck made in any way has its chapters.
+    static func sections(_ entries: [Entry], names: [String: String]) -> [LibraryDeckSection] {
+        let level = sectionLevel(of: entries)
+        let isNamed = entries.contains { $0.level == level && names[$0.slideID]?.isEmpty == false }
+        return entries.indices.compactMap { index in
+            let entry = entries[index]
+            if let name = names[entry.slideID], !name.isEmpty {
+                let end = entries[(index + 1)...].firstIndex {
+                    $0.level < entry.level || ($0.level == entry.level && names[$0.slideID]?.isEmpty == false)
+                } ?? entries.count
+                return LibraryDeckSection(id: entry.slideID, name: name, level: entry.level, range: index..<end)
+            }
+            guard !isNamed, entry.level == level, index + 1 < entries.count, entries[index + 1].level > level else { return nil }
+            let end = entries[(index + 1)...].firstIndex { $0.level <= level } ?? entries.count
+            return LibraryDeckSection(id: entry.slideID, name: nil, level: level, range: index..<end)
+        }
+    }
+
+    /// The slides of a section on its own level, which the others are under.
+    func members(of section: LibraryDeckSection) -> [String] {
+        entries[section.range.clamped(to: entries.indices)].filter { $0.level == section.level }.map(\.slideID)
+    }
+
+    /// The names of sections whose first slide is in the deck.
+    var heldNames: [String: String] {
+        let held = Set(slideIDs)
+        return names.filter { held.contains($0.key) && !$0.value.isEmpty }
+    }
+
+    /// A section keeps its name when its first slide leaves it: the next one
+    /// carries it. `before` is the deck before slides were taken out, or `moving` moved.
+    private mutating func keepSectionNames(from before: LibraryDeck, moving: Set<String> = []) {
+        guard !names.isEmpty else { return }
+        let was = Dictionary(uniqueKeysWithValues: before.entries.enumerated().map { ($1.slideID, $0) })
+        for section in Self.sections(before.entries, names: before.names) {
+            let first = index(of: section.id)
+            guard let name = section.name, names[section.id] == name, first == nil || moving.contains(section.id),
+                  let next = before.members(of: section).dropFirst().first(where: { !moving.contains($0) && index(of: $0) != nil }),
+                  let at = index(of: next), names[next] == nil else { continue }
+            // Still at its head: nothing from before the section came between.
+            if let first, first < at, entries[first].level == section.level,
+               !entries[(first + 1)..<at].contains(where: { was[$0.slideID].map { $0 < section.range.lowerBound } ?? false }) { continue }
+            names[section.id] = nil
+            names[next] = name
+        }
+    }
+
     // MARK: Changing it
 
     mutating func replace(with new: [Entry]) { entries = Self.settled(new) }
@@ -166,6 +224,7 @@ struct LibraryDeck: Identifiable, Equatable, Hashable, Sendable {
         let new = Self.settled(new)
         guard !new.isEmpty else { return false }
         let coming = Set(new.map(\.slideID))
+        let before = self
         var left = self
         left.entries = Self.settled(entries.filter { !coming.contains($0.slideID) })
         let at: Int
@@ -189,6 +248,7 @@ struct LibraryDeck: Identifiable, Equatable, Hashable, Sendable {
         }
         left.entries.insert(contentsOf: new.map { Entry($0.slideID, level: $0.level + level) }, at: at)
         entries = Self.settled(left.entries)
+        keepSectionNames(from: before, moving: coming)
         return true
     }
 
@@ -196,6 +256,8 @@ struct LibraryDeck: Identifiable, Equatable, Hashable, Sendable {
     /// else it moves up a level.
     mutating func remove(_ slideIDs: Set<String>, withUnder: Bool = false) {
         let ids = Set(slideIDs.map { $0.lowercased() })
+        let before = self
+        defer { keepSectionNames(from: before) }
         if withUnder {
             let gone = entries.indices.filter { ids.contains(entries[$0].slideID) }.reduce(into: Set<Int>()) { $0.formUnion(span(at: $1)) }
             entries = Self.settled(entries.indices.filter { !gone.contains($0) }.map { entries[$0] })
@@ -212,6 +274,7 @@ struct LibraryDeck: Identifiable, Equatable, Hashable, Sendable {
         without.remove([slideID])
         guard without.entries != entries else {
             entries = before.entries
+            names = before.names
             return
         }
         let slide = before.entries[was]
@@ -226,6 +289,11 @@ struct LibraryDeck: Identifiable, Equatable, Hashable, Sendable {
         var now = entries
         now.insert(slide, at: at)
         entries = Self.settled(now)
+        // The name its section went on under is its again.
+        if let name = before.names[slide.slideID] {
+            for (id, other) in names where other == name && before.names[id] == nil { names[id] = nil }
+            names[slide.slideID] = name
+        }
     }
 
     enum Step: Equatable, Sendable { case up, down, deeper, out }
@@ -294,6 +362,17 @@ struct LibraryDeck: Identifiable, Equatable, Hashable, Sendable {
         }
         return out
     }
+}
+
+/// A run of slides in a deck's list under a header of its own.
+struct LibraryDeckSection: Equatable, Hashable, Sendable {
+    /// Its first slide.
+    let id: String
+    /// Nil for one that goes by the title of its first slide, which holds the others.
+    let name: String?
+    let level: Int
+    /// Where its slides are in the deck.
+    let range: Range<Int>
 }
 
 /// The learner's decks, each one synced preference row

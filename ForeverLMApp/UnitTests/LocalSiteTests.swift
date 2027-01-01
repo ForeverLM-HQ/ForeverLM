@@ -97,6 +97,24 @@ struct SiteTextEditTests {
         }
     }
 
+    @Test("words typed on a slide change their own run, in HTML and in SVG, and nothing around it")
+    func runsChange() throws {
+        let html = "<title>Old</title><h1> Old &amp; <em>new</em></h1><svg><text x=\"1\">Day</text><text x=\"2\">Day</text></svg><script>let a='Day'</script>"
+        let changed = SiteTextEdit.changing([
+            .init(run: .init(text: "Old &", index: 0, count: 1), new: "A < B"),
+            .init(run: .init(text: "Day", index: 1, count: 2), new: "Night"),
+        ], inHTML: html)
+        #expect(changed == "<title>Old</title><h1> A &lt; B <em>new</em></h1><svg><text x=\"1\">Day</text><text x=\"2\">Night</text></svg><script>let a='Day'</script>")
+    }
+
+    @Test("words a script wrote on the page are not taken for the source's")
+    func scriptedRunsAreRefused() {
+        let html = "<p>Day</p>"
+        #expect(SiteTextEdit.holds([.init(text: "Day", index: 0, count: 1)], inHTML: html))
+        #expect(!SiteTextEdit.holds([.init(text: "Day", index: 0, count: 2)], inHTML: html))
+        #expect(!SiteTextEdit.holds([.init(text: "Night", index: 0, count: 1)], inHTML: html))
+    }
+
     @Test("a passage that is not in the source is refused, and so is an empty selection")
     func notFoundRefused() {
         let html = "<p>Nothing here</p>"
