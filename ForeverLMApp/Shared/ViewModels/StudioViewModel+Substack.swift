@@ -184,10 +184,13 @@ extension StudioViewModel {
                 applySubstackPublications(domains)
             }
             var added = 0
+            // A post shared from Substack's app is saved with the sharer's
+            // code behind its address (`?r=…`), which a like does not carry.
+            let held = Set(articles.lazy.map(\.url).filter(SubstackPublications.isSubstackAddress).map(SubstackPublications.pageAddress))
             // Oldest first, so the newest like ends on top.
             for like in likes.sorted(by: { $0.likedAt < $1.likedAt }) {
                 var article = StudioArticle(url: like.address, title: like.title, sourceType: .article, discoveryOrigin: .manual)
-                if try await storage.insertSourceIfNew(&article) {
+                if !held.contains(SubstackPublications.pageAddress(like.address)), try await storage.insertSourceIfNew(&article) {
                     articles.insert(article, at: 0)
                     added += 1
                 }
