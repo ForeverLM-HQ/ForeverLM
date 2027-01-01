@@ -884,6 +884,7 @@ extension MCPDataStore {
         case .podcasts: return "podcasts"
         case .videos: return "youtube"
         case .xPosts: return "x"
+        case .substack: return "substack"
         }
     }
 

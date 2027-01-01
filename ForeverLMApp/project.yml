@@ -592,6 +592,8 @@ targets:
       - iOS/MobileAudioSessionArbiter.swift
       - iOS/MobileSettingsView.swift
       - iOS/MobileSourceBrowserView.swift
+      # Which web pages are listed under Substack, by the Mac's rule.
+      - Shared/Services/Import/SubstackPublications.swift
       # A course's page and its quizzes: the Mac's path and gate
       # (docs/courses-design.md) over the shared course types.
       - iOS/MobileCoursePath.swift

@@ -1873,6 +1873,11 @@ struct SidebarTabIcon: View {
             XLogoShape()
                 .fill(glyphStyle, style: FillStyle(eoFill: true))
                 .frame(width: iconSize * scale, height: iconSize * scale)
+        } else if tab == .substack, monochrome {
+            SubstackLogoShape()
+                .fill(glyphStyle)
+                .frame(width: iconSize * 0.75, height: iconSize * 0.75)
+                .frame(height: iconSize)
         } else if !monochrome, let assetName = tab.iconAsset {
             Image(assetName)
                 .resizable()

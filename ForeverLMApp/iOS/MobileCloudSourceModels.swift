@@ -722,7 +722,7 @@ enum MobilePaywallShelf {
         sources.filter { source in
             guard source.isPaywalled else { return false }
             guard let sourceType else { return true }
-            return source.sourceType == sourceType
+            return source.listType == sourceType
         }
     }
 }
@@ -1137,6 +1137,15 @@ func canonicalSourceType(_ sourceType: String) -> String {
     ForeverLMCore.canonicalSourceType(sourceType)
 }
 
+extension MobileCloudSource {
+    /// The Library list this source is on: its type, or "substack" for a web
+    /// page of Substack's, which is stored as an article
+    /// (`SubstackPublications`).
+    var listType: String {
+        SubstackPublications.lists(sourceType: sourceType, url: url ?? "") ? "substack" : sourceType
+    }
+}
+
 /// Groups a source list into type sections (Papers, Books, Podcasts, …) for
 /// the phone's lists. Learning materials lead in a fixed curated order; types
 /// this build has never heard of trail alphabetically rather than vanishing.
@@ -1145,7 +1154,7 @@ func canonicalSourceType(_ sourceType: String) -> String {
 enum MobileSourceTypeGrouping {
     private static let curatedOrder = [
         "paper", "book", "article", "podcast", "video",
-        "course", "meeting", "xPost",
+        "course", "meeting", "xPost", "substack",
     ]
 
     private static let labels: [String: String] = [
@@ -1159,6 +1168,7 @@ enum MobileSourceTypeGrouping {
         // The type as the library writes it (`SyncSchema`'s `SourceType`). Keyed in lower case it
         // matched nothing, and the row read "Xpost", the type's own name capitalized.
         "xPost": "X",
+        "substack": "Substack",
     ]
 
     static func label(for sourceType: String) -> String {
@@ -1179,7 +1189,7 @@ enum MobileSourceTypeGrouping {
         for sources: [MobileCloudSource],
         alsoIncluding extraTypes: Set<String> = []
     ) -> [(sourceType: String, label: String, sources: [MobileCloudSource])] {
-        let byType = Dictionary(grouping: sources, by: \.sourceType)
+        let byType = Dictionary(grouping: sources, by: \.listType)
         let knownRank = Dictionary(uniqueKeysWithValues: curatedOrder.enumerated().map { ($1, $0) })
         let orderedTypes = Set(byType.keys).union(extraTypes).sorted { lhs, rhs in
             switch (knownRank[lhs], knownRank[rhs]) {

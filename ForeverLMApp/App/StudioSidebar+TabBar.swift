@@ -512,7 +512,7 @@ extension StudioSidebar {
             }
             Divider()
         }
-        if tab == .articles {
+        if tab == .articles || tab == .substack {
             Button {
                 Task { await vm.extractMissingArticleAuthors() }
             } label: {

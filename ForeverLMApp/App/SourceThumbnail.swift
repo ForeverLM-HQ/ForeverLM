@@ -126,6 +126,9 @@ extension StudioArticle {
         if ZoomRecordingService.isZoomRecordingURL(url) {
             return MeetingProvider.zoom.iconAsset
         }
+        if SubstackPublications.lists(sourceType: sourceType.rawValue, url: url) {
+            return StudioSidebarTab.substack.iconAsset
+        }
         return nil
     }
 }

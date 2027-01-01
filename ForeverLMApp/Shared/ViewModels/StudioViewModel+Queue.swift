@@ -318,6 +318,8 @@ extension StudioViewModel {
 
             await self.convergePaperIdentityDuplicates()
             await self.givePostAddressesToSubstackAppLinkSources()
+            self.learnsSubstackPublications = true
+            await self.learnSubstackPublications()
             await self.repairSourcesHoldingNonArticlePages()
             await self.saveMissingArticlePages()
             await self.settleArticlesSharingText()
@@ -2279,8 +2281,8 @@ extension StudioViewModel {
         // An audio overview's carrier belongs to its notebook's Studio.
         guard !GeneratedExplainer.isSpokenScriptURL(article.url) else { return false }
         switch tab {
-        case .articles:
-            return article.sourceType == .article || article.sourceType == .manual || article.sourceType == .unclassified
+        case .articles, .substack:
+            return StudioSidebarTab.knowledgeTab(for: article) == tab
         case .papers:
             return article.sourceType == .paper
         case .books:

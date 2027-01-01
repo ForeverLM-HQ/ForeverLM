@@ -230,7 +230,7 @@ extension StudioViewModel {
             // Read AI and local folder imports are pushed in, so refreshing
             // Meetings syncs Drive and leaves the rest alone.
             case .meetings?: return [.googleDriveMeetings]
-            case .articles?, .papers?: return [.browserReadingLists]
+            case .articles?, .papers?, .substack?: return [.browserReadingLists]
             case .podcasts?: return [.applePodcasts]
             case .books?: return []
             }
@@ -1024,6 +1024,8 @@ extension StudioViewModel {
         if text.contains("Full text intentionally not ingested") { return nil }
         if SourceDiscovery.isSecurityVerificationContent(text: text, title: title, url: url) { return securityCheckReason }
         if SubstackAppLink.isReaderShell(text) { return "Substack's reader bar" }
+        // A short post on Substack is whole at any length.
+        if SubstackPublications.isNote(url) { return nil }
         switch SourceService.notTheArticle(pageText: text) {
         case .httpError?: return "a \"not found\" page"
         case .some: return "too short to be an article"
@@ -1747,7 +1749,7 @@ extension StudioViewModel {
     nonisolated static func discoveryScanIncludesBrowserReadingLists(_ tab: StudioSidebarTab?) -> Bool {
         guard let tab else { return true }
         switch tab {
-        case .articles, .papers:
+        case .articles, .papers, .substack:
             return true
         default:
             return false

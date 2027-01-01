@@ -361,6 +361,7 @@ class StudioViewModel {
             // ever delivered — a plugin's meeting or thread arriving over MCP
             // has no other choke point — and its tab is unpinned until then.
             pinIntegrationTabsInUse()
+            scheduleSubstackLearning()
         }
     }
 
@@ -406,6 +407,19 @@ class StudioViewModel {
     @ObservationIgnored var substackPostAddress: @Sendable (String) async -> String? = {
         await SubstackAppLink.resolvePostAddress($0)
     }
+    /// Reads a page to see whether Substack serves it; a test answers for it.
+    @ObservationIgnored var substackPageHTML: @Sendable (URL) async -> String? = {
+        await SubstackAppLink.signedOutPageHTML($0)
+    }
+    /// Set once the library is loaded: from then on a change to the source list
+    /// has `learnSubstackPublications` look at what came in.
+    @ObservationIgnored var learnsSubstackPublications = false
+    @ObservationIgnored var substackLearningTask: Task<Void, Never>?
+    @ObservationIgnored var isLearningSubstackPublications = false
+    /// Sites that did not answer this launch; asked again on the next.
+    @ObservationIgnored var substackDomainsWithoutAnswer: Set<String> = []
+    /// Substack sources this launch has read the byline of again.
+    @ObservationIgnored var substackBylineAttemptedIDs: Set<String> = []
 
     @ObservationIgnored private var resolvedPathRevalidationTask: Task<Void, Never>?
 

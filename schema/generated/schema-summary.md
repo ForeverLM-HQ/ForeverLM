@@ -1060,6 +1060,7 @@ The Setting record keys (§3.5.3): one record per key, account scope in Library 
 | `chat.slowFreeModelOffer.dismissed` | bool | account | `set_app_setting` chat.slow_free_model_offer_dismissed | Don't Ask Again on the offer to leave a slow free chat model. |
 | `studio.applePodcastDiscoveryScope` | string | account | `set_app_setting` sources.apple_podcast_discovery_scope | Which Apple Podcasts episodes discovery reads. One of listened, downloadedOrListened, completed. |
 | `podcasts.youtubeFallbackShows` | array | account | `set_app_setting` sources.youtube_fallback_shows | Shows whose episodes are matched on YouTube when their feed has no transcript (strings). |
+| `sources.substackDomains` | array | account | `set_app_setting` sources.substack_domains | The Substack publications on domains of their own that hold an article of the library (strings, without www.). |
 | `studio.courseOrder` | array | account | `set_app_setting` window.course_order | The Courses tab's order: one account-wide array of course ids (StudioViewModel.courseOrder), not a notebook's. |
 | `userCourseNames` | array | account | `set_app_setting` courses.user_names | Course group names the learner made (strings). |
 | `userMeetingGroupNames` | array | account | `set_app_setting` meetings.user_group_names | Meeting group names the learner made (strings). |

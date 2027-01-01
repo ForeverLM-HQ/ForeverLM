@@ -101,7 +101,7 @@ extension StudioViewModel {
                 }
                 return lhs.dateAdded > rhs.dateAdded
             }
-        if sidebarTab == .articles {
+        if sidebarTab == .articles || sidebarTab == .substack {
             let browsers = enabledSidebarReadingListBrowsers
             tabItems = tabItems.filter { article in
                 switch article.discoveryOrigin {
@@ -213,7 +213,7 @@ extension StudioViewModel {
             cardFilter: sourceCardFilter,
             sourceCardCoverageRevision: sourceCardFilter == .all ? 0 : sourceCardCoverageRevision,
             articleOriginFilter: articleOriginFilter,
-            readingListBrowsers: sidebarTab == .articles ? enabledSidebarReadingListBrowsers : nil,
+            readingListBrowsers: sidebarTab == .articles || sidebarTab == .substack ? enabledSidebarReadingListBrowsers : nil,
             meetingProviderFilter: meetingProviderFilter,
             selectedBookKind: selectedBookKind,
             contentSearchRevision: sidebarStore.contentSearchRevision,

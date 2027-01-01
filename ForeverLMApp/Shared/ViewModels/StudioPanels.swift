@@ -2621,6 +2621,7 @@ enum StudioSidebarTab: String, CaseIterable, Codable {
     case podcasts = "Podcasts"
     case videos = "YouTube"
     case xPosts = "X"
+    case substack = "Substack"
 
     /// Restores tabs saved before the Videos → YouTube rename, and before the
     /// Google Drive, Read AI and Zoom tabs were folded back into one Meetings
@@ -2647,7 +2648,9 @@ enum StudioSidebarTab: String, CaseIterable, Codable {
         url: String
     ) -> StudioSidebarTab? {
         switch sourceType {
-        case .article, .manual, .unclassified: return .articles
+        case .article, .manual, .unclassified:
+            // Still an article in every other way (`SubstackPublications`).
+            return SubstackPublications.isSubstackAddress(url) ? .substack : .articles
         case .paper: return .papers
         case .book: return .books
         case .course: return nil
@@ -2716,7 +2719,7 @@ enum StudioSidebarTab: String, CaseIterable, Codable {
     /// first-run surface rather than a claim about a connected account.
     var requiresIntegrationSetup: Bool {
         switch self {
-        case .meetings, .xPosts: return true
+        case .meetings, .xPosts, .substack: return true
         default: return false
         }
     }
@@ -2739,6 +2742,7 @@ enum StudioSidebarTab: String, CaseIterable, Codable {
         switch self {
         case .videos: return "videos from YouTube"
         case .xPosts: return "X posts"
+        case .substack: return "Substack posts"
         default: return rawValue.lowercased()
         }
     }
@@ -2752,6 +2756,7 @@ enum StudioSidebarTab: String, CaseIterable, Codable {
         case .podcasts: return "headphones"
         case .videos: return "play.rectangle"
         case .xPosts: return "" // uses custom XLogoShape instead
+        case .substack: return "bookmark" // where a symbol is needed; the tab bar draws SubstackLogoShape
         }
     }
 
@@ -2773,6 +2778,7 @@ enum StudioSidebarTab: String, CaseIterable, Codable {
         case .videos: return "YouTubeIcon"
         case .podcasts: return "ApplePodcastsIcon"
         case .xPosts: return nil
+        case .substack: return "SubstackIcon"
         }
     }
 
@@ -2785,6 +2791,7 @@ enum StudioSidebarTab: String, CaseIterable, Codable {
         case .podcasts: return .purple
         case .videos: return .red
         case .xPosts: return .primary
+        case .substack: return .orange
         }
     }
 
@@ -2808,6 +2815,7 @@ enum StudioSidebarTab: String, CaseIterable, Codable {
         case .podcasts: return .podcast
         case .videos:   return .video
         case .xPosts:   return .xPost
+        case .substack: return .article
         }
     }
 }
@@ -2857,6 +2865,32 @@ struct XLogoShape: Shape {
         p.addLine(to: pt(892.476, 1150.3))
         p.closeSubpath()
 
+        return p
+    }
+}
+
+// MARK: - Substack Logo
+
+/// Substack's mark: two bars over a ribbon, on its 24-point grid.
+struct SubstackLogoShape: Shape {
+    func path(in rect: CGRect) -> Path {
+        let scale = min(rect.width, rect.height) / 24
+        let origin = CGPoint(x: rect.midX - 12 * scale, y: rect.midY - 12 * scale)
+        func pt(_ x: CGFloat, _ y: CGFloat) -> CGPoint {
+            CGPoint(x: origin.x + x * scale, y: origin.y + y * scale)
+        }
+        func bar(_ y: CGFloat) -> CGRect {
+            CGRect(origin: pt(1.46, y), size: CGSize(width: 21.08 * scale, height: 2.836 * scale))
+        }
+        var p = Path()
+        p.addRect(bar(0))
+        p.addRect(bar(5.406))
+        p.move(to: pt(1.46, 10.812))
+        p.addLine(to: pt(1.46, 24))
+        p.addLine(to: pt(12, 18.11))
+        p.addLine(to: pt(22.54, 24))
+        p.addLine(to: pt(22.54, 10.812))
+        p.closeSubpath()
         return p
     }
 }
