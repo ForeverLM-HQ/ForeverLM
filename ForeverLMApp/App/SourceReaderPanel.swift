@@ -88,7 +88,7 @@ struct StudioReaderStack: View {
             }
         }
         // A note's card belongs to the page it was opened on.
-        .onChange(of: shown) { _, _ in vm.dismissReaderHighlightCard() }
+        .onChange(of: shown) { _, _ in vm.dismissReaderHighlightCard(in: windowState.windowNumber) }
         .onDisappear { windowState.forgetKeptReaderPanels() }
     }
 }
@@ -214,7 +214,7 @@ struct SourceReaderPanel: View {
            article.isPDF || article.cachedIsEPUBChapter {
             return 0
         }
-        return vm.readerNavigationRevision(for: article.id)
+        return vm.readerNavigationRevision(for: article.id, in: windowState)
     }
 
     private func isSameBookChapterSwitch(from oldId: String?, to newId: String?) -> Bool {
@@ -333,36 +333,36 @@ struct SourceReaderPanel: View {
                                 .transition(.edgeSlide(.trailing))
                         }
 
-                        if vm.readerNotesListVisible {
+                        if windowState.readerNotesListVisible {
                             Divider()
-                            ReaderNotesList(sourceID: article.id)
+                            ReaderNotesList(sourceID: article.id, hide: { windowState.readerNotesListVisible = false })
                                 .transition(.edgeSlide(.trailing))
                         }
                     }
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    .animation(.easeInOut(duration: 0.18), value: vm.readerNotesListVisible)
+                    .animation(.easeInOut(duration: 0.18), value: windowState.readerNotesListVisible)
                     .animation(.easeInOut(duration: 0.18), value: readerPanels.levels.isVisible)
                     .animation(.easeInOut(duration: 0.18), value: readerPanels.references.isVisible)
                     .animation(.easeInOut(duration: 0.18), value: readerPanels.figureLegends.isVisible)
                     .contextMenu { readerContextMenu(for: article) }
                     .onChange(of: selectedText) { _, newValue in
                         guard !isDisplayingExternalPage else { return }
-                        vm.updateActiveReaderSelection(sourceID: article.id, text: newValue)
+                        vm.updateActiveReaderSelection(sourceID: article.id, text: newValue, in: windowState)
                     }
                     .onChange(of: findState.searchRevision) { _, _ in
                         selectedText = ""
                     }
                     .onDisappear {
-                        vm.clearActiveReaderSelection(forSourceID: article.id)
+                        vm.clearActiveReaderSelection(forSourceID: article.id, in: windowState)
                     }
                     // A selection behind another tab quotes nothing into chat.
                     .onChange(of: paneTabIsShown) { _, isShown in
                         if isShown {
                             if !isDisplayingExternalPage, !selectedText.isEmpty {
-                                vm.updateActiveReaderSelection(sourceID: article.id, text: selectedText)
+                                vm.updateActiveReaderSelection(sourceID: article.id, text: selectedText, in: windowState)
                             }
                         } else {
-                            vm.clearActiveReaderSelection(forSourceID: article.id)
+                            vm.clearActiveReaderSelection(forSourceID: article.id, in: windowState)
                         }
                     }
                 }
@@ -390,11 +390,11 @@ struct SourceReaderPanel: View {
                     // an open note card all still belong to it.
                     let sameDocument = isSameAssembledBookChapterSwitch(from: oldId, to: trackedId)
                     if !sameDocument {
-                        if let oldId { vm.clearActiveReaderSelection(forSourceID: oldId) }
+                        if let oldId { vm.clearActiveReaderSelection(forSourceID: oldId, in: windowState) }
                         // A card left open on the previous source would be
                         // editing a mark that is no longer on screen. Whatever
                         // was typed into it is committed on the way out.
-                        vm.dismissReaderHighlightCard()
+                        vm.dismissReaderHighlightCard(in: windowState.windowNumber)
                         selectedText = ""
                         findState.resetForDocumentChange()
                         resetReaderZoom()
@@ -420,8 +420,8 @@ struct SourceReaderPanel: View {
                     // WebView; clear the surrounding chrome at the same time so
                     // no URL, history, selection, or find state from the linked
                     // page survives while the original article loads.
-                    vm.clearActiveReaderSelection(forSourceID: article.id)
-                    vm.dismissReaderHighlightCard()
+                    vm.clearActiveReaderSelection(forSourceID: article.id, in: windowState)
+                    vm.dismissReaderHighlightCard(in: windowState.windowNumber)
                     selectedText = ""
                     findState.resetForDocumentChange()
                     bookNavigationBridge.clear()
@@ -846,7 +846,7 @@ struct SourceReaderPanel: View {
     }
 
     private func toggleReaderNotes() {
-        vm.readerNotesListVisible.toggle()
+        windowState.readerNotesListVisible.toggle()
     }
 
     /// The Levels panel shows beside a saved source the Reader offers it for,
@@ -1041,7 +1041,7 @@ struct SourceReaderPanel: View {
                     ExplainerMenuItems(article: article, windowState: windowState)
                     MnemonicReadingMenuItems(article: article, windowState: windowState)
                     if offersClip(for: article) {
-                        ReaderClipMenuItem(article: article, isOn: vm.readerClipToolIsOn)
+                        ReaderClipMenuItem(article: article, isOn: windowState.readerClipToolIsOn)
                     }
                 } label: {
                     Label("Make", systemImage: "wand.and.stars")
@@ -1132,7 +1132,7 @@ struct SourceReaderPanel: View {
                 toggleReaderNotes()
             } label: {
                 Label(
-                    vm.readerNotesListVisible ? "Hide Highlights" : "Show Highlights",
+                    windowState.readerNotesListVisible ? "Hide Highlights" : "Show Highlights",
                     systemImage: "highlighter"
                 )
             }

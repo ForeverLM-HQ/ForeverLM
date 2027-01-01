@@ -10,6 +10,8 @@ import SwiftUI
 struct ExplainerVideoRevealRequest: Equatable {
     let id = UUID()
     let sourceID: String
+    /// The window it was asked for in; nil is any showing the pane.
+    var windowID: UUID?
 }
 
 /// The pane should open its composer with these fields filled — a paper's
@@ -18,6 +20,8 @@ struct ExplainerVideoComposeRequest: Equatable {
     let id = UUID()
     var concept: String?
     var sourceID: String?
+    /// The window the composer opens in; nil is any showing the pane.
+    var windowID: UUID?
 }
 
 // MARK: - The pane
@@ -27,6 +31,7 @@ struct ExplainerVideoComposeRequest: Equatable {
 /// the last video still selected. The list on the left, the film on the right.
 struct ExplainerVideosPane: View {
     @Environment(StudioViewModel.self) private var vm
+    @Environment(StudioWindowState.self) private var windowState
     @ObservedObject private var coordinator = ExplainerVideoGenerationCoordinator.shared
     @Environment(\.studioPaneTabIsShown) private var paneTabIsShown
     @State private var selectedVideoID: String?
@@ -54,19 +59,21 @@ struct ExplainerVideosPane: View {
             .studioCenterTabCloseChrome(for: .videos)
             // Only the pane on screen presents the shared draft: one kept
             // behind another tab (`StudioKeptPaneTabs`) opens no sheet.
-            .sheet(item: paneTabIsShown ? $coordinator.composeDraft : .constant(nil)) { draft in
+            // Another window's Videos stays as it is.
+            .sheet(item: showsComposer ? $coordinator.composeDraft : .constant(nil)) { draft in
                 ExplainerVideoComposeSheet(draft: draft) { request in
                     Task { await coordinator.generate(request, in: vm) }
                 }
             }
             .onChange(of: vm.explainerVideoRevealRequest) { _, request in
-                guard let request else { return }
+                guard let request, vm.isRequestTarget(request.windowID, windowState) else { return }
                 selectedVideoID = request.sourceID
                 vm.explainerVideoRevealRequest = nil
             }
             .onChange(of: ShownKeyed(paneTabIsShown, vm.explainerVideoComposeRequest), initial: true) { _, keyed in
-                guard keyed.isShown, let request = keyed.value else { return }
-                coordinator.compose(concept: request.concept, sourceID: request.sourceID)
+                guard keyed.isShown, let request = keyed.value,
+                      vm.isRequestTarget(request.windowID, windowState) else { return }
+                coordinator.compose(concept: request.concept, sourceID: request.sourceID, in: windowState)
                 vm.explainerVideoComposeRequest = nil
             }
             .onAppear {
@@ -74,11 +81,15 @@ struct ExplainerVideosPane: View {
             }
     }
 
+    private var showsComposer: Bool {
+        paneTabIsShown && vm.isRequestTarget(coordinator.composeDraft?.windowID, windowState)
+    }
+
     private var toolbar: some View {
         HStack(spacing: 8) {
             Spacer()
             Button {
-                coordinator.compose()
+                coordinator.compose(in: windowState)
             } label: {
                 Image(systemName: "plus")
             }
@@ -96,7 +107,7 @@ struct ExplainerVideosPane: View {
                 Label("No videos yet", systemImage: "film")
             } actions: {
                 Button("New Video") {
-                    coordinator.compose()
+                    coordinator.compose(in: windowState)
                 }
             }
         } else {
@@ -459,6 +470,8 @@ struct ExplainerVideoComposeDraft: Identifiable, Equatable {
     var concept: String
     var sourceID: String?
     var length: ExplainerVideoLength = .default
+    /// The window the composer is open in.
+    var windowID: UUID?
 }
 
 /// The New Video sheet: the concept, an optional source to lean on, the

@@ -321,7 +321,7 @@ extension StudioViewModel {
             if showMovedStory(id, part: part, in: window) { return }
             guard await waitForArtifact(id) else { return }
             if let part, artifacts.contains(where: { $0.id == id && $0.isAnimation }) {
-                conceptPartRequest = ConceptPartRequest(cardID: id, part: part)
+                conceptPartRequest = ConceptPartRequest(cardID: id, part: part, windowID: window.id)
             }
             revealArtifact(id, in: window)
         case .notebook(let id):

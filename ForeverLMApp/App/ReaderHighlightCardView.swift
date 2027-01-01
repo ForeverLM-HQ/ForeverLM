@@ -476,6 +476,8 @@ extension View {
 
 private struct ReaderHighlightCardPresenter: ViewModifier {
     @Environment(StudioViewModel.self) private var vm
+    @Environment(StudioWindowState.self) private var windowState: StudioWindowState?
+    @Environment(\.studioPaneTabIsShown) private var paneTabIsShown
 
     let sourceID: String
 
@@ -487,7 +489,8 @@ private struct ReaderHighlightCardPresenter: ViewModifier {
     @State private var locator = ReaderCardAnchorLocator()
 
     private var card: ReaderHighlightCard? {
-        guard let card = vm.readerHighlightCard, card.sourceID == sourceID else { return nil }
+        guard let card = vm.readerHighlightCard, card.sourceID == sourceID,
+              locator.isIn(windowNumber: card.windowNumber, windowState: windowState) else { return nil }
         return card
     }
 
@@ -502,9 +505,9 @@ private struct ReaderHighlightCardPresenter: ViewModifier {
                     set: { newValue in
                         // Only the popover itself sets this, and only to nil —
                         // a click outside, or Escape. That is a dismissal.
-                        if newValue == nil, presented != nil {
+                        if newValue == nil, let shown = presented {
                             presented = nil
-                            if vm.readerHighlightCard?.sourceID == sourceID {
+                            if vm.readerHighlightCard?.id == shown.id {
                                 vm.dismissReaderHighlightCard()
                             }
                         }
@@ -519,16 +522,20 @@ private struct ReaderHighlightCardPresenter: ViewModifier {
 
     private func sync(to card: ReaderHighlightCard?) {
         guard card?.id != presented?.id else { return }
-        if let card {
-            anchor = locator.anchor(below: card.markOnScreen)
+        // One reader of the source answers: not one kept mounted behind what
+        // the pane shows, nor one in the pane beside the mark's.
+        guard let card, paneTabIsShown, locator.holds(mark: card.markOnScreen) else {
+            presented = nil
+            return
         }
+        anchor = locator.anchor(below: card.markOnScreen)
         presented = card
     }
 }
 
 extension View {
     /// Presents the Reader's open side chat for `sourceID` as a popover
-    /// hanging off the passage it is about (`StudioViewModel.readerSideChat`),
+    /// hanging off the passage it is about (`StudioViewModel.readerSideChats`),
     /// on the side of the words with room for it to grow. Attach it where
     /// `readerHighlightCard(for:)` goes; the two hang off separate views, so
     /// a side chat and a mark's card can be open at once.
@@ -540,6 +547,8 @@ extension View {
 
 private struct ReaderSideChatPresenter: ViewModifier {
     @Environment(StudioViewModel.self) private var vm
+    @Environment(StudioWindowState.self) private var windowState: StudioWindowState?
+    @Environment(\.studioPaneTabIsShown) private var paneTabIsShown
     @Environment(\.uiZoomScale) private var zoom
 
     let sourceID: String
@@ -550,9 +559,12 @@ private struct ReaderSideChatPresenter: ViewModifier {
     @State private var anchor: CGRect = .zero
     @State private var locator = ReaderCardAnchorLocator()
 
+    /// The same source open in another window shows nothing: the exchange
+    /// belongs to the page the words were selected on.
     private var sideChat: ReaderSideChat? {
-        guard let open = vm.readerSideChat, open.sourceID == sourceID else { return nil }
-        return open
+        vm.readerSideChats.last {
+            $0.sourceID == sourceID && locator.isIn(windowNumber: $0.windowNumber, windowState: windowState)
+        }
     }
 
     func body(content: Content) -> some View {
@@ -596,12 +608,10 @@ private struct ReaderSideChatPresenter: ViewModifier {
 
     private func sync(to sideChat: ReaderSideChat?) {
         guard sideChat?.id != presented?.id else { return }
-        guard let sideChat, belongsHere(sideChat) else {
+        guard let sideChat, paneTabIsShown, locator.holds(mark: sideChat.markOnScreen) else {
             // Still open while this reader moved to another source: it has
             // lost the page it hung off.
-            if let shown = presented, vm.readerSideChat?.id == shown.id {
-                vm.closeReaderSideChat(shown)
-            }
+            if let shown = presented { vm.closeReaderSideChat(shown) }
             presented = nil
             return
         }
@@ -615,14 +625,6 @@ private struct ReaderSideChatPresenter: ViewModifier {
         )
         presented = sideChat
     }
-
-    /// The same source open in another window shows nothing: the exchange
-    /// belongs to the page the words were selected on.
-    private func belongsHere(_ sideChat: ReaderSideChat) -> Bool {
-        guard let windowNumber = sideChat.windowNumber,
-              let here = locator.view?.window?.windowNumber else { return true }
-        return windowNumber == here
-    }
 }
 
 /// Resolves the rect the card hangs off, in the coordinates of the view the
@@ -631,6 +633,22 @@ private struct ReaderSideChatPresenter: ViewModifier {
 @MainActor
 private final class ReaderCardAnchorLocator {
     fileprivate weak var view: NSView?
+
+    /// Whether the probed view is in the window a card was opened in. True
+    /// when either is unknown, so a card is never lost for want of an answer.
+    func isIn(windowNumber: Int?, windowState: StudioWindowState?) -> Bool {
+        guard let windowNumber,
+              let here = view?.window?.windowNumber ?? windowState?.windowNumber else { return true }
+        return windowNumber == here
+    }
+
+    /// Whether a card about `mark`, a frame on screen, hangs off this view
+    /// rather than off another pane showing the same source in this window.
+    func holds(mark: CGRect?) -> Bool {
+        guard let mark, let view, let window = view.window else { return true }
+        let frame = window.convertToScreen(view.convert(view.bounds, to: nil))
+        return frame.intersects(mark) || frame.contains(NSEvent.mouseLocation)
+    }
 
     /// How far around the pointer the anchor reaches. Wide enough that the
     /// arrow clears the line being pointed at, narrow enough to point at it.

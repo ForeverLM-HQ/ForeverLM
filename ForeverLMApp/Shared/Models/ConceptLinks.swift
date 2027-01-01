@@ -1232,6 +1232,8 @@ enum ConceptCardPoint {
 struct ConceptPartRequest: Equatable, Sendable {
     let cardID: String
     let part: String
+    /// The Mac window it was asked for in, whose page alone takes it.
+    var windowID: UUID? = nil
     let token = UUID()
 }
 

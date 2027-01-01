@@ -1749,12 +1749,13 @@ struct PDFKitInlineView: NSViewRepresentable {
         func installNoteHandling(in pdfView: PDFView, vm: StudioViewModel) {
             notePDFView = pdfView
             noteViewModel = vm
-            noteOpenRequest = { [weak self, weak vm] highlightID, markOnScreen in
+            noteOpenRequest = { [weak self, weak pdfView, weak vm] highlightID, markOnScreen in
                 guard let self, let vm else { return }
                 vm.openReaderHighlight(
                     highlightID: highlightID,
                     sourceID: self.paintedHighlightSources[highlightID] ?? self.parent.sourceID,
-                    markOnScreen: markOnScreen
+                    markOnScreen: markOnScreen,
+                    windowNumber: pdfView?.window?.windowNumber
                 )
             }
             callout.onHighlight = { [weak self, weak pdfView, weak vm] in
@@ -1771,6 +1772,7 @@ struct PDFKitInlineView: NSViewRepresentable {
                 // Where the passage is, read before the selection standing in
                 // for it is cleared: the card hangs below it.
                 let markOnScreen = self.callout.selectionOnScreen()
+                let windowNumber = pdfView.window?.windowNumber
                 self.callout.hide()
                 // The mark is what the reader should see once it lands, not the
                 // selection that stood in for it; the anchors are already made.
@@ -1780,7 +1782,8 @@ struct PDFKitInlineView: NSViewRepresentable {
                     quote: selection.string ?? "",
                     anchor: anchors.text,
                     pdfAnchor: anchors.pdf,
-                    markOnScreen: markOnScreen
+                    markOnScreen: markOnScreen,
+                    windowNumber: windowNumber
                 ) }
             }
             // The side chat hangs off the passage, which stays selected, as
@@ -1832,6 +1835,7 @@ struct PDFKitInlineView: NSViewRepresentable {
                   let vm = noteViewModel,
                   let document = pdfView.document,
                   let request = notification.object as? ReaderHighlightRevealRequest,
+                  request.reaches(pdfView.window),
                   let section = sections(in: document).first(where: { $0.sourceID == request.sourceID }),
                   let highlight = vm.highlight(
                     id: request.highlightID,

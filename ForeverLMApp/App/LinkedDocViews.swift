@@ -244,7 +244,15 @@ struct LinkedDocView: View {
     /// circling or picking a part of it.
     private var showsStory: Bool {
         story != nil && recallURL == nil && !bridge.isCircling && !bridge.isPickingElement
-            && vm.animationWalkFocus?.artifactID != artifact.id
+            && walkFocus == nil
+    }
+
+    /// The walkthrough step this page is pinned to, unless the chat walking
+    /// it is beside the same page in another window.
+    private var walkFocus: AnimationWalkFocus? {
+        guard let focus = vm.animationWalkFocus, focus.artifactID == artifact.id,
+              vm.isRequestTarget(focus.windowID, windowState) else { return nil }
+        return focus
     }
 
     private func storyView(_ story: ConceptStorySite, page: URL) -> some View {
@@ -412,7 +420,7 @@ struct LinkedDocView: View {
             // A walkthrough step that shows this animation pins the
             // page to the step (walkthrough-design.md, "Animations
             // are walked through").
-            walkFocus: vm.animationWalkFocus?.artifactID == artifact.id ? vm.animationWalkFocus : nil,
+            walkFocus: walkFocus,
             reportsRecall: kind == .foreverlmSite,
             onRecallGrade: { page, figure, grade in
                 vm.recordSiteRecall(artifactID: artifact.id, page: page, figureID: figure, grade: grade)
@@ -490,7 +498,8 @@ struct LinkedDocView: View {
                 // Memory's Review sent the learner here to recall figures:
                 // the page loads with them in its address, once.
                 .onChange(of: vm.siteRecallRequest, initial: true) { _, request in
-                    guard let request, request.artifactID == artifact.id else { return }
+                    guard let request, request.artifactID == artifact.id,
+                          vm.isRequestTarget(request.windowID, windowState) else { return }
                     vm.siteRecallRequest = nil
                     if request.kind == .story {
                         recallURL = nil
@@ -502,7 +511,8 @@ struct LinkedDocView: View {
                 }
                 // A link to one place inside the card.
                 .onChange(of: vm.conceptPartRequest, initial: true) { _, request in
-                    guard let request, request.cardID == artifact.id else { return }
+                    guard let request, request.cardID == artifact.id,
+                          vm.isRequestTarget(request.windowID, windowState) else { return }
                     vm.conceptPartRequest = nil
                     recallURL = nil
                     openedPart = request

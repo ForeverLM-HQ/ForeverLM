@@ -105,7 +105,7 @@ extension StudioViewModel {
         if destination !== active {
             destination.sidebarSelectedSourceIDs = [articleId]
         }
-        if !returning { readerNavigationRevisionsBySourceID[articleId, default: 0] &+= 1 }
+        if !returning { destination.readerNavigationRevisions[articleId, default: 0] &+= 1 }
         selectedArticleId = articleId
         currentCardIndex = 0
 
@@ -437,10 +437,13 @@ extension StudioViewModel {
     /// Ask the video Reader showing `sourceID` to pause: the learner began
     /// typing a question about it, and the answer is about the moment they
     /// stopped at, not one the video has since played past. A Reader that
-    /// shows another source leaves the request for its own.
-    func requestReaderVideoPause(for sourceID: String) {
+    /// shows another source leaves the request for its own, and so, with
+    /// `window`, does a Reader in any other window.
+    func requestReaderVideoPause(for sourceID: String, in window: StudioWindowState? = nil) {
         readerVideoPauseRevision &+= 1
-        readerVideoPauseRequest = ReaderVideoPauseRequest(sourceID: sourceID, revision: readerVideoPauseRevision)
+        readerVideoPauseRequest = ReaderVideoPauseRequest(
+            sourceID: sourceID, revision: readerVideoPauseRevision, windowID: window?.id
+        )
     }
 
     /// Ask the reader showing `sourceID` to scroll to `passage` and flash it,
@@ -548,7 +551,13 @@ extension StudioViewModel {
         case .animation(let artifactID, let step, let conditions):
             clearWalkthroughFocus(in: window)
             animationWalkFocusRevision &+= 1
-            animationWalkFocus = AnimationWalkFocus(artifactID: artifactID, step: step, conditions: conditions, revision: animationWalkFocusRevision)
+            // The chat's window when the page is on screen there; else the
+            // page wherever it is.
+            let owner = window.flatMap { $0.linkedArtifactIDsOnScreen.contains(artifactID) ? $0.id : nil }
+            animationWalkFocus = AnimationWalkFocus(
+                artifactID: artifactID, step: step, conditions: conditions,
+                revision: animationWalkFocusRevision, windowID: owner
+            )
         case .clear:
             clearWalkthroughFocus(in: window)
         }
@@ -870,7 +879,7 @@ extension StudioViewModel {
     /// scroll it into view.
     func revealSourceInSidebar(_ article: StudioArticle) {
         growDisplayLimit(toInclude: article)
-        sidebarRevealRequest = SidebarRevealRequest(sourceID: article.id)
+        sidebarRevealRequest = SidebarRevealRequest(sourceID: article.id, windowID: activeWindowState.id)
     }
 
     /// Raise whichever display limit governs this source's list far enough to
@@ -1494,35 +1503,36 @@ extension StudioViewModel {
     /// nil means "unchanged" and keeps the pictures that reader last
     /// reported, because the text bindings the panels re-report through know
     /// nothing about pictures and would otherwise clear them on every change.
-    func updateActiveReaderSelection(sourceID: String, text: String, images: [ReaderSelectionImage]? = nil) {
+    ///
+    /// The selection belongs to `window`, the reader's own (the window in
+    /// scope when nil): ⇧⌘K pressed in another window never asks about it.
+    func updateActiveReaderSelection(
+        sourceID: String,
+        text: String,
+        images: [ReaderSelectionImage]? = nil,
+        in window: StudioWindowState? = nil
+    ) {
+        let window = window ?? activeWindowState
         if let images {
-            if images.isEmpty {
-                if readerSelectionImages[sourceID] != nil { readerSelectionImages[sourceID] = nil }
-            } else if readerSelectionImages[sourceID] != images {
-                readerSelectionImages[sourceID] = images
-            }
+            window.readerSelectionImages[sourceID] = images.isEmpty ? nil : images
         }
-        let pictures = readerSelectionImages[sourceID] ?? []
+        let pictures = window.readerSelectionImages[sourceID] ?? []
         if Self.cleanedReaderSelection(text).isEmpty, pictures.isEmpty {
-            if activeReaderSelection?.sourceID == sourceID {
-                activeReaderSelection = nil
+            if window.activeReaderSelection?.sourceID == sourceID {
+                window.activeReaderSelection = nil
             }
         } else {
-            activeReaderSelection = ReaderChatSelection(sourceID: sourceID, text: text, images: pictures)
+            window.activeReaderSelection = ReaderChatSelection(sourceID: sourceID, text: text, images: pictures)
         }
     }
 
-    /// The pictures the web reader for `sourceID` last reported inside its
-    /// selection.
-    func readerSelectionImages(for sourceID: String) -> [ReaderSelectionImage] {
-        readerSelectionImages[sourceID] ?? []
-    }
-
-    /// Drop the tracked selection when a reader for `sourceID` goes away.
-    func clearActiveReaderSelection(forSourceID sourceID: String) {
-        if readerSelectionImages[sourceID] != nil { readerSelectionImages[sourceID] = nil }
-        if activeReaderSelection?.sourceID == sourceID {
-            activeReaderSelection = nil
+    /// Drop the tracked selection when a reader for `sourceID` in `window`
+    /// goes away.
+    func clearActiveReaderSelection(forSourceID sourceID: String, in window: StudioWindowState? = nil) {
+        let window = window ?? activeWindowState
+        window.readerSelectionImages[sourceID] = nil
+        if window.activeReaderSelection?.sourceID == sourceID {
+            window.activeReaderSelection = nil
         }
     }
 

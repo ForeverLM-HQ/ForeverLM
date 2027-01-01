@@ -112,7 +112,8 @@ struct TranscriptReaderView: View {
     /// aimed at another meeting is not this document's to honor.
     private var meetingSectionTarget: MeetingSectionReaderTarget? {
         guard let target = vm.meetingSectionReaderTarget,
-              target.sourceID == article.id else { return nil }
+              target.sourceID == article.id,
+              ReaderRequestWindow.reaches(target.windowID, readerIn: windowState?.id) else { return nil }
         return target
     }
 

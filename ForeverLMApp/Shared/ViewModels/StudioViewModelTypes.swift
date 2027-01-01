@@ -251,6 +251,9 @@ struct MeetingSectionReaderTarget: Equatable, Sendable {
     let subheading: String?
     let anchorText: String?
     let revision: UInt
+    /// The Studio window whose Reader the request is for (`ReaderRequestWindow`);
+    /// nil reaches a Reader in any window.
+    var windowID: UUID? = nil
 
     var presentationKey: String {
         "\(sourceID)|\(kind.rawValue)|\(revision)"
@@ -300,6 +303,9 @@ enum ReaderRequestWindow {
 struct ReaderVideoPauseRequest: Equatable, Sendable {
     let sourceID: String
     let revision: UInt
+    /// The Studio window whose Reader the request is for (`ReaderRequestWindow`);
+    /// nil reaches a Reader in any window.
+    var windowID: UUID? = nil
 }
 
 /// A passage in a text source that a chat citation asked the reader to show —
@@ -402,6 +408,8 @@ struct AnimationWalkFocus: Equatable, Sendable {
     let step: Int
     let conditions: [String: String]
     let revision: UInt
+    /// The Studio window whose page follows; nil reaches the page in any.
+    var windowID: UUID? = nil
 
     /// The call the page answers.
     var script: String {
@@ -1802,6 +1810,9 @@ struct ReaderChatSelection: Equatable {
 /// request, so the sidebar re-runs the scroll instead of ignoring an equal value.
 struct SidebarRevealRequest: Equatable {
     let sourceID: String
+    /// The Studio window the request was made in, which alone answers it
+    /// (`StudioViewModel.isRequestTarget`).
+    var windowID: UUID? = nil
     let token = UUID()
 }
 

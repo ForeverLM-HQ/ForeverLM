@@ -33,7 +33,7 @@ struct KnowledgeMapPane: View {
     @FocusState private var slideNotesFocused: Bool
     /// How tall the notes are, as the learner dragged their top edge, and while
     /// they drag it the room left over them, of `slideNotesMostHeight`.
-    @PreferenceStorage(Prefs.Readers.canvasSlideNotesHeight) private var slideNotesHeight
+    @WindowStorage(Prefs.Readers.canvasSlideNotesHeight) private var slideNotesHeight
     @State private var slideNotesDraggedRoom: CGFloat?
     @State private var slideNotesDragStart: CGFloat?
     private static let slideNotesMostHeight: CGFloat = 480
