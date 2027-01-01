@@ -6,6 +6,7 @@ ForeverLM follows [semantic versioning](https://semver.org) against its public s
 
 ## Unreleased
 
+- **The slides in a deck's list are numbered,** as in PowerPoint. The numbers follow when you move, add or remove slides, and slides in a folded section still count.
 - **Updates install while you use your Mac.** Once you have been in another app for two minutes, ForeverLM restarts behind it at a pause in your typing, and comes back with your windows as they were, without coming to the front. It still never restarts while you are in ForeverLM, while something plays, records or is being made, or while a window or text is open that it could not bring back. A window in full screen goes back into it when you return to ForeverLM. **Automatic updates** in Settings turns all of this off.
 - **On the iPhone and iPad, a deck with speaker notes opens with them showing** under the slide.
 - **The ForeverLM logo is on the opening screen of the iPhone and iPad app.** The screen shown while the app starts now names the logo itself instead of the app icon, which iOS may not draw there.
