@@ -25,7 +25,11 @@ struct KnowledgeMapPane: View {
     @Environment(\.studioCenterTabStripVisible) private var tabStripVisible
 
     @State private var findQuery = ""
-    @State private var findHighlight = 0
+    /// The row ↑ and ↓ moved to; nil for the best one.
+    @State private var findHighlight: Int?
+    /// The cards of the canvas being gone through after one was chosen: the
+    /// list is put away, so the slide shown is not under it.
+    @State private var findStops: KnowledgeMapFindStops?
     @FocusState private var findFocused: Bool
     @State private var showsSlides = false
     /// The speaker notes of the slide selected, shown or not in this window.
@@ -267,6 +271,7 @@ struct KnowledgeMapPane: View {
             // when it is first shown.
             .onChange(of: ShownKeyed(paneTabIsShown, map.mapID), initial: true) { _, keyed in
                 guard keyed.isShown else { return }
+                findStops = nil
                 SpaceRecents.shared.note(.canvas, id: keyed.value)
             }
             // What was linked from the sidebar opens in its pane once the sheet
@@ -337,9 +342,14 @@ struct KnowledgeMapPane: View {
             // the learner is working in.
             .onChange(of: map.findFocusRequests) {
                 guard StudioWindowRegistry.shared.activeState === windowState else { return }
+                findStops = nil
                 findFocused = true
             }
-            .onChange(of: findQuery) { findHighlight = 0 }
+            .onChange(of: findQuery) {
+                findHighlight = nil
+                findStops = nil
+            }
+            .modifier(KnowledgeMapSlideReading(map: map, isShown: paneTabIsShown))
             // A note asked for with the Note tool in the window extended to is
             // written here, in the window extended from.
             .onChange(of: map.pendingNote == nil) { _, isNil in
@@ -905,7 +915,9 @@ struct KnowledgeMapPane: View {
 
     /// One field that finds and adds: the cards on the canvas, the library's,
     /// the notebooks, and what is typed as a new Idea, listed under it
-    /// (`KnowledgeMapFindDropdown`). ⌘F on the plane puts the cursor here.
+    /// (`KnowledgeMapFindDropdown`). A slide is found by everything on it and
+    /// by its notes. ⌘F on the plane puts the cursor here. Once a card of the
+    /// canvas was chosen, ↵ and the arrows here go on to the next.
     private func findPill(fieldWidth: CGFloat) -> some View {
         HStack(spacing: 6) {
             Image(systemName: "magnifyingglass")
@@ -913,7 +925,8 @@ struct KnowledgeMapPane: View {
                 .zoomedSystemFont(size: 12)
             TextField("Find or add…", text: $findQuery)
                 .textFieldStyle(.plain)
-                .frame(width: fieldWidth)
+                // Narrower beside the arrows and the ✕, so the tools stay where they are.
+                .frame(width: max(44, fieldWidth - (showsFindStepper ? 102 : 0) - (findQuery.isEmpty ? 0 : 24)))
                 .focused($findFocused)
                 .onSubmit(takeHighlightedFindRow)
                 .onKeyPress(.downArrow) { moveFindHighlight(1) }
@@ -924,6 +937,20 @@ struct KnowledgeMapPane: View {
                 }
                 .onExitCommand(perform: endFind)
                 .accessibilityIdentifier("knowledgeMap.find")
+            if showsFindStepper, let findStops { findStepper(findStops) }
+            if !findQuery.isEmpty {
+                Button(action: endFind) {
+                    Image(systemName: "xmark.circle.fill")
+                        .zoomedSystemFont(size: 12)
+                        .foregroundStyle(.secondary)
+                        .frame(width: 18, height: 18)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .help("Clear (Esc)")
+                .accessibilityLabel("Clear")
+                .accessibilityIdentifier("knowledgeMap.find.clear")
+            }
         }
         .padding(.horizontal, 10)
         .padding(.vertical, 7)
@@ -933,10 +960,45 @@ struct KnowledgeMapPane: View {
 
     // MARK: The find field's list and the add box
 
+    private var showsFindStepper: Bool { (findStops?.refs.count ?? 0) > 1 }
+
+    /// "2 of 7", which lists them again, and the arrows to the others.
+    private func findStepper(_ stops: KnowledgeMapFindStops) -> some View {
+        HStack(spacing: 0) {
+            Button {
+                findStops = nil
+                findFocused = true
+            } label: {
+                Text("\(stops.index + 1) of \(stops.refs.count)")
+                    .zoomedSystemFont(size: 11)
+                    .monospacedDigit()
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+                    .frame(width: 56, height: 20)
+            }
+            .buttonStyle(.hoverWash(cornerRadius: 5, inset: 0, opacity: 0.10))
+            .help("Show the list again")
+            .accessibilityIdentifier("knowledgeMap.find.count")
+            findStepButton("chevron.up", label: "Previous match") { stepFind(-1) }
+            findStepButton("chevron.down", label: "Next match (Return)") { stepFind(1) }
+        }
+    }
+
+    private func findStepButton(_ symbol: String, label: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: symbol)
+                .zoomedSystemFont(size: 10, weight: .semibold)
+                .frame(width: 20, height: 20)
+        }
+        .buttonStyle(.hoverWash(cornerRadius: 5, inset: 0, opacity: 0.10))
+        .help(label)
+        .accessibilityLabel(label)
+    }
+
     /// The rows under the find field while it has the cursor and words are in
-    /// it; nil otherwise.
+    /// it; nil otherwise, and while what it found is gone through.
     private var findListing: KnowledgeMapAddSearch.Listing? {
-        guard findFocused, !findQuery.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return nil }
+        guard findFocused, findStops == nil, !findQuery.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return nil }
         return KnowledgeMapAddSearch.listing(
             query: findQuery,
             mode: .find,
@@ -948,19 +1010,41 @@ struct KnowledgeMapPane: View {
     }
 
     private func moveFindHighlight(_ step: Int) -> KeyPress.Result {
-        guard let count = findListing?.rows.count, count > 0 else { return .handled }
-        findHighlight = min(max(findHighlight + step, 0), count - 1)
+        // ↑ and ↓ bring the list back, at the card shown.
+        if let stops = findStops {
+            findStops = nil
+            findHighlight = findListing?.rows.firstIndex(of: .show(stops.ref))
+            return .handled
+        }
+        guard let listing = findListing, !listing.rows.isEmpty else { return .handled }
+        findHighlight = min(max((findHighlight ?? listing.firstHighlight) + step, 0), listing.rows.count - 1)
         return .handled
     }
 
     private func takeHighlightedFindRow() {
-        guard let rows = findListing?.rows, rows.indices.contains(findHighlight) else { return }
-        takeFindRow(rows[findHighlight])
+        if findStops != nil { return stepFind(1) }
+        guard let listing = findListing else { return }
+        let index = findHighlight ?? listing.firstHighlight
+        guard listing.rows.indices.contains(index) else { return }
+        takeFindRow(listing.rows[index])
+    }
+
+    private func stepFind(_ step: Int) {
+        guard var stops = findStops else { return }
+        stops.step(step)
+        findStops = stops
+        map.send(.focus(refs: [stops.ref], regionID: nil))
     }
 
     /// A row of the find field's list: set down beside the selection, else in
-    /// the middle of the view (a new Idea at its centre), or flown to.
+    /// the middle of the view (a new Idea at its centre), or flown to. After a
+    /// card of the canvas the words stay, for the next one.
     private func takeFindRow(_ row: KnowledgeMapAddSearch.Row) {
+        if case .show(let ref) = row, let stops = KnowledgeMapFindStops(refs: findListing?.onCanvas ?? [], at: ref) {
+            findStops = stops
+            map.send(.focus(refs: [ref], regionID: nil))
+            return
+        }
         endFind()
         vm.takeKnowledgeMapAddRow(row, at: KnowledgeMapAddSpot(view: nil, world: nil))
     }
@@ -969,6 +1053,7 @@ struct KnowledgeMapPane: View {
     /// keys go back to the plane.
     private func endFind() {
         findQuery = ""
+        findStops = nil
         findFocused = false
         focusPlane()
     }
@@ -985,7 +1070,7 @@ struct KnowledgeMapPane: View {
     private func chromeOverlay(
         _ anchors: KnowledgeMapChromeAnchors,
         findListing: KnowledgeMapAddSearch.Listing?,
-        findHighlight: Int
+        findHighlight: Int?
     ) -> some View {
         GeometryReader { proxy in
             ZStack(alignment: .topLeading) {
@@ -999,7 +1084,8 @@ struct KnowledgeMapPane: View {
                 if let listing = findListing, let field = anchors.find.map({ proxy[$0] }) {
                     KnowledgeMapFindDropdown(
                         listing: listing,
-                        highlighted: min(findHighlight, max(listing.rows.count - 1, 0)),
+                        query: findQuery,
+                        highlighted: min(findHighlight ?? listing.firstHighlight, max(listing.rows.count - 1, 0)),
                         onTake: takeFindRow
                     )
                     .offset(

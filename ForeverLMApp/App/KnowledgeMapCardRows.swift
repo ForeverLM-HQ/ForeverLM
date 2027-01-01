@@ -116,6 +116,57 @@ struct KnowledgeMapCardRowLabel: View {
     }
 }
 
+/// A slide of the canvas as the find field lists it: its picture, its title,
+/// the line that holds what was typed, and the region it stands in, since the
+/// same slide is often in several talks.
+struct KnowledgeMapSlideRowLabel: View {
+    let node: KnowledgeMapNode
+    let map: KnowledgeMapModel
+    let query: String
+
+    @State private var picture: NSImage?
+
+    var body: some View {
+        // The words are not observed; their revision is.
+        let _ = map.slideWordsRevision
+        HStack(alignment: .top, spacing: 9) {
+            Color.primary.opacity(0.06)
+                .overlay {
+                    if let picture { Image(nsImage: picture).resizable().scaledToFill() }
+                }
+                .frame(width: 96, height: 54)
+                .clipShape(RoundedRectangle(cornerRadius: 4, style: .continuous))
+                .overlay(RoundedRectangle(cornerRadius: 4, style: .continuous).strokeBorder(Color.primary.opacity(0.12), lineWidth: 0.5))
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(node.title)
+                    .zoomedSystemFont(size: 12, weight: .medium)
+                    .lineLimit(1)
+                if let found = map.slideWords[node.ref]?.excerpt(for: query) {
+                    (Text(found.isFromNotes ? "Notes: " : "") + Text(found.before)
+                        + Text(found.match).fontWeight(.semibold).foregroundColor(.primary) + Text(found.after))
+                        .zoomedSystemFont(size: 11)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(2)
+                        .multilineTextAlignment(.leading)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                if let region = map.namedRegion(around: node.ref) {
+                    Text(region)
+                        .zoomedSystemFont(size: 10.5)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                }
+            }
+            .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
+        }
+        .task(id: node.ref) {
+            guard picture == nil, let figure = map.figureCards[node.ref] else { return }
+            picture = await KnowledgeMapFigurePictures.shared.smallPicture(for: figure)
+        }
+    }
+}
+
 /// A notebook as a row: its book glyph, its name and how many cards it holds.
 struct KnowledgeMapNotebookRowLabel: View {
     let notebook: KnowledgeMapNotebook

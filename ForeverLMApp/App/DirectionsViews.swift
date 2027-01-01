@@ -431,8 +431,8 @@ private struct DirectionEvidenceRow: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
             Spacer(minLength: 0)
-            if librarySourceID != nil {
-                Text("In library")
+            if let librarySourceID {
+                Text(vm.lacksReadableCopy(librarySourceID) ? "PDF needed" : "In library")
                     .zoomedSystemFont(size: 10)
                     .foregroundStyle(.secondary)
             } else if evidence.openURL != nil {

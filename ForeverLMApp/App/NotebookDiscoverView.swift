@@ -452,7 +452,12 @@ private struct NotebookDiscoverRowView: View {
     private var holdingMark: some View {
         switch row.holding {
         case .new: EmptyView()
-        case .inLibrary: badge("In library", tint: .secondary)
+        case .inLibrary(let id):
+            if vm.lacksReadableCopy(id) {
+                badge("PDF needed", tint: .orange)
+            } else {
+                badge("In library", tint: .secondary)
+            }
         case .inNotebook: badge("In notebook", tint: .secondary)
         }
     }

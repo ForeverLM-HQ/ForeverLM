@@ -808,9 +808,10 @@ struct SourceReaderPanel: View {
 
     private func addPageToolbarState(for pageURL: URL) -> ReaderAddPageToolbarState {
         let pageKey = libraryPageKey(pageURL)
-        return ReaderAddPageToolbarState(
+        return vm.addPageToolbarState(
+            for: pageURL,
             isAdding: addingLibraryPageKey == pageKey,
-            isSaved: savedLibraryPageKeys.contains(pageKey)
+            isAdded: savedLibraryPageKeys.contains(pageKey)
                 || vm.livePageIsAdded(pageURL, in: windowState)
         )
     }
@@ -1500,6 +1501,10 @@ struct SourceReaderPanel: View {
         let state = addPageToolbarState(for: url)
         if state.opensSavedSource {
             openSavedSource(for: url)
+            return
+        }
+        if state == .missingPDF {
+            vm.choosePDF(forPageAt: url)
             return
         }
         vm.showToast(state.activationMessage)

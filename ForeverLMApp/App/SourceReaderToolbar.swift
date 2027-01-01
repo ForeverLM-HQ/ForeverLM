@@ -48,6 +48,11 @@ enum ReaderAddPageToolbarState: Equatable {
     case available
     case adding
     case saved
+    /// The library lists the page's paper and is still fetching its PDF.
+    case gettingPDF
+    /// The library lists the page's paper but has no PDF of it, a paywall most
+    /// often: there is nothing to view, only a file to bring.
+    case missingPDF
 
     init(isAdding: Bool, isSaved: Bool) {
         if isAdding {
@@ -64,6 +69,8 @@ enum ReaderAddPageToolbarState: Equatable {
         case .available: return "text.badge.plus"
         case .adding: return "hourglass"
         case .saved: return "checkmark"
+        case .gettingPDF: return "hourglass"
+        case .missingPDF: return "doc.badge.plus"
         }
     }
 
@@ -72,6 +79,8 @@ enum ReaderAddPageToolbarState: Equatable {
         case .available: return "Add to Library"
         case .adding: return "Adding…"
         case .saved: return "View in Library"
+        case .gettingPDF: return "Getting PDF…"
+        case .missingPDF: return "Add PDF"
         }
     }
 
@@ -80,6 +89,8 @@ enum ReaderAddPageToolbarState: Equatable {
         case .available: return "Add current page to Library"
         case .adding: return "Adding to Library"
         case .saved: return "Open the saved source in the Reader"
+        case .gettingPDF: return "Looking for this paper's PDF"
+        case .missingPDF: return "Your library has no PDF of this paper. Choose the file to add it."
         }
     }
 
@@ -88,7 +99,7 @@ enum ReaderAddPageToolbarState: Equatable {
     /// address — reads View in Sources, and the click opens that source in
     /// the Reader (`opensSavedSource`); the Reader's copy carries the notes,
     /// highlights and reading position the live page never will.
-    var isEnabled: Bool { self != .adding }
+    var isEnabled: Bool { self != .adding && self != .gettingPDF }
 
     /// Whether a click on this state opens the saved source instead of
     /// starting an import.
@@ -100,6 +111,46 @@ enum ReaderAddPageToolbarState: Equatable {
         switch self {
         case .available, .adding: return "Adding to Library…"
         case .saved: return "Already in Library"
+        case .gettingPDF: return "Getting the PDF…"
+        case .missingPDF: return "Choose the paper's PDF"
+        }
+    }
+}
+
+extension StudioViewModel {
+    /// The one answer every toolbar gives about the page on screen. View in
+    /// Library is only for a source that can be read here: a paper that is
+    /// listed without its PDF says so instead (product owner, 2027-01-01:
+    /// "only show view in library when we actually have it"). `isAdded` is
+    /// whether the page was added, `sourceID` the source it became where its
+    /// address does not name it.
+    func addPageToolbarState(
+        for url: URL,
+        sourceID: String? = nil,
+        isAdding: Bool,
+        isAdded: Bool
+    ) -> ReaderAddPageToolbarState {
+        let state = ReaderAddPageToolbarState(isAdding: isAdding, isSaved: isAdded)
+        guard state == .saved,
+              let id = sourceID ?? librarySourceID(forURL: url.absoluteString),
+              lacksReadableCopy(id) else { return state }
+        return hasActivePaperProcessingWork(id) && articlesById[id]?.state != .error ? .gettingPDF : .missingPDF
+    }
+
+    /// Add PDF: the learner picks the file for the listed paper on screen.
+    func choosePDF(forPageAt url: URL) {
+        guard let sourceID = librarySourceID(forURL: url.absoluteString) else { return }
+        Task {
+            let files = await FilePanel.open { panel in
+                panel.allowedContentTypes = [.pdf]
+                panel.message = "Select the PDF for this source"
+            }
+            guard let file = files.first else { return }
+            do {
+                try await attachDocumentPDF(to: sourceID, pdfURL: file)
+            } catch {
+                showToast("Could not attach PDF: \(error.localizedDescription)")
+            }
         }
     }
 }
