@@ -6,6 +6,7 @@ ForeverLM follows [semantic versioning](https://semver.org) against its public s
 
 ## Unreleased
 
+- **Your Substack likes can come in by themselves.** On the Mac, right-click the **Substack** tab, choose **Import My Likes…** and type your profile's name: the articles and Notes it likes are added, from the last 30 days on, and new ones about once an hour while you use ForeverLM. It is off until you turn it on. Substack has no official way to do this and its terms don't allow automatic reading, so it can stop working.
 - **The blue box around the open slide no longer covers its number** in a deck's list.
 - **On the iPhone and iPad, a deck with speaker notes opens with them showing** under the slide.
 - **The ForeverLM logo is on the opening screen of the iPhone and iPad app.** The screen shown while the app starts now names the logo itself instead of the app icon, which iOS may not draw there.

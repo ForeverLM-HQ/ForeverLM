@@ -347,6 +347,12 @@ extension StudioSidebar {
         ) {
             HiddenItemsPage(model: HiddenItemsModel.build(for: tab, vm: vm, in: windowState))
         }
+        .modifier(SubstackLikesAlert(
+            vm: vm,
+            isOwner: tab == .substack,
+            isPresented: $showSubstackLikesAlert,
+            profile: $substackLikesProfileText
+        ))
         .overlay {
             let isVisible = dragVisibility.isDragging
                 && !dragVisibility.draggedArticleIds.isEmpty
@@ -517,6 +523,30 @@ extension StudioSidebar {
                 Task { await vm.extractMissingArticleAuthors() }
             } label: {
                 Label("Extract Missing Authors", systemImage: "sparkles")
+            }
+            Divider()
+        }
+        if tab == .substack {
+            if let profile = vm.substackLikesProfile {
+                Button {
+                    Task { await vm.syncSubstackLikes(showResult: true) }
+                } label: {
+                    Label("Check @\(profile)'s Likes Now", systemImage: "arrow.clockwise")
+                }
+                if let failure = vm.substackLikesFailure {
+                    Text("Last check failed: \(failure)")
+                }
+                Button {
+                    Task { await vm.setSubstackLikesProfile(nil) }
+                } label: {
+                    Label("Stop Importing Likes", systemImage: "heart.slash")
+                }
+            } else {
+                Button {
+                    Task { @MainActor in showSubstackLikesAlert = true }
+                } label: {
+                    Label("Import My Likes…", systemImage: "heart")
+                }
             }
             Divider()
         }

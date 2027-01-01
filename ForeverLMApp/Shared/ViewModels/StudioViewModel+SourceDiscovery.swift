@@ -192,6 +192,7 @@ extension StudioViewModel {
         case googleDriveMeetings
         case browserReadingLists
         case applePodcasts
+        case substackLikes
 
         /// How long an event leaves this plugin alone after it last synced,
         /// on any path. A remote sync is a round of API calls (X pages its
@@ -216,6 +217,7 @@ extension StudioViewModel {
             // during a scan queues one trailing pass), so a bouncy scroll cannot stack it.
             case .browserReadingLists: return 0
             case .applePodcasts: return 30
+            case .substackLikes: return 60 * 60
             }
         }
 
@@ -230,7 +232,8 @@ extension StudioViewModel {
             // Read AI and local folder imports are pushed in, so refreshing
             // Meetings syncs Drive and leaves the rest alone.
             case .meetings?: return [.googleDriveMeetings]
-            case .articles?, .papers?, .substack?: return [.browserReadingLists]
+            case .articles?, .papers?: return [.browserReadingLists]
+            case .substack?: return [.browserReadingLists, .substackLikes]
             case .podcasts?: return [.applePodcasts]
             case .books?: return []
             }
@@ -289,6 +292,12 @@ extension StudioViewModel {
             markPluginsSyncing([.youtube])
             if !silent { loadingStep = "Syncing YouTube…" }
             await refreshYouTubeVideosOnSidebarRefresh()
+        }
+
+        if wanted.contains(.substackLikes), substackLikesProfile != nil {
+            markPluginsSyncing([.substackLikes])
+            if !silent { loadingStep = "Checking your Substack likes…" }
+            await syncSubstackLikes()
         }
 
         if wanted.contains(.googleDriveMeetings) {

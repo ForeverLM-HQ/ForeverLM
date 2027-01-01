@@ -1061,6 +1061,7 @@ The Setting record keys (§3.5.3): one record per key, account scope in Library 
 | `studio.applePodcastDiscoveryScope` | string | account | `set_app_setting` sources.apple_podcast_discovery_scope | Which Apple Podcasts episodes discovery reads. One of listened, downloadedOrListened, completed. |
 | `podcasts.youtubeFallbackShows` | array | account | `set_app_setting` sources.youtube_fallback_shows | Shows whose episodes are matched on YouTube when their feed has no transcript (strings). |
 | `sources.substackDomains` | array | account | `set_app_setting` sources.substack_domains | The Substack publications on domains of their own that hold an article of the library (strings, without www.). |
+| `sources.substackLikesProfile` | string | account | `set_app_setting` sources.substack_likes_profile | The handle of the Substack profile whose public likes the Mac imports; absent or empty imports none. |
 | `studio.courseOrder` | array | account | `set_app_setting` window.course_order | The Courses tab's order: one account-wide array of course ids (StudioViewModel.courseOrder), not a notebook's. |
 | `userCourseNames` | array | account | `set_app_setting` courses.user_names | Course group names the learner made (strings). |
 | `userMeetingGroupNames` | array | account | `set_app_setting` meetings.user_group_names | Meeting group names the learner made (strings). |

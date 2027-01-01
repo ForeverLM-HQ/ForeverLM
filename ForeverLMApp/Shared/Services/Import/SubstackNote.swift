@@ -38,7 +38,9 @@ struct SubstackNote: Equatable, Sendable {
     }
 
     /// Named as an X post is: who wrote it and how it opens.
-    var sourceTitle: String {
+    var sourceTitle: String { Self.title(handle: handle, authorName: authorName, text: text) }
+
+    static func title(handle: String, authorName: String, text: String) -> String {
         let flattened = text.split(whereSeparator: \.isWhitespace).joined(separator: " ")
         let opening = flattened.count > 80 ? String(flattened.prefix(80)) + "…" : flattened
         let label = handle.isEmpty ? authorName : "@\(handle)"
