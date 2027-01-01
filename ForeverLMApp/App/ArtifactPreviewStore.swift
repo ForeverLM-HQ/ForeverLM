@@ -735,15 +735,25 @@ final class KnowledgeMapFigurePictures {
     private init() {}
 
     nonisolated static func cacheKey(_ figure: KnowledgeMapFigureCard) -> String {
-        // v2: a slide without the margin its first photographs had. v3: a story's card as a slide.
-        "site-figure:\(figure.story == true ? "v3" : figure.recalls ? "v1" : "v2"):\(figure.artifactID):\(figure.version):\(figure.page)#\(figure.figureID)"
+        // v4 to v6: its sources written on it, where there was an icon.
+        key(figure, figure.story == true ? "v5" : figure.recalls ? "v6" : "v4")
+    }
+
+    /// Where the photograph from before that is kept.
+    nonisolated static func earlierKey(_ figure: KnowledgeMapFigureCard) -> String {
+        key(figure, figure.story == true ? "v3" : figure.recalls ? "v1" : "v2")
+    }
+
+    private nonisolated static func key(_ figure: KnowledgeMapFigureCard, _ made: String) -> String {
+        "site-figure:\(made):\(figure.artifactID):\(figure.version):\(figure.page)#\(figure.figureID)"
     }
 
     /// The photograph of each figure of `figures` as its page is now, by ref
     /// and no wider than `width` pixels, for those made before. Read off the
-    /// main actor, a few at once.
-    func readyPictures(for figures: [KnowledgeMapFigureCard], width: Int) async -> [String: KnowledgeMapFigurePicture] {
-        let keys = figures.map { ($0.ref, Self.cacheKey($0)) }
+    /// main actor, a few at once. With `earlier`, those from before their sources
+    /// were written on them (`earlierKey`), for a card to show until it has its new one.
+    func readyPictures(for figures: [KnowledgeMapFigureCard], width: Int, earlier: Bool = false) async -> [String: KnowledgeMapFigurePicture] {
+        let keys = figures.map { ($0.ref, earlier ? Self.earlierKey($0) : Self.cacheKey($0)) }
         return await Task.detached(priority: .userInitiated) {
             await withTaskGroup(of: [String: KnowledgeMapFigurePicture].self) { group in
                 let lanes = 4
@@ -834,8 +844,8 @@ final class KnowledgeMapFigurePictures {
     }
 
     /// The same when it was photographed before; nil otherwise.
-    func keptPicture(for figure: KnowledgeMapFigureCard, width: Int) async -> NSImage? {
-        guard let kept = await readyPictures(for: [figure], width: width)[figure.ref] else { return nil }
+    func keptPicture(for figure: KnowledgeMapFigureCard, width: Int, earlier: Bool = false) async -> NSImage? {
+        guard let kept = await readyPictures(for: [figure], width: width, earlier: earlier)[figure.ref] else { return nil }
         return await Task.detached(priority: .userInitiated) { ThumbnailDiskCache.decoded(kept.jpeg) }.value
     }
 

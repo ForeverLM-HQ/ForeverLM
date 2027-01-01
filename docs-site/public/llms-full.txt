@@ -791,7 +791,7 @@ those too: then only the chosen ones go in. Right-click the empty canvas for all
 
 A 16:9 slide from one of your sites is a card with nothing around it. Drag it to
 move it, chosen or not; click it once more to use what is on the slide, such as
-a button. **Sources**, in a slide's bottom right corner, opens on the first click.
+a button. A source in a slide's bottom right corner opens on the first click.
 
 The details of a card, a region or an arrow, and your note on why it is on this
 canvas, show when you ask for them: the **ⓘ** beside the tools, **I**, or **Show
@@ -828,7 +828,7 @@ place. The find field at the top (**⌘F**) finds the same.
 The **Slides** button among the canvas's tools searches your slides, and under
 **Decks** the slides of your talks, recordings and PDFs. Open a deck, click the
 slides you want, or **Choose All**, and press **Put on Canvas**. Each becomes a
-slide like any other on the canvas; its **Sources** icon plays the talk from
+slide like any other on the canvas; the small grey source in its corner plays the talk from
 that slide, or opens the PDF at that page. A slide you add twice is the same slide.
 
 #### Speaking to a canvas
@@ -7269,7 +7269,7 @@ ForeverLM follows [semantic versioning](https://semver.org) against its public s
 ## Unreleased
 
 - **Drag the line under a slide down as well as up.** In the slides of a talk, the line over what was said stopped at the foot of the slide; it now goes on down, until one line of the words is left. The speaker notes in a deck and on a canvas have a line to drag too. Double-click it for the usual size.
-- **A source on a slide is never cut off.** The small grey links are a little smaller, a talk goes by its speaker ("Picard 2024") and a long title by its first part. What does not fit on the line is behind "+1", and the list there shows each source whole.
+- **A slide always says its source in small grey letters, never cut off.** The book icon and its setting are gone, also in the pictures a canvas draws slides from: a slide changes the first time you look at it up close. The letters are a little smaller, a talk goes by its speaker ("Picard 2024") and a long title by its first part. What does not fit on the line is behind "+1", and the list there shows each source whole.
 - **Notes, an index and the like no longer count as chapters of an audiobook,** on the Mac, iPhone and iPad. A book with audio for all its real chapters now shows as complete, and **Generate Audiobook** and **Listen to Book** leave those parts out, as does listening on from chapter to chapter. Open one and press Listen to hear it.
 - **On the iPhone and iPad, a deck with speaker notes opens with them showing** under the slide.
 - **The ForeverLM logo is on the opening screen of the iPhone and iPad app.** The screen shown while the app starts now names the logo itself instead of the app icon, which iOS may not draw there.

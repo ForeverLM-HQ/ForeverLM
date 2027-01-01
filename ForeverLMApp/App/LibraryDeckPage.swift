@@ -987,8 +987,12 @@ struct LibraryDeckThumb: View {
                     image = ready
                     return
                 }
-                guard let figure = await LibraryDeckCard.figure(of: slide), !Task.isCancelled,
-                      let made = await KnowledgeMapFigurePictures.shared.smallPicture(for: figure) else { return }
+                guard let figure = await LibraryDeckCard.figure(of: slide), !Task.isCancelled else { return }
+                let pictures = KnowledgeMapFigurePictures.shared
+                // The one from before its sources were written on it, until the new one is made.
+                if image == nil, await pictures.keptPicture(for: figure, width: 480) == nil,
+                   let earlier = await pictures.keptPicture(for: figure, width: 480, earlier: true), !Task.isCancelled { image = earlier }
+                guard let made = await pictures.smallPicture(for: figure) else { return }
                 LibraryDeckPictures.keepSmall(made, of: slide)
                 if !Task.isCancelled { image = made }
             }

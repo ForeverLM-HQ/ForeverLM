@@ -92,16 +92,15 @@ struct LinkedPageTests {
         #expect(LocalSiteSchemeHandler.byteRange("items=0-1", length: 100) == nil)
     }
 
-    @Test("A slide's page is served with its sources as the learner chose, and no other file is changed")
+    @Test("A slide's page is served with the script that writes its sources on it, and no other file is changed")
     func slideSources() {
         let slide = Data("<figure data-canvas=\"A\"></figure>".utf8)
-        let served = SlideSourcesDisplay.page(slide, path: "index.html", style: .icon)
+        let served = SlideSourcesDisplay.page(slide, path: "index.html")
         #expect(served.starts(with: slide))
-        #expect(String(decoding: served, as: UTF8.self).hasSuffix("('icon')</script>"))
-        #expect(SlideSourcesDisplay.page(slide, path: "slide.js", style: .text) == slide)
+        #expect(String(decoding: served, as: UTF8.self).hasSuffix(")()</script>"))
+        #expect(SlideSourcesDisplay.page(slide, path: "slide.js") == slide)
         let site = Data("<h1>Home</h1>".utf8)
-        #expect(SlideSourcesDisplay.page(site, path: "index.html", style: .text) == site)
-        #expect(SlideSourcesStyle(stored: "gone") == .text)
+        #expect(SlideSourcesDisplay.page(site, path: "index.html") == site)
     }
 
     /// Sites are no longer put on the web (2026-10-10): a ForeverLM site is a

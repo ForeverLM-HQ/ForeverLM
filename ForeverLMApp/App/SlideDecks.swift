@@ -1,5 +1,6 @@
 import AppKit
 import ImageIO
+import JavaScriptCore
 import PDFKit
 
 // MARK: - The slide decks in the library
@@ -410,38 +411,38 @@ enum DeckSlidePage {
             let line = width * 0.0016
             context.fill(CGRect(x: box.minX * width, y: height - box.maxY * height, width: box.width * width, height: line))
         }
-        drawSources(in: context, width: width)
+        if let name = sourceName(inHTML: html) { drawSource(named: name, in: context, width: width) }
         return context.makeImage()
     }
 
-    /// The page's Sources icon in the corner, so the slide looks the same once
-    /// its page takes over from the picture.
-    private static func drawSources(in context: CGContext, width: CGFloat) {
-        let unit = width / 100
-        let button = CGRect(x: width - 3.8 * unit, y: unit, width: 2.8 * unit, height: 2.8 * unit)
-        context.setFillColor(red: 1, green: 1, blue: 1, alpha: 0.82)
-        context.fillEllipse(in: button)
-        context.setStrokeColor(red: 0.2, green: 0.2, blue: 0.2, alpha: 1)
-        context.setLineCap(.round)
-        // One link of the chain in the icon's 16 by 16, y down; the other is
-        // the same turned half round.
-        let link = CGMutablePath()
-        link.move(to: CGPoint(x: 6.6, y: 9.4))
-        link.addArc(center: CGPoint(x: 8.6, y: 7.44), radius: 2.8, startAngle: atan2(1.96, -2), endAngle: atan2(1.96, 2), clockwise: true)
-        link.addLine(to: CGPoint(x: 12.9, y: 7.1))
-        link.addArc(center: CGPoint(x: 10.9, y: 5.1), radius: 2.83, startAngle: .pi / 4, endAngle: -.pi * 3 / 4, clockwise: true)
-        link.addLine(to: CGPoint(x: 8, y: 4))
-        for turned in [false, true] {
-            context.saveGState()
-            context.translateBy(x: button.midX, y: button.midY)
-            context.scaleBy(x: unit / 10, y: turned ? unit / 10 : -unit / 10)
-            if turned { context.scaleBy(x: -1, y: 1) }
-            context.translateBy(x: -8, y: -8)
-            context.setLineWidth(1.6)
-            context.addPath(link)
-            context.strokePath()
-            context.restoreGState()
-        }
+    /// The source in the corner as the page shows it (`SlideSourcesDisplay`), so
+    /// the slide looks the same once its page takes over from the picture.
+    private static func drawSource(named name: String, in context: CGContext, width: CGFloat) {
+        let unit = width / 100, size = 1.1 * unit
+        let text = NSAttributedString(string: name, attributes: [
+            .font: NSFont.systemFont(ofSize: size),
+            .foregroundColor: NSColor(srgbRed: 107 / 255, green: 117 / 255, blue: 123 / 255, alpha: 1),
+        ])
+        let line = CTLineCreateWithAttributedString(text)
+        var ascent: CGFloat = 0, descent: CGFloat = 0
+        let wide = CGFloat(CTLineGetTypographicBounds(line, &ascent, &descent, nil))
+        let box = CGRect(x: width - 1.4 * unit - wide - 0.8 * size, y: 0.5 * unit, width: wide + 0.8 * size, height: 1.6 * size)
+        context.setFillColor(red: 1, green: 1, blue: 1, alpha: 0.8)
+        context.addPath(CGPath(roundedRect: box, cornerWidth: 0.4 * size, cornerHeight: 0.4 * size, transform: nil))
+        context.fillPath()
+        context.textMatrix = .identity
+        context.textPosition = CGPoint(x: box.minX + 0.4 * size, y: box.midY - (ascent - descent) / 2)
+        CTLineDraw(line, context)
+    }
+
+    /// What the page calls its deck: the same script's answer.
+    static func sourceName(inHTML html: String) -> String? {
+        guard let from = html.range(of: " hidden><p>"),
+              let to = html.range(of: "</p>", range: from.upperBound..<html.endIndex),
+              let context = JSContext() else { return nil }
+        context.evaluateScript(SlideSourcesDisplay.names)
+        let name = context.objectForKeyedSubscript("cite")?.call(withArguments: [unescaped(String(html[from.upperBound..<to.lowerBound]))])?.toString()
+        return name.flatMap { $0.isEmpty || $0 == "undefined" ? nil : $0 }
     }
 
     /// The deck's slide a page was made from; nil for any other slide.

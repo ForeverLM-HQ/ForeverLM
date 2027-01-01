@@ -7,7 +7,7 @@ ForeverLM follows [semantic versioning](https://semver.org) against its public s
 ## Unreleased
 
 - **Drag the line under a slide down as well as up.** In the slides of a talk, the line over what was said stopped at the foot of the slide; it now goes on down, until one line of the words is left. The speaker notes in a deck and on a canvas have a line to drag too. Double-click it for the usual size.
-- **A source on a slide is never cut off.** The small grey links are a little smaller, a talk goes by its speaker ("Picard 2024") and a long title by its first part. What does not fit on the line is behind "+1", and the list there shows each source whole.
+- **A slide always says its source in small grey letters, never cut off.** The book icon and its setting are gone, also in the pictures a canvas draws slides from: a slide changes the first time you look at it up close. The letters are a little smaller, a talk goes by its speaker ("Picard 2024") and a long title by its first part. What does not fit on the line is behind "+1", and the list there shows each source whole.
 - **Notes, an index and the like no longer count as chapters of an audiobook,** on the Mac, iPhone and iPad. A book with audio for all its real chapters now shows as complete, and **Generate Audiobook** and **Listen to Book** leave those parts out, as does listening on from chapter to chapter. Open one and press Listen to hear it.
 - **On the iPhone and iPad, a deck with speaker notes opens with them showing** under the slide.
 - **The ForeverLM logo is on the opening screen of the iPhone and iPad app.** The screen shown while the app starts now names the logo itself instead of the app icon, which iOS may not draw there.
