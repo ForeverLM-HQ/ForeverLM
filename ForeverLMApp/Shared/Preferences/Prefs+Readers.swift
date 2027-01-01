@@ -35,6 +35,8 @@ extension Prefs {
         static let meetingTranscriptHidden = DeviceKey<Bool>("reader.meetingTranscriptHidden", default: false, reason: "view state: whether this Mac's meeting reader hides the transcript")
         static let youtubeSlidesBesideVideo = DeviceKey<Bool>("reader.youtubeSlidesBesideVideo", default: true, reason: "view state: whether this Mac's video reader shows the talk's slides beside the player")
         static let slideNotesShown = DeviceKey<Bool>("slides.notesShown", default: true, reason: "view state: whether this Mac's deck page shows the speaker notes under the slide")
+        static let slideNotesFraction = DeviceKey<Double>("slides.notesFraction", default: 0, reason: "how this Mac's window divides a deck's slide and its speaker notes")
+        static let canvasSlideNotesHeight = DeviceKey<Double>("slides.canvasNotesHeight", default: 120, reason: "absolute pixels, display-dependent")
         static let canvasSlideNotesShown = DeviceKey<Bool>("slides.canvasNotesShown", default: false, reason: "view state: whether this Mac's canvases show the speaker notes of the selected slide")
         /// What the reader folded in each doc (`ArtifactOutlineFolds`): how one
         /// reader left a doc on one screen, keyed by doc id.
@@ -82,6 +84,8 @@ extension Prefs {
             youtubeSlidesBesideVideo.erased,
             slideNotesShown.erased,
             canvasSlideNotesShown.erased,
+            slideNotesFraction.erased,
+            canvasSlideNotesHeight.erased,
             youtubeVideoPaneFraction.erased,
             youtubeVideoPaneWidthFraction.erased,
             meetingVideoPaneFraction.erased,

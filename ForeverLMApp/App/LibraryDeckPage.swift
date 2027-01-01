@@ -45,6 +45,11 @@ struct LibraryDeckPage: View {
     /// The speaker notes under the slide, shown or not in this window.
     @WindowStorage(Prefs.Readers.slideNotesShown) private var showsNotes
     @FocusState private var notesFocused: Bool
+    /// The notes' share of the page, as the learner dragged the line over them;
+    /// 0 is the usual size. Dragged as the room over them, as a talk's is.
+    @PreferenceStorage(Prefs.Readers.slideNotesFraction) private var notesFraction
+    @State private var draggedRoom: CGFloat?
+    @State private var dragStart: CGFloat?
 
     private static let listWidth: CGFloat = 232
     /// Under this the slide needs the whole pane.
@@ -83,13 +88,13 @@ struct LibraryDeckPage: View {
                         VStack(spacing: 0) {
                             stage(rows, index: index)
                             if showsNotes, quizzedID != rows[index].id {
-                                Divider()
+                                notesResizeHandle(in: space.size.height)
                                 SlideNotesEditor(
                                     slideID: rows[index].id, isEditable: !deck.isTrashed && !vm.isActiveLibraryReadOnly,
                                     focus: $notesFocused, done: { keysFocused = true }
                                 )
                                 .id(rows[index].id)
-                                .frame(height: min(max(space.size.height * 0.24, 96), 220))
+                                .frame(height: notesHeight(in: space.size.height))
                             }
                         }
                     }
@@ -148,6 +153,33 @@ struct LibraryDeckPage: View {
         .sheet(item: $linkingTalk) { SlideTalkSheet(ask: $0) }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("space.deck.\(deck.id)")
+    }
+
+    // MARK: The notes' size
+
+    private func notesHeight(in length: CGFloat) -> CGFloat {
+        if let draggedRoom { return length - draggedRoom }
+        guard notesFraction > 0 else { return min(max(length * 0.24, 96), 220) }
+        return length - Self.roomOverNotes(length * (1 - CGFloat(notesFraction)), in: length)
+    }
+
+    /// Never so much that no line of the notes is left, nor so little that the
+    /// slide is gone.
+    static func roomOverNotes(_ room: CGFloat, in length: CGFloat) -> CGFloat {
+        max(min(max(room, 160), length - 48), 0)
+    }
+
+    private func notesResizeHandle(in length: CGFloat) -> some View {
+        VideoStackedResizeHandle(
+            paneLength: length,
+            dragged: $draggedRoom,
+            dragStart: $dragStart,
+            current: { length - notesHeight(in: length) },
+            clamp: { Self.roomOverNotes($0, in: length) },
+            onReset: { notesFraction = 0 },
+            onCommit: { notesFraction = 1 - $0 }
+        )
+        .help("Drag to give the slide or its notes more room. Double-click for the usual size.")
     }
 
     // MARK: Head
