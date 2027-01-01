@@ -433,8 +433,12 @@ enum StudioItemDragPayload {
 /// its own.
 @MainActor
 enum StudioPressedPane {
-    private(set) static var id: UUID?
+    private(set) static var id: UUID? {
+        didSet { if id != oldValue { for view in overlays.allObjects { view.registerTypes() } } }
+    }
     private static var pressedAt: TimeInterval?
+    /// The destinations over the panes, which follow where the press was.
+    fileprivate static let overlays = NSHashTable<StudioPaneReplaceDropView>.weakObjects()
 
     static func note(_ event: NSEvent, isIn paneID: UUID?) { note(at: event.timestamp, isIn: paneID) }
 
@@ -609,13 +613,11 @@ struct StudioPaneReplaceDropTarget: NSViewRepresentable {
 final class StudioPaneReplaceDropView: NSView {
     var onTargeted: (CGFloat?) -> Void = { _ in }
     var onDrop: (StudioPaneDropDestination, CGFloat) -> Void = { _, _ in }
-    var paneID: UUID?
+    var paneID: UUID? {
+        didSet { if paneID != oldValue { registerTypes() } }
+    }
     var takesContent = false {
-        didSet {
-            guard takesContent != oldValue else { return }
-            unregisterDraggedTypes()
-            registerTypes()
-        }
+        didSet { if takesContent != oldValue { registerTypes() } }
     }
     private var targetedAt: CGFloat?
 
@@ -627,19 +629,29 @@ final class StudioPaneReplaceDropView: NSView {
 
     override init(frame frameRect: NSRect) {
         super.init(frame: frameRect)
+        StudioPressedPane.overlays.add(self)
         registerTypes()
     }
 
     required init?(coder: NSCoder) {
         super.init(coder: coder)
+        StudioPressedPane.overlays.add(self)
         registerTypes()
     }
 
-    private func registerTypes() {
+    /// A thing picked up in this pane is none of this view's business, and it
+    /// must not be registered for it: AppKit gives a drag to the topmost view
+    /// registered for it, and one that declines can still keep it from the
+    /// views under it, such as a deck's own list that reorders its slides
+    /// (product owner, 2027-01-01: "let me also drag to reorder slides"). The
+    /// press comes before the drag, so this is settled when the drag begins.
+    fileprivate func registerTypes() {
+        let isOwn = paneID != nil && StudioPressedPane.id == paneID
+        let things = [StudioItemDragPayload.pasteboardType] + (takesContent ? StudioItemDragPayload.contentPasteboardTypes : [])
+        unregisterDraggedTypes()
         registerForDraggedTypes([
             StudioCenterTabDragPayload.pasteboardType, Self.shortcutType, NotebookOutputDragPayload.pasteboardType,
-            StudioItemDragPayload.pasteboardType,
-        ] + (takesContent ? StudioItemDragPayload.contentPasteboardTypes : []))
+        ] + (isOwn ? [] : things))
     }
 
     /// What `pasteboard` opens here: a pane or a place, as `destination(on:)`
