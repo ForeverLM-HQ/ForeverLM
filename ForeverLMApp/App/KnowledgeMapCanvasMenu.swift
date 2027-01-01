@@ -147,6 +147,9 @@ struct KnowledgeMapCanvasMenu {
             ]))
         }
         menu.addItem(item("Show Details") { model.showsDetails = true })
+        if refs.count == 1, vm.notedSlideID(ofCard: refs[0]) != nil {
+            menu.addItem(item("Show Speaker Notes") { model.notesRequests += 1 })
+        }
         menu.addItem(item("Ask in Chat") { vm.requestChatAboutKnowledgeMapSelection(refs) })
         menu.addItem(item("Add to Chat") { vm.addKnowledgeMapCardsToChat(refs, in: windowState) })
         menu.addItem(submenu("Ask", CanvasAskTool.allCases.map { tool in

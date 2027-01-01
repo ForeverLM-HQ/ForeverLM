@@ -402,6 +402,14 @@ struct CrossWindowStudioDropTests {
         #expect(window.spaceDestinationKey == SpaceDestination.deck("deck-1").key)
         #expect(vm.browserOpenRequest == nil)
 
+        // Double-clicked on a canvas, and opened beside it.
+        window.deckSlideAsk = nil
+        await vm.openKnowledgeMapItem("slide:s1", in: window)
+        #expect(window.deckSlideAsk == .init(deckID: "deck-1", slideID: "s1"))
+        await vm.openKnowledgeMapItemBeside("slide:\(loose)", in: window)
+        #expect(window.spaceDestinationKey == SpaceDestination.deck(alone).key)
+        #expect(vm.browserOpenRequest == nil)
+
         // A picture beside the slide's page is no slide, nor is another site.
         #expect(!vm.openAppLink(LocalSiteWebAddress.url(artifactID: loose).appendingPathComponent("scan.webp"), in: window))
         #expect(!vm.openAppLink(try #require(URL(string: "https://foreverlm.com/docs/studio")), in: window))

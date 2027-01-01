@@ -449,14 +449,16 @@ opens in a new tab beside the talk's, and the slides stay on the slide you click
 next paper takes the same tab. A line that names no journal or year, or that
 fits more than one paper, stays plain text.
 
-For what you want to say with a slide, click the note button at the top of the
-deck (**Speaker Notes**) and type under the slide. The notes are saved as
-you write and stay with the slide, in every deck and on every canvas; there,
-select the slide and open the details. They are never drawn on the slide.
+For what you want to say with a slide, type in the speaker notes under it. They
+are there wherever a slide opens, and the note button at the top (**Speaker
+Notes**) hides them. On a canvas, click the note button among the tools, or
+right-click a slide and choose **Show Speaker Notes**, for the notes of the slide
+you select. The notes are saved as you write and stay with the slide, in every
+deck and on every canvas. They are never drawn on the slide.
 **PowerPoint…** puts them in the file's own speaker notes, which Keynote and
 Google Slides read too; an HTML file leaves them out. An assistant can write them
-for you: ask for speaker notes for the deck. On the iPhone, the same button in an
-open deck shows them under the slide.
+for you: ask for speaker notes for the deck. On the iPhone, a deck that
+has notes shows them under the slide, and the same button hides them.
 
 Your concept cards are in decks too: a set is a deck, a set that opens from a
 card is under that card with its name over it, and cards in no set are together

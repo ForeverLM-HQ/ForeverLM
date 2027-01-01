@@ -313,7 +313,8 @@ struct MobileDeckPlayer: View {
     /// Follows a link on a slide, once the player is closed.
     let follow: (URL) -> Void
     @State private var index: Int
-    @State private var showsNotes = false
+    /// From the start in a deck with notes: under an upright slide there is room.
+    @State private var showsNotes: Bool
     @Environment(\.dismiss) private var dismiss
     @Environment(\.verticalSizeClass) private var verticalSizeClass
 
@@ -321,6 +322,7 @@ struct MobileDeckPlayer: View {
         slides = showing.slides
         talks = showing.talks
         notes = showing.notes
+        _showsNotes = State(initialValue: !showing.notes.isEmpty)
         self.follow = follow
         _index = State(initialValue: showing.index)
     }

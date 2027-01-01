@@ -57,6 +57,8 @@ extension StudioViewModel {
             requestReaderPassage(nil, page: knowledgeMap(in: windowState).layout.placements[ref]?.page, for: canonicalSourceID(item.id), in: windowState)
         } else if item.kind == .doc {
             revealArtifact(item.id, in: windowState, beside: .knowledgeMap)
+        } else if item.kind == .slide, showSlideOrDeck(item.id, in: windowState, beside: .knowledgeMap) {
+            return
         } else if item.kind == .figure || item.kind == .slide {
             openKnowledgeMapFigure(ref, in: windowState, beside: true)
         } else if item.kind == .idea {
