@@ -46,11 +46,15 @@ struct DeckSlide: Identifiable, Equatable, Sendable {
     /// canvas carries it, so choosing it again finds the same one.
     var key: String {
         switch place {
-        case .frame(let frame):
-            return frame.timeSeconds.map { "\(sourceID)#t=\(Int($0))" } ?? "\(sourceID)#slide=\(frame.index)"
+        case .frame(let frame): return Self.key(of: frame, in: sourceID)
         case .page(let page, _): return "\(sourceID)#page=\(page)"
         case .figure(let label, _, _, _): return "\(sourceID)#figure=\(label.lowercased())"
         }
+    }
+
+    /// The same for a talk's frame.
+    static func key(of frame: YouTubeSlideFrameContext, in sourceID: String) -> String {
+        frame.timeSeconds.map { "\(sourceID)#t=\(Int($0))" } ?? "\(sourceID)#slide=\(frame.index)"
     }
 
     var id: String { key }
@@ -666,19 +670,7 @@ extension StudioViewModel {
         try await reloadSlides()
         let sources = Set(chosen.map { $0.slide.sourceID })
         let candidates = slides.filter { !sources.isDisjoint(with: $0.sourceIDs) || known.contains($0.id.lowercased()) }.map(\.id)
-        let root = URL(fileURLWithPath: StorageService.libraryRootPath, isDirectory: true)
-        var made: [String: String] = await Task.detached(priority: .userInitiated) {
-            var made: [String: String] = [:]
-            for id in candidates {
-                let page = root
-                    .appendingPathComponent("Artifacts", isDirectory: true)
-                    .appendingPathComponent(id, isDirectory: true)
-                    .appendingPathComponent(KnowledgeStore.localSiteFolderName, isDirectory: true)
-                    .appendingPathComponent(SiteFilePath.entryFile)
-                if let html = try? String(contentsOf: page, encoding: .utf8), let key = DeckSlidePage.key(inHTML: html) { made[key] = id }
-            }
-            return made
-        }.value
+        var made = Dictionary(await slidesFromDecks(among: candidates).map { ($0.key, $0.id) }, uniquingKeysWith: { _, last in last })
 
         // Frames taken on another Mac are captured again before they are used.
         let fresh = chosen.map { $0.slide }.filter { made[$0.key] == nil }
@@ -692,6 +684,7 @@ extension StudioViewModel {
 
         var refs: [String] = []
         var new = 0
+        var said: [String: [String: String]] = [:]
         for (index, (slide, deck)) in chosen.enumerated() {
             if let id = made[slide.key] {
                 refs.append(KnowledgeMap.slideRef(id))
@@ -715,7 +708,130 @@ extension StudioViewModel {
             )
             made[slide.key] = record.id
             refs.append(KnowledgeMap.slideRef(record.id))
+            if case .frame = slide.place {
+                if said[slide.sourceID] == nil { said[slide.sourceID] = await spokenNotes(ofTalk: slide.sourceID) }
+                if let text = said[slide.sourceID]?[slide.key], slideNotes.text(of: record.id) == nil { setSlideNotes(text, of: record.id) }
+            }
         }
         return (refs, chosen.count)
+    }
+
+    /// Those of `ids` that were made from a slide of a talk, recording or PDF, each with that slide's key.
+    private func slidesFromDecks(among ids: [String]) async -> [(key: String, id: String)] {
+        let root = URL(fileURLWithPath: StorageService.libraryRootPath, isDirectory: true)
+        return await Task.detached(priority: .userInitiated) {
+            ids.compactMap { id -> (key: String, id: String)? in
+                let page = root
+                    .appendingPathComponent("Artifacts", isDirectory: true)
+                    .appendingPathComponent(id, isDirectory: true)
+                    .appendingPathComponent(KnowledgeStore.localSiteFolderName, isDirectory: true)
+                    .appendingPathComponent(SiteFilePath.entryFile)
+                guard let html = try? String(contentsOf: page, encoding: .utf8), let key = DeckSlidePage.key(inHTML: html) else { return nil }
+                return (key, id)
+            }
+        }.value
+    }
+}
+
+// MARK: - What was said over a talk's slide, as its speaker notes
+
+/// A slide taken from a talk starts with what the speaker said over it as its
+/// notes ("for some of those talks we should have the speaker notes from the
+/// YouTube recordings", product owner, 2027-01-01): under the talk's name and
+/// time, its points where the talk has them, else its sentences. Only YouTube
+/// talks: what was said in a meeting does not go into a deck that is shown or
+/// exported. Notes somebody wrote are never changed.
+enum TalkSlideNotes {
+    /// The notes of each slide a talk shows, by the slide's key in `DeckSlide`.
+    static func notes(inContent content: String, talkID: String, title: String) -> [String: String] {
+        let read = YouTubeSlideContentParser.parse(content)
+        let slides = read.displaySlides
+        guard !slides.isEmpty else { return [:] }
+        let speech = SlideSpeech(slides: slides, transcript: read.transcriptContent)
+        let points = speech.points(read.points)
+        var notes: [String: String] = [:]
+        for slide in slides {
+            let said = points[slide.index] ?? SpokenWords.points(in: speech.words[slide.index] ?? "").map { SpokenPoint(level: 0, text: $0) }
+            let start = speech.stretches.first { $0.slide == slide.index }?.start ?? slide.timeSeconds
+            notes[DeckSlide.key(of: slide, in: talkID)] = text(said, talk: title, at: start)
+        }
+        return notes
+    }
+
+    /// Plain text, as notes are: a point a line, what supports it set in under it.
+    static func text(_ said: [SpokenPoint], talk: String, at seconds: Double?) -> String? {
+        guard !said.isEmpty else { return nil }
+        let lines = said.map { point in
+            point.level == 0 ? "\u{2022} " + point.text : String(repeating: "    ", count: point.level) + "\u{2013} " + point.text
+        }
+        let time = seconds.map { ", at " + VideoQuizPlanning.timestamp($0) } ?? ""
+        return SlideNotes.cleaned("From the talk \u{201C}\(talk)\u{201D}\(time):\n\n" + lines.joined(separator: "\n"))
+    }
+
+    @MainActor fileprivate static var pass: Task<Void, Never>?
+}
+
+extension StudioViewModel {
+    /// What was said over each slide of a YouTube talk, by the slide's key; none for any other source.
+    private func spokenNotes(ofTalk sourceID: String, content: String? = nil) async -> [String: String] {
+        guard let article = articles.first(where: { $0.id == sourceID }), article.sourceType != .meeting,
+              YouTubeTranscriptService.isYouTubeURL(article.url) else { return [:] }
+        var text = content
+        if text == nil { text = await storage.loadSourceContent(sourceID) }
+        guard let text else { return [:] }
+        let title = displayTitle(for: article)
+        return await Task.detached(priority: .utility) {
+            TalkSlideNotes.notes(inContent: text, talkID: sourceID, title: title)
+        }.value
+    }
+
+    /// A talk was written as points: its slides in the library get them in place of
+    /// what the app wrote before. Notes that say anything else stay.
+    func updateSpokenNotes(ofTalk sourceID: String, from before: String, to after: String) async {
+        guard activeTeamID == nil, (try? await reloadSlides()) != nil else { return }
+        let made = await slidesFromDecks(among: slides.filter { $0.sourceIDs.contains(sourceID) }.map(\.id))
+        guard !made.isEmpty else { return }
+        let old = await spokenNotes(ofTalk: sourceID, content: before), new = await spokenNotes(ofTalk: sourceID, content: after)
+        refreshLibraryDecksFromRows()
+        for (key, id) in made {
+            if let text = new[key], slideNotes.text(of: id) == old[key] { setSlideNotes(text, of: id) }
+        }
+    }
+
+    /// Once: the slides taken from talks before the app wrote their notes get them,
+    /// where they have none.
+    func writeSpokenNotesSoon() {
+        guard !ForeverLMRuntimeIdentity.isTestHost, TalkSlideNotes.pass == nil, !LibraryDeckRows.wroteSpokenNotes else { return }
+        TalkSlideNotes.pass = Task(priority: .utility) { [weak self] in
+            while !Task.isCancelled {
+                guard let self, await !self.writeSpokenNotes() else { return }
+                guard (try? await Task.sleep(for: .seconds(60))) != nil else { return }
+            }
+        }
+    }
+
+    /// False when the library is not all here yet, to try again later.
+    private func writeSpokenNotes() async -> Bool {
+        guard activeTeamID == nil, screenRecordScope == nil, !ScreenRecordMode.isEffective, hasCompletedInitialQueueLoad else { return false }
+        // Notes written on another device have to be here before a slide counts as having none.
+        if let session = MacSyncSession.current {
+            let phase = await session.snapshot().phase
+            guard phase == .upToDate || phase == .noAccount else { return false }
+        }
+        guard !LibraryDeckRows.wroteSpokenNotes else { return true }
+        guard (try? await reloadSlides()) != nil else { return false }
+        let talks = Set(articles.filter { $0.sourceType != .meeting && YouTubeTranscriptService.isYouTubeURL($0.url) }.map(\.id))
+        let bySource = Dictionary(grouping: slides.filter { $0.sourceIDs.count == 1 && talks.contains($0.sourceIDs[0]) }, by: { $0.sourceIDs[0] })
+        for (sourceID, slides) in bySource {
+            let made = await slidesFromDecks(among: slides.map(\.id))
+            guard !made.isEmpty else { continue }
+            let said = await spokenNotes(ofTalk: sourceID)
+            refreshLibraryDecksFromRows()
+            for (key, id) in made {
+                if let text = said[key], slideNotes.text(of: id) == nil { setSlideNotes(text, of: id) }
+            }
+        }
+        LibraryDeckRows.wroteSpokenNotes = true
+        return true
     }
 }

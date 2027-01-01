@@ -454,7 +454,10 @@ are there wherever a slide opens, and the note button at the top (**Speaker
 Notes**) hides them. On a canvas, click the note button among the tools, or
 right-click a slide and choose **Show Speaker Notes**, for the notes of the slide
 you select. The notes are saved as you write and stay with the slide, in every
-deck and on every canvas. They are never drawn on the slide.
+deck and on every canvas. They are never drawn on the slide. A slide you take from
+a YouTube talk starts with what the speaker said over it, under the talk's name and
+the time; change it or clear it as you like. ForeverLM doesn't do this for meeting
+recordings.
 **PowerPoint…** puts them in the file's own speaker notes, which Keynote and
 Google Slides read too; an HTML file leaves them out. An assistant can write them
 for you: ask for speaker notes for the deck. On the iPhone, a deck that

@@ -44,6 +44,17 @@ enum LibraryDeckRows {
         )
     }
 
+    /// Whether the slides taken from talks earlier have got their notes (`TalkSlideNotes`).
+    static var wroteSpokenNotes: Bool {
+        get { PageSpaceRows.storedRows(of: Prefs.Families.slideDeck, in: defaults)[Prefs.Families.slideDeck.prefix + "talkNotes"] != nil }
+        set {
+            PageSpaceRows.writeRow(
+                newValue ? "written" : nil, for: Prefs.Families.slideDeck.key("talkNotes"),
+                override: PageSpaceRows.overrideDefaults?.defaults
+            )
+        }
+    }
+
     /// The concept cards that were moved into decks (`ConceptDeckMove`).
     static var movedConcepts: ConceptDeckMove.Moved {
         get { ConceptDeckMove.Moved(rowValue: PageSpaceRows.storedRows(of: Prefs.Families.slideDeck, in: defaults)[ConceptDeckMove.Moved.key]) }
