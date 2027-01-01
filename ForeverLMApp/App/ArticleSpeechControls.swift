@@ -484,7 +484,14 @@ struct StudioAudiobookPlayer: View {
 /// opens the source) with Settings and Stop beside it, a full-width scrubber,
 /// then one row of plain buttons — speed, transport, sleep timer.
 /// The title row also opens a paper's section index when available.
+/// Each row is a grid: one button size a row (`headerSide`, `controlSide`),
+/// the title row's centred on the title's first line, the other's spread
+/// evenly with Play in the middle (product owner, 2027-01-01: "looks weird
+/// right; this spacing").
 private struct ArticleSpeechMiniPlayer: View {
+    static let headerSide: CGFloat = 28
+    private static let controlSide: CGFloat = 36
+
     @ObservedObject var speech: ArticleSpeechService
     let sourceID: String
     let previousChapterID: String?
@@ -495,15 +502,16 @@ private struct ArticleSpeechMiniPlayer: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            HStack(alignment: .top, spacing: 6) {
+            HStack(alignment: .top, spacing: 0) {
                 Button(action: openSource) {
                     nowPlayingTitle
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.hoverWash(cornerRadius: 6, inset: -4))
                 .help("Open the source")
-
-                Spacer(minLength: 8)
+                // The first line's middle on the buttons' middle.
+                .padding(.top, 6)
+                .padding(.trailing, 8)
 
                 if speech.canSeek && !speech.narrationSections.isEmpty {
                     ArticleSpeechSectionsMenu(speech: speech)
@@ -519,21 +527,16 @@ private struct ArticleSpeechMiniPlayer: View {
             progress
 
             if speech.preparingArticleID == nil && !speech.isWaitingForFirstChunk {
-                ZStack {
-                    transport
-                    HStack {
-                        speedButton
-                        Spacer(minLength: 0)
-                        sleepTimerButton
-                    }
-                }
+                controls
             }
 
             if let notice = speech.languageNotice, notice.sourceID == sourceID {
                 languageNotice(notice)
             }
         }
-        .padding(16)
+        .padding(.horizontal, 16)
+        .padding(.top, 10)
+        .padding(.bottom, 12)
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("studio.audiobookPlayer")
     }
@@ -557,52 +560,54 @@ private struct ArticleSpeechMiniPlayer: View {
         }
     }
 
-    private var transport: some View {
-        HStack(spacing: 14) {
+    private var controls: some View {
+        // As wide at one end as at the other, so Play stays in the middle
+        // when the sleep timer shows the time left.
+        let endWidth: CGFloat = speech.sleepTimerRemaining == nil ? 44 : 64
+        return HStack(spacing: 0) {
+            speedButton
+                .frame(width: endWidth, alignment: .leading)
+            Spacer(minLength: 0)
+
             // Chapter skips only where there are chapters: an article has
             // none, and two disabled buttons only crowd the row.
             if hasChapters {
-                chapterButton(
-                    systemImage: "backward.end.fill",
-                    help: "Previous chapter",
-                    isEnabled: previousChapterID != nil,
-                    action: playPreviousChapter
-                )
+                controlButton(systemImage: "backward.end.fill", size: 14, help: "Previous chapter", action: playPreviousChapter)
+                    .disabled(previousChapterID == nil)
+                Spacer(minLength: 0)
             }
 
-            transportButton(systemImage: "gobackward.15", help: "Back 15 seconds") {
+            controlButton(systemImage: "gobackward.15", help: "Back 15 seconds") {
                 speech.skipBackward()
             }
             .disabled(!speech.canSeek)
+            Spacer(minLength: 0)
 
-            Button {
+            controlButton(
+                systemImage: speech.isPaused ? "play.fill" : "pause.fill",
+                size: 20,
+                help: speech.isPaused ? "Play" : "Pause"
+            ) {
                 speech.pauseOrResume()
-            } label: {
-                Image(systemName: speech.isPaused ? "play.fill" : "pause.fill")
-                    .font(.system(size: 22, weight: .regular))
-                    .frame(width: 40, height: 40)
-                    .contentShape(Circle())
             }
-            .buttonStyle(.hoverWash(in: Circle(), inset: 0))
             .disabled(!speech.isPlaying)
-            .help(speech.isPaused ? "Play" : "Pause")
-            .accessibilityLabel(speech.isPaused ? "Play" : "Pause")
+            Spacer(minLength: 0)
 
-            transportButton(systemImage: "goforward.15", help: "Forward 15 seconds") {
+            controlButton(systemImage: "goforward.15", help: "Forward 15 seconds") {
                 speech.skipForward()
             }
             .disabled(!speech.canSeek)
+            Spacer(minLength: 0)
 
             if hasChapters {
-                chapterButton(
-                    systemImage: "forward.end.fill",
-                    help: "Next chapter",
-                    isEnabled: nextChapterID != nil,
-                    action: playNextChapter
-                )
+                controlButton(systemImage: "forward.end.fill", size: 14, help: "Next chapter", action: playNextChapter)
+                    .disabled(nextChapterID == nil)
+                Spacer(minLength: 0)
             }
+
+            sleepTimerButton
+                .frame(width: endWidth, alignment: .trailing)
         }
-        .frame(maxWidth: .infinity)
     }
 
     /// One click, the next speed (0.75× to 3×, then round again).
@@ -611,8 +616,9 @@ private struct ArticleSpeechMiniPlayer: View {
             speech.cycleSpeed()
         } label: {
             Text(MacArticleSpeechSpeed.label(for: speech.speed))
-                .font(.callout.monospacedDigit().weight(.medium))
-                .frame(minWidth: 38, minHeight: 28)
+                .font(.body.monospacedDigit().weight(.medium))
+                .lineLimit(1)
+                .frame(width: 44, height: Self.controlSide)
         }
         .buttonStyle(.hoverWash(in: Capsule(), inset: 0))
         .help("Playback speed")
@@ -632,14 +638,15 @@ private struct ArticleSpeechMiniPlayer: View {
         } label: {
             HStack(spacing: 4) {
                 Image(systemName: remaining == nil ? "moon.zzz" : "moon.zzz.fill")
+                    .font(.system(size: 15))
                 if let remaining {
                     Text(MacArticleSpeechSleepTimer.remainingLabel(for: remaining))
                         .font(.caption.monospacedDigit())
                 }
             }
             .foregroundStyle(remaining == nil ? Color.primary : Color.accentColor)
-            .padding(.horizontal, 8)
-            .frame(minWidth: 38, minHeight: 28)
+            .lineLimit(1)
+            .frame(width: remaining == nil ? 44 : 64, height: Self.controlSide)
         }
         .buttonStyle(.hoverWash(in: Capsule(), inset: 0))
         .help(remaining == nil
@@ -651,9 +658,9 @@ private struct ArticleSpeechMiniPlayer: View {
     private func headerButton(systemImage: String, help: String, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Image(systemName: systemImage)
-                .font(.system(size: 12, weight: .medium))
+                .font(.system(size: 13, weight: .medium))
                 .foregroundStyle(.secondary)
-                .frame(width: 24, height: 24)
+                .frame(width: Self.headerSide, height: Self.headerSide)
                 .contentShape(Circle())
         }
         .buttonStyle(.hoverWash(in: Circle(), inset: 0))
@@ -661,11 +668,16 @@ private struct ArticleSpeechMiniPlayer: View {
         .accessibilityLabel(help)
     }
 
-    private func transportButton(systemImage: String, help: String, action: @escaping () -> Void) -> some View {
+    private func controlButton(
+        systemImage: String,
+        size: CGFloat = 17,
+        help: String,
+        action: @escaping () -> Void
+    ) -> some View {
         Button(action: action) {
             Image(systemName: systemImage)
-                .font(.system(size: 17))
-                .frame(width: 30, height: 30)
+                .font(.system(size: size))
+                .frame(width: Self.controlSide, height: Self.controlSide)
                 .contentShape(Circle())
         }
         .buttonStyle(.hoverWash(in: Circle(), inset: 0))
@@ -723,24 +735,6 @@ private struct ArticleSpeechMiniPlayer: View {
         // the message and on the Dismiss button.
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("studio.audiobookPlayer.languageNotice")
-    }
-
-    private func chapterButton(
-        systemImage: String,
-        help: String,
-        isEnabled: Bool,
-        action: @escaping () -> Void
-    ) -> some View {
-        Button(action: action) {
-            Image(systemName: systemImage)
-                .font(.system(size: 13))
-                .frame(width: 26, height: 30)
-                .contentShape(Rectangle())
-        }
-        .buttonStyle(.hoverWash(cornerRadius: 6, inset: 0))
-        .disabled(!isEnabled)
-        .help(help)
-        .accessibilityLabel(help)
     }
 }
 
@@ -980,12 +974,18 @@ struct ArticleSpeechSectionsMenu: View {
                 }
             }
         } label: {
+            // A borderless menu drops its label's frame and colour, which left
+            // this icon higher and brighter than the two beside it.
             Image(systemName: "list.bullet")
+                .font(.system(size: 13, weight: .medium))
+                .foregroundStyle(.secondary)
+                .frame(width: ArticleSpeechMiniPlayer.headerSide, height: ArticleSpeechMiniPlayer.headerSide)
+                .contentShape(Circle())
         }
-        .menuStyle(.borderlessButton)
+        .menuStyle(.button)
+        .buttonStyle(.hoverWash(in: Circle(), inset: 0))
         .menuIndicator(.hidden)
         .fixedSize()
-        .hoverHighlight()
         .help("Go to a section")
         .accessibilityLabel("Sections")
     }
