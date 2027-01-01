@@ -326,7 +326,9 @@ struct LibraryDeckPage: View {
         ScrollViewReader { proxy in
             ScrollView {
                 LazyVStack(spacing: 0) {
-                    ForEach(LibraryDeckRow.visible(rows, opened: opened)) { row in
+                    let visible = LibraryDeckRow.visible(rows, opened: opened)
+                    let firstUnder = LibraryDeckRow.firstUnder(visible)
+                    ForEach(visible) { row in
                         VStack(alignment: .leading, spacing: 0) {
                             if let name = row.name {
                                 Text(name)
@@ -337,13 +339,14 @@ struct LibraryDeckPage: View {
                                     .padding(.top, StudioDesign.Spacing.small)
                                     .accessibilityAddTraits(.isHeader)
                             }
-                            listRow(row, isShown: row.id == shown)
+                            listRow(row, isShown: row.id == shown, firstUnder: firstUnder[row.id])
                         }
                         .id(row.id)
                     }
                 }
                 .padding(.vertical, StudioDesign.Spacing.small)
                 .padding(.trailing, StudioDesign.Spacing.small)
+                .background(LibraryDeckDragScroll())
             }
             .onAppear { proxy.scrollTo(shown, anchor: .center) }
             .onChange(of: shown) { _, shown in
@@ -353,7 +356,7 @@ struct LibraryDeckPage: View {
         .accessibilityIdentifier("space.deck.list")
     }
 
-    private func listRow(_ row: LibraryDeckRow, isShown: Bool) -> some View {
+    private func listRow(_ row: LibraryDeckRow, isShown: Bool, firstUnder: String?) -> some View {
         HStack(spacing: 0) {
             Button {
                 if !opened.insert(row.id).inserted { opened.remove(row.id) }
@@ -384,9 +387,9 @@ struct LibraryDeckPage: View {
         .padding(.leading, Self.indent(level: row.level))
         .padding(.vertical, Self.rowPadding)
         .overlay { LibraryDeckDropMark(place: dropAt?.rowID == row.id ? dropAt?.place : nil) }
-        .onDrag { LibraryDeckDrag.provider(row.id, ofDeck: deck.id) }
+        .onDrag { LibraryDeckDrag.provider(row.id, ofDeck: deck.id, with: deck.block(of: row.id).map(\.slideID)) }
         .onDrop(of: [.deckSlide], delegate: LibraryDeckDropDelegate(
-            deckID: deck.id, rowID: row.id, holdsOpenSlides: row.holdsSlides && opened.contains(row.id),
+            deckID: deck.id, rowID: row.id, firstUnder: firstUnder,
             isAllowed: !deck.isTrashed, height: Self.rowHeight(level: row.level), drop: $dropAt, move: { move($0, to: $1) }
         ))
     }
@@ -588,18 +591,37 @@ struct LibraryDeckPage: View {
     }
 
     private func move(_ slideID: String, _ step: LibraryDeck.Step) {
-        vm.updateLibraryDeck(deck.id) { if let moved = $0.moved(slideID, step) { $0 = moved } }
+        vm.moveSlide(slideID, inDeck: deck.id, undo: undoManager, in: windowState) { if let moved = $0.moved(slideID, step) { $0 = moved } }
         openAncestors(of: slideID, in: LibraryDeckRow.rows(vm.slides(ofDeck: vm.libraryDecks.deck(deck.id) ?? deck)))
     }
 
     /// A slide dropped in the list, with everything under it.
     private func move(_ slideID: String, to place: LibraryDeck.Place) {
-        vm.updateLibraryDeck(deck.id) { $0.insert($0.block(of: slideID), at: place) }
+        vm.moveSlide(slideID, inDeck: deck.id, undo: undoManager, in: windowState) { $0.insert($0.block(of: slideID), at: place) }
         openAncestors(of: slideID, in: LibraryDeckRow.rows(vm.slides(ofDeck: vm.libraryDecks.deck(deck.id) ?? deck)))
     }
 }
 
 extension StudioViewModel {
+    /// Moves a slide, with everything under it, within its deck; `undo` takes it
+    /// back to where it stood, and shows it in `window`.
+    func moveSlide(
+        _ slideID: String, inDeck deckID: String, undo: UndoManager?, in window: StudioWindowState?,
+        _ change: (inout LibraryDeck) -> Void
+    ) {
+        refreshLibraryDecksFromRows()
+        guard let before = libraryDecks.deck(deckID), let home = before.home(of: slideID),
+              let after = updateLibraryDeck(deckID, change), after.entries != before.entries else { return }
+        undo?.registerUndo(withTarget: self) { [weak undo, weak window] vm in
+            MainActor.assumeIsolated {
+                // Registers the way forward again, for ⇧⌘Z.
+                vm.moveSlide(slideID, inDeck: deckID, undo: undo, in: window) { $0.insert($0.block(of: slideID), at: home) }
+                if let window { vm.showSlide(slideID, inDeck: deckID, in: window) }
+            }
+        }
+        undo?.setActionName("Move Slide")
+    }
+
     /// Takes a slide out of a deck; `undo` puts it back, and shows it in `window`.
     func removeSlide(_ slideID: String, fromDeck deckID: String, undo: UndoManager?, in window: StudioWindowState?) {
         refreshLibraryDecksFromRows()
@@ -768,6 +790,11 @@ struct LibraryDeckRow: Identifiable, Equatable {
             if row.holdsSlides, !opened.contains(row.id) { foldedAt = row.level }
             return true
         }
+    }
+
+    /// For each slide whose slides are listed right below it, the first of them.
+    static func firstUnder(_ visible: [LibraryDeckRow]) -> [String: String] {
+        zip(visible, visible.dropFirst()).reduce(into: [:]) { if $1.1.level > $1.0.level { $0[$1.0.id] = $1.1.id } }
     }
 }
 
@@ -1052,10 +1079,14 @@ enum LibraryDeckDrag {
     static var slideID: String?
     /// The deck it is dragged in: only that deck's list moves it.
     static var deckID: String?
+    /// It and the slides under it, which move with it: none is a place for it.
+    private(set) static var moving: Set<String> = []
 
-    static func provider(_ slideID: String, ofDeck deckID: String) -> NSItemProvider {
+    static func provider(_ slideID: String, ofDeck deckID: String, with moving: [String] = []) -> NSItemProvider {
         self.slideID = slideID
         self.deckID = deckID
+        self.moving = Set(moving).union([slideID])
+        LibraryDeckDragScroll.follow()
         let provider = NSItemProvider()
         provider.registerDataRepresentation(forTypeIdentifier: UTType.deckSlide.identifier, visibility: .ownProcess) { completion in
             completion(Data(slideID.utf8), nil)
@@ -1092,20 +1123,22 @@ private struct LibraryDeckDropMark: View {
 private struct LibraryDeckDropDelegate: DropDelegate {
     let deckID: String
     let rowID: String
-    /// Its slides are listed right below it: a drop at its foot goes there.
-    let holdsOpenSlides: Bool
+    /// The first of its slides when they are listed right below it: a drop at
+    /// its foot goes before that one.
+    let firstUnder: String?
     let isAllowed: Bool
     let height: CGFloat
     @Binding var drop: LibraryDeckDrop?
     let move: (String, LibraryDeck.Place) -> Void
 
     func validateDrop(info: DropInfo) -> Bool {
-        isAllowed && LibraryDeckDrag.deckID == deckID && LibraryDeckDrag.slideID != rowID && info.hasItemsConforming(to: [.deckSlide])
+        isAllowed && LibraryDeckDrag.deckID == deckID && !LibraryDeckDrag.moving.contains(rowID) && info.hasItemsConforming(to: [.deckSlide])
     }
 
     func dropUpdated(info: DropInfo) -> DropProposal? {
         let at = info.location.y / max(height, 1)
-        let place: LibraryDeckDrop.Place = at < 0.28 ? .before : at > 0.72 && !holdsOpenSlides ? .after : .under
+        // Mostly between slides, as a drag in a list is for; its middle puts it under this one.
+        let place: LibraryDeckDrop.Place = at < 0.36 ? .before : at > 0.64 ? .after : .under
         let next = LibraryDeckDrop(rowID: rowID, place: place)
         if drop != next { drop = next }
         return DropProposal(operation: .move)
@@ -1121,9 +1154,67 @@ private struct LibraryDeckDropDelegate: DropDelegate {
         switch place {
         case .before: move(slideID, .before(rowID))
         case .under: move(slideID, .under(rowID))
-        case .after: move(slideID, .after(rowID))
+        case .after: move(slideID, firstUnder.map { .before($0) } ?? .after(rowID))
         }
         return true
+    }
+}
+
+/// In the list's scrolled content: while a slide is dragged near the top or the
+/// foot of the list, the list goes on that way, so a slide reaches any place in
+/// a long deck.
+private struct LibraryDeckDragScroll: NSViewRepresentable {
+    func makeNSView(context: Context) -> Anchor {
+        let view = Anchor()
+        Self.anchors.add(view)
+        return view
+    }
+
+    func updateNSView(_ nsView: Anchor, context: Context) {}
+
+    final class Anchor: NSView {
+        override func hitTest(_ point: NSPoint) -> NSView? { nil }
+    }
+
+    private static let anchors = NSHashTable<Anchor>.weakObjects()
+    private static var timer: Timer?
+    /// How near the edge, and how far a step goes at the edge itself.
+    private static let edge: CGFloat = 48, step: CGFloat = 14
+
+    /// From the moment a slide is picked up until the mouse button is let go.
+    static func follow() {
+        timer?.invalidate()
+        let timer = Timer(timeInterval: 1.0 / 60, repeats: true) { timer in
+            MainActor.assumeIsolated {
+                guard NSEvent.pressedMouseButtons & 1 != 0 else {
+                    timer.invalidate()
+                    return
+                }
+                for anchor in anchors.allObjects { scroll(anchor) }
+            }
+        }
+        self.timer = timer
+        // Also in the mode a drag runs the run loop in.
+        RunLoop.main.add(timer, forMode: .common)
+    }
+
+    private static func scroll(_ anchor: Anchor) {
+        guard let window = anchor.window, !anchor.isHiddenOrHasHiddenAncestor,
+              let scroller = anchor.enclosingScrollView, let content = scroller.documentView else { return }
+        let point = scroller.convert(window.convertPoint(fromScreen: NSEvent.mouseLocation), from: nil)
+        guard scroller.bounds.contains(point) else { return }
+        let fromTop = scroller.isFlipped ? point.y : scroller.bounds.height - point.y
+        let fromFoot = scroller.bounds.height - fromTop
+        let near = min(fromTop, fromFoot)
+        guard near < edge else { return }
+        let down = (fromFoot < fromTop ? 1 : -1) * step * (1 - near / edge)
+        let clip = scroller.contentView
+        var bounds = clip.bounds
+        bounds.origin.y += content.isFlipped ? down : -down
+        let to = clip.constrainBoundsRect(bounds).origin
+        guard to != clip.bounds.origin else { return }
+        clip.scroll(to: to)
+        scroller.reflectScrolledClipView(clip)
     }
 }
 
