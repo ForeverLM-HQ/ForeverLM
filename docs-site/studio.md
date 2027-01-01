@@ -423,7 +423,9 @@ came from too. The slides under a slide come along.
 Open a deck to see its slides small on the left and one large beside them. What
 moves or can be clicked on a slide works there. The arrow keys, **Page Up** and
 **Page Down**, **Home** and **End** go through the whole deck, and the arrow
-beside a small slide shows or hides the slides under it.
+beside a small slide shows or hides the slides under it. Each small slide has its
+number in the deck beside it, which follows when slides are moved, added or
+removed.
 
 A deck with chapters lists them as **sections**, each under a header with its
 name and number of slides. Click a header to fold its slides away or list them
