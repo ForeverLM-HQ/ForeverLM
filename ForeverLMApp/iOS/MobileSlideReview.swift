@@ -133,7 +133,7 @@ enum MobileSlideReview {
         }
         for entry in fresh.values.sorted(by: { ($0.added, $0.slide.id) > ($1.added, $1.slide.id) }).prefix(mostFetched) {
             guard !Task.isCancelled else { return SlideReview.Today() }
-            guard let read = await read(entry.slide), read.mark.recalls else { continue }
+            guard let read = await Self.read(entry.slide), read.mark.recalls else { continue }
             var due = SiteRecallDue(artifactID: entry.slide.id, title: entry.slide.title, page: SiteFilePath.entryFile, figureIDs: [read.mark.id],
                                     figureCount: 1, kind: .slides)
             due.waiting = [SlideReview.Waiting(scheduleID: read.mark.id, due: nil, sourceIDs: entry.slide.sourceIDs)]
