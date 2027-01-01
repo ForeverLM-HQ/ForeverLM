@@ -66,7 +66,7 @@ extension ArticleSpeechService {
         let provider = MacArticleSpeechSettings.provider
         guard provider.isCloudProvider else { return nil }
         let model = MacArticleSpeechSettings.model(for: provider)
-        let readable = scope.chapters.filter { ArticleSpeechContent.canAttemptRead($0) }
+        let readable = ArticleSpeechContent.audiobookChapters(scope.chapters)
         guard !readable.isEmpty else { return nil }
 
         let wordCounts = Dictionary(
@@ -389,7 +389,7 @@ struct GenerateAudiobookMenuItem: View {
             )
         }
         .disabled(remaining > 0)
-        .help("Generate text-to-speech audio for every chapter that does not have it yet")
+        .help("Generate text-to-speech audio for every chapter that does not have it yet; an index, notes and the like are left out")
     }
 }
 

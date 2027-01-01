@@ -73,6 +73,15 @@ final class MobileSourceGroupingAudiobookTests: XCTestCase {
         XCTAssertEqual(byID["none"]?.hasAudio, false)
     }
 
+    func testAnAudiobookLeavesOutNotesAndTheLike() {
+        let titles = ["Preface", "1. What is Life?", "Epilogue", "Further Reading", "Notes"]
+        XCTAssertEqual(
+            BookMatter.audiobookChapters(titles, title: { $0 }),
+            ["Preface", "1. What is Life?", "Epilogue"]
+        )
+        XCTAssertEqual(BookMatter.audiobookChapters(["Notes"], title: { $0 }), ["Notes"])
+    }
+
     // MARK: - Generate Audiobook
 
     private func pendingIDs(
