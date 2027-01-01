@@ -6,6 +6,7 @@ ForeverLM follows [semantic versioning](https://semver.org) against its public s
 
 ## Unreleased
 
+- **The buttons in the Mac's audio player line up.** Sections, Settings and Stop stand on one line with the title, and speed, back, play, forward and the sleep timer are the same size and evenly spaced.
 - **Listen is in the Reader's ⋯ menu, always.** Every source that can be read aloud has it there, on the Mac, with Pause and Stop while it plays. It was there only when the speaker at the bottom left was hidden. That speaker also no longer goes missing when the source you are reading moves to another pane.
 - **On the iPhone and iPad, a deck with speaker notes opens with them showing** under the slide.
 - **The ForeverLM logo is on the opening screen of the iPhone and iPad app.** The screen shown while the app starts now names the logo itself instead of the app icon, which iOS may not draw there.
