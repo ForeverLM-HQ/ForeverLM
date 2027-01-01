@@ -6,9 +6,6 @@ ForeverLM follows [semantic versioning](https://semver.org) against its public s
 
 ## Unreleased
 
-- **Audiobooks on the iPhone no longer stop with "Task Failed".** iOS ends a background task whose progress stands still for about half a minute, and one part of a chapter can take that long. The progress now keeps moving while a part is being made. When the speech service is busy or the connection drops, the book waits and tries again by itself, each time after a longer wait. A chapter the voice can't read, such as notes or references, no longer stops the chapters after it. If iOS closes the app, the book goes on from its finished parts the next time ForeverLM opens, or overnight while the phone charges on Wi-Fi.
-- **Slides take the place of Concepts everywhere.** What were sets of cards are decks under **Slides**, on the Mac, the iPhone and the iPad, with their order, their deeper slides and their review dates. Links to an old set or card open the slide it became. Prof's morning and the daily review take their slides from your decks. An assistant that is asked for a set of cards makes a deck.
-- **A book shows its audio icon as soon as one chapter has audio,** on the Mac, iPhone and iPad. It used to wait for every chapter, so an index or a notes chapter without audio kept it off a book you could listen to.
 - **The ForeverLM logo is on the opening screen of the iPhone and iPad app.** The screen shown while the app starts now names the logo itself instead of the app icon, which iOS may not draw there.
 - **On the iPhone, buttons stay visible under a red screen filter.** With the red Color Filter some people read with at night, blue and green buttons went black on a dark screen. The player's controls are now white on dark and black on light, the app's blue is a pale blue in Dark Mode, and main buttons carry dark text on it. Marks for done, warnings and recording changed shade the same way.
 - **Your decks of slides are on the iPhone and iPad.** **Slides** in the Space lists them. Open a deck for its slides in order, each under the one it goes deeper into, tap one, and swipe through the rest, one slide at a time and nothing over it. Turn the phone on its side for a larger one, or enlarge it with two fingers.
@@ -51,6 +48,16 @@ ForeverLM follows [semantic versioning](https://semver.org) against its public s
 - **Links in a page on the iPhone are the app's blue**, not the web's old default.
 - **iPhone Home follows the text size you set in iOS.** Its menu, suggestions and composer stayed one size under Larger Text.
 - **iPhone Home in dark mode shows its edges:** the menu slides out from under a visible sheet, and the composer and round buttons are raised from the black. The composer grows up to five lines for a long question; Return starts a new line.
+
+## 1.7.55 (build 455) — 2027-01-01
+
+**Highlights:**
+- **Slides take the place of Concepts everywhere.** Prof's morning and the daily review take their slides from your decks, and a link to an old set opens the slide it became.
+- **A book shows its audio icon** as soon as one chapter has audio.
+
+- **Audiobooks on the iPhone no longer stop with "Task Failed".** iOS ends a background task whose progress stands still for about half a minute, and one part of a chapter can take that long. The progress now keeps moving while a part is being made. When the speech service is busy or the connection drops, the book waits and tries again by itself, each time after a longer wait. A chapter the voice can't read, such as notes or references, no longer stops the chapters after it. If iOS closes the app, the book goes on from its finished parts the next time ForeverLM opens, or overnight while the phone charges on Wi-Fi.
+- **Slides take the place of Concepts everywhere.** What were sets of cards are decks under **Slides**, on the Mac, the iPhone and the iPad, with their order, their deeper slides and their review dates. Links to an old set or card open the slide it became. Prof's morning and the daily review take their slides from your decks. An assistant that is asked for a set of cards makes a deck.
+- **A book shows its audio icon as soon as one chapter has audio,** on the Mac, iPhone and iPad. It used to wait for every chapter, so an index or a notes chapter without audio kept it off a book you could listen to.
 
 ## 1.7.54 (build 454) — 2026-12-31
 
