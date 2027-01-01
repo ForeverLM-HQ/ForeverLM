@@ -640,15 +640,22 @@ extension MobileAudioReviewViewModel {
             .sorted(by: MobileSourceGrouping.memberOrder)
     }
 
-    /// How much of a book has audio: the chapters with it, and all of them.
+    /// The chapters a book's audiobook is made of: all but its index, notes
+    /// and the like.
+    func audiobookChapters(bookID: String) -> [MobileCloudSource] {
+        BookMatter.audiobookChapters(bookChapters(bookID: bookID), title: \.title)
+    }
+
+    /// How much of a book's audiobook is made: the chapters with audio, and
+    /// all of them.
     func audiobookCoverage(bookID: String) -> (ready: Int, total: Int) {
-        let chapters = bookChapters(bookID: bookID)
+        let chapters = audiobookChapters(bookID: bookID)
         return (chapters.filter { hasSyncedTextToSpeechAudio(sourceID: $0.id) }.count, chapters.count)
     }
 
     private func pendingAudiobookChapters(bookID: String) -> [MobileCloudSource] {
         MobileAudiobookPlan.pendingChapters(
-            bookChapters(bookID: bookID),
+            audiobookChapters(bookID: bookID),
             hasAudio: { hasSyncedTextToSpeechAudio(sourceID: $0.id) },
             isPreparing: { isPreparingAudio(sourceID: $0.id) },
             listeningTo: currentItem?.id
@@ -716,7 +723,7 @@ extension MobileAudioReviewViewModel {
               let plan = MobileAudiobookPlan.plan(
                 bookID: bookID,
                 title: collections.booksByID[bookID]?.title ?? bookID,
-                chapters: bookChapters(bookID: bookID),
+                chapters: audiobookChapters(bookID: bookID),
                 hasAudio: { hasSyncedTextToSpeechAudio(sourceID: $0.id) },
                 isPreparing: { isPreparingAudio(sourceID: $0.id) },
                 listeningTo: currentItem?.id,
@@ -863,7 +870,7 @@ extension MobileAudioReviewViewModel {
             guard let plan = MobileAudiobookPlan.plan(
                 bookID: book.bookID,
                 title: collections.booksByID[book.bookID]?.title ?? book.bookID,
-                chapters: bookChapters(bookID: book.bookID),
+                chapters: audiobookChapters(bookID: book.bookID),
                 hasAudio: { hasSyncedTextToSpeechAudio(sourceID: $0.id) },
                 isPreparing: { isPreparingAudio(sourceID: $0.id) },
                 listeningTo: currentItem?.id,
@@ -928,7 +935,7 @@ extension MobileAudioReviewViewModel {
     }
 
     func playBook(_ bookID: String) async {
-        let chapters = bookChapters(bookID: bookID)
+        let chapters = audiobookChapters(bookID: bookID)
         guard let first = chapters.first else { return }
         if let current = currentItem, chapters.contains(where: { $0.id == current.id }) {
             if wholeBookPlaybackID != bookID || bookPlayRequestID == nil { bookPlayRequestID = UUID() }

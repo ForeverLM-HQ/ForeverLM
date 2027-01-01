@@ -3054,3 +3054,42 @@ final class ArticleSpeechPreferences: ObservableObject {
         }
     }
 }
+
+/// The parts of a book that are not its content: an index, notes, a list of
+/// further reading. They stay in the book and open like any chapter, but an
+/// audiobook is complete without them.
+enum BookMatter {
+    /// By the title alone, number or not: "Notes", "12. Bibliography", "Notes
+    /// and References". Every part of a joined title has to be one, so
+    /// "Notes and Queries on Life" stays a chapter.
+    static func isFrontOrBackMatter(_ title: String) -> Bool {
+        let plain = title
+            .lowercased()
+            .replacingOccurrences(of: #"^\s*\d+\s*[.):]\s*"#, with: "", options: .regularExpression)
+            .trimmingCharacters(in: CharacterSet(charactersIn: ".:").union(.whitespacesAndNewlines))
+        if titles.contains(plain) { return true }
+        let parts = plain
+            .replacingOccurrences(of: #"\s*(,|&|\band\b)\s*"#, with: "\n", options: .regularExpression)
+            .split(separator: "\n")
+        return parts.count > 1 && parts.allSatisfy { titles.contains(String($0)) }
+    }
+
+    /// The chapters an audiobook is made of, in the order given. A book of
+    /// nothing but such parts keeps them all: there is no other content.
+    static func audiobookChapters<Chapter>(_ chapters: [Chapter], title: (Chapter) -> String) -> [Chapter] {
+        let content = chapters.filter { !isFrontOrBackMatter(title($0)) }
+        return content.isEmpty ? chapters : content
+    }
+
+    private static let titles: Set<String> = [
+        "index", "contents", "table of contents", "copyright", "copyright page",
+        "dedication", "bibliography", "selected bibliography", "references",
+        "works cited", "notes", "endnotes", "glossary", "acknowledgements",
+        "acknowledgments", "list of illustrations", "list of figures",
+        "list of tables", "list of abbreviations", "title page", "half title",
+        "cover", "about the author", "about the authors", "also by",
+        "further reading", "permissions", "credits", "illustration credits",
+        "image credits", "picture credits", "photo credits", "praise",
+        "epigraph", "abbreviations",
+    ]
+}
