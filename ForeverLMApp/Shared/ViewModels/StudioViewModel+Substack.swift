@@ -155,11 +155,20 @@ extension StudioViewModel {
         await syncSubstackLikes(showResult: true)
     }
 
+    /// A profile an assistant or another Mac named is read at once. The tab's
+    /// own hourly look may have been counted just before, with no profile.
+    func readLikesOfNewlyNamedSubstackProfile() {
+        guard learnsSubstackPublications, let profile = substackLikesProfile,
+              profile != substackLikesProfileRead else { return }
+        Task { await syncSubstackLikes() }
+    }
+
     /// Adds what the profile has liked since the last look. A source removed
     /// from the library stays removed (`insertSourceIfNew`).
     func syncSubstackLikes(showResult: Bool = false) async {
         guard let handle = substackLikesProfile, !isSyncingSubstackLikes else { return }
         isSyncingSubstackLikes = true
+        substackLikesProfileRead = handle
         defer { isSyncingSubstackLikes = false }
         let since = Preferences.value(Prefs.Discovery.substackLikesReadThrough).map(Date.init(timeIntervalSince1970:))
             ?? Date().addingTimeInterval(-SubstackLikes.firstImportWindow)
