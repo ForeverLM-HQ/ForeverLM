@@ -6,8 +6,6 @@ ForeverLM follows [semantic versioning](https://semver.org) against its public s
 
 ## Unreleased
 
-- **Change the words on a slide by double-clicking them.** Type where they stand, then press **Return**, **Esc** or click elsewhere. **⌘Z** brings the old words back. A slide's title changes its name too. Words inside a picture, such as a page of a PDF, can't be changed this way, and ForeverLM says so.
-- **A deck's list has sections, as in PowerPoint.** Each has a header with its name and number of slides; click it to fold the slides away or list them again. Decks you already have get theirs from their chapters, and a long deck opens as the list of them. Right-click a slide to add a section, or a header to rename, move or remove it. Drag slides onto a header to put them in that section.
 - **On the iPhone and iPad, a deck with speaker notes opens with them showing** under the slide.
 - **The ForeverLM logo is on the opening screen of the iPhone and iPad app.** The screen shown while the app starts now names the logo itself instead of the app icon, which iOS may not draw there.
 - **On the iPhone, buttons stay visible under a red screen filter.** With the red Color Filter some people read with at night, blue and green buttons went black on a dark screen. The player's controls are now white on dark and black on light, the app's blue is a pale blue in Dark Mode, and main buttons carry dark text on it. Marks for done, warnings and recording changed shade the same way.
@@ -51,6 +49,15 @@ ForeverLM follows [semantic versioning](https://semver.org) against its public s
 - **Links in a page on the iPhone are the app's blue**, not the web's old default.
 - **iPhone Home follows the text size you set in iOS.** Its menu, suggestions and composer stayed one size under Larger Text.
 - **iPhone Home in dark mode shows its edges:** the menu slides out from under a visible sheet, and the composer and round buttons are raised from the black. The composer grows up to five lines for a long question; Return starts a new line.
+
+## 1.7.59 (build 459) — 2027-01-01
+
+**Highlights:**
+- **Change the words on a slide** by double-clicking them, with ⌘Z to take it back.
+- **Sections in a deck's list,** with headers that fold, as in PowerPoint. Decks you already have get theirs from their chapters.
+
+- **Change the words on a slide by double-clicking them.** Type where they stand, then press **Return**, **Esc** or click elsewhere. **⌘Z** brings the old words back. A slide's title changes its name too. Words inside a picture, such as a page of a PDF, can't be changed this way, and ForeverLM says so.
+- **A deck's list has sections, as in PowerPoint.** Each has a header with its name and number of slides; click it to fold the slides away or list them again. Decks you already have get theirs from their chapters, and a long deck opens as the list of them. Right-click a slide to add a section, or a header to rename, move or remove it. Drag slides onto a header to put them in that section.
 
 ## 1.7.58 (build 458) — 2027-01-01
 
