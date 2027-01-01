@@ -296,7 +296,8 @@ struct LibraryDecksTests {
         #expect(book.block(ofAll: ["gone"]).isEmpty)
         for place in [LibraryDeck.Place.before("a"), .after("f"), .under("f"), .end, book.top(under: "a", besides: ["b", "e"])] {
             var moved = book
-            #expect(moved.insert(moved.block(ofAll: ["b", "e"]), at: place))
+            let put = moved.insert(moved.block(ofAll: ["b", "e"]), at: place)
+            #expect(put)
             #expect(Set(moved.slideIDs) == Set(book.slideIDs) && moved.entries.count == 6, "\(place)")
         }
         // At the foot of an open slide: before the first of its own that stays.
