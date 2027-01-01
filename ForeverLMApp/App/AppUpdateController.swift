@@ -408,6 +408,35 @@ enum InstallerImage {
     }
 }
 
+/// An update that restarted ForeverLM behind the app someone was working in:
+/// it was opened again in the background, and stays there until they come to it.
+@MainActor
+enum BackgroundReopen {
+    nonisolated static let argument = "--reopened-in-background"
+    private static var isPending = ProcessInfo.processInfo.arguments.contains(argument)
+
+    static var isBehindAnotherApp: Bool {
+        if isPending, NSApp.isActive { isPending = false }
+        return isPending
+    }
+
+    /// What the helper that outlives this process runs. It waits for the
+    /// process to end, then, with a `build`, for the installer to have put that
+    /// build in place, and opens the app. Both waits are bounded: a quit that
+    /// was refused opens nothing, and an install that failed opens the old app.
+    nonisolated static func helperArguments(processID: Int32, appPath: String, build: String?, inBackground: Bool) -> [String] {
+        var script = "for _ in $(seq 1 150); do kill -0 \"$1\" 2>/dev/null || break; sleep 0.2; done; "
+            + "kill -0 \"$1\" 2>/dev/null && exit 0; "
+        if build != nil {
+            script += "for _ in $(seq 1 300); do "
+                + "[ \"$(/usr/bin/plutil -extract CFBundleVersion raw \"$2/Contents/Info.plist\" 2>/dev/null)\" = \"$3\" ] && break; "
+                + "sleep 0.2; done; sleep 0.5; "
+        }
+        script += inBackground ? "exec /usr/bin/open -g \"$2\" --args \(argument)" : "exec /usr/bin/open \"$2\""
+        return ["-c", script, "relaunch", String(processID), appPath, build ?? ""]
+    }
+}
+
 /// Bridges Sparkle's update state into SwiftUI so the app can show a gentle in-app update affordance.
 final class AppUpdateController: NSObject, ObservableObject {
     /// One reused identifier, so a second version supersedes the banner already
@@ -515,10 +544,18 @@ final class AppUpdateController: NSObject, ObservableObject {
                 await self?.makeWayForRestart() ?? false
             }
             driver.onRestartCalledOff = { MCPRunningWork.shared.reopen() }
-            driver.onUnattendedRestart = { build in
+            driver.onUnattendedRestart = { [weak self] build in
                 let seen = UnattendedUpdateConditions.current()
+                if let self, !UnattendedUpdatePolicy.isNobodyThere(seen) {
+                    Self.logger.notice("Another app is in front: restarting into build \(build, privacy: .public) behind it; ForeverLM was last in front \(Int(seen.secondsInAnotherApp), privacy: .public) s ago")
+                    Preferences.set(build, for: Prefs.Lifecycle.appUpdateLastUnattendedBuild)
+                    // After Sparkle has its answer.
+                    DispatchQueue.main.async { self.quitAndReopen(build: build, inBackground: true) }
+                    return true
+                }
                 Self.logger.notice("Nobody is at the Mac: restarting into build \(build, privacy: .public); no input for \(Int(seen.secondsSinceInput), privacy: .public) s, screen off: \(seen.isScreenOff, privacy: .public)")
                 Preferences.set(build, for: Prefs.Lifecycle.appUpdateLastUnattendedBuild)
+                return false
             }
             driver.onUnattendedFailure = { [weak self] build, error in
                 Self.logger.error("Build \(build, privacy: .public) did not install by itself: \(error.localizedDescription, privacy: .public)")
@@ -618,28 +655,29 @@ final class AppUpdateController: NSObject, ObservableObject {
         return true
     }
 
-    /// Quits and opens the bundle again once this process has exited. The new
-    /// process is started by a detached shell rather than by NSWorkspace from
-    /// here, because a second instance launched while this one is still
-    /// running would be handed to this one instead of starting.
-    private func relaunchIntoInstalledBuild(_ installed: InstalledAppCopy.Build) {
+    private func relaunchIntoInstalledBuild(_ installed: InstalledAppCopy.Build, inBackground: Bool = false) {
         Self.logger.notice("Relaunching into build \(installed.build, privacy: .public), installed from another account")
+        quitAndReopen(build: nil, inBackground: inBackground)
+    }
+
+    /// Quits and opens the bundle again once this process has exited, and once
+    /// `build` is in place when the installer still has to put it there. The
+    /// new process is started by a detached shell rather than by NSWorkspace
+    /// from here, because a second instance launched while this one is still
+    /// running would be handed to this one instead of starting.
+    private func quitAndReopen(build: String?, inBackground: Bool) {
         clearUpdateNotification()
         MainActor.assumeIsolated {
             StudioWorkspaceWindowCoordinator.shared.prepareForRelaunch()
         }
         let process = Process()
         process.executableURL = URL(fileURLWithPath: "/bin/sh")
-        process.arguments = [
-            "-c",
-            // Bounded, as in the Full Disk Access relaunch: a quit the user
-            // cancels leaves this copy running, and nothing is reopened.
-            "for _ in $(seq 1 150); do kill -0 \"$1\" 2>/dev/null || break; sleep 0.2; done; "
-                + "kill -0 \"$1\" 2>/dev/null || exec /usr/bin/open \"$2\"",
-            "relaunch",
-            String(ProcessInfo.processInfo.processIdentifier),
-            Bundle.main.bundleURL.path,
-        ]
+        process.arguments = BackgroundReopen.helperArguments(
+            processID: ProcessInfo.processInfo.processIdentifier,
+            appPath: Bundle.main.bundleURL.path,
+            build: build,
+            inBackground: inBackground
+        )
         do {
             try process.run()
         } catch {
@@ -704,6 +742,10 @@ final class AppUpdateController: NSObject, ObservableObject {
     /// the next try.
     @MainActor
     private func makeWayForRestart() async -> Bool {
+        guard await waitForInputPause() else {
+            Self.logger.notice("No pause in typing or pointing; the update waits")
+            return false
+        }
         guard await MCPRunningWork.shared.drainCalls(within: UnattendedUpdatePolicy.callDrainSeconds) else {
             Self.logger.notice("An assistant's call did not finish in time; the update waits")
             heldByAssistantsSince = Date()
@@ -712,6 +754,19 @@ final class AppUpdateController: NSObject, ObservableObject {
         // An open What's New goes down with the app, its notes still unread.
         WhatsNewSheetWindow.letsAppQuit()
         return true
+    }
+
+    /// A restart behind the app someone works in begins when their hands are
+    /// still for a moment. With nobody there, there is nothing to wait for.
+    @MainActor
+    private func waitForInputPause() async -> Bool {
+        let deadline = Date().addingTimeInterval(UnattendedUpdatePolicy.inputPauseWait)
+        while Date() < deadline {
+            let idle = UnattendedUpdateConditions.secondsSinceInputNow
+            if idle >= UnattendedUpdatePolicy.inputPauseSeconds { return true }
+            try? await Task.sleep(for: .milliseconds(500))
+        }
+        return false
     }
 
     /// Starts a silent check, which finds the update again (the newest there
@@ -741,7 +796,7 @@ final class AppUpdateController: NSObject, ObservableObject {
                     return
                 }
                 Preferences.set(installed.build, for: Prefs.Lifecycle.appUpdateLastUnattendedBuild)
-                relaunchIntoInstalledBuild(installed)
+                relaunchIntoInstalledBuild(installed, inBackground: !UnattendedUpdatePolicy.isNobodyThere(.current()))
             }
         case .idle, .downloading, .preparing:
             return
@@ -795,7 +850,18 @@ final class AppUpdateController: NSObject, ObservableObject {
         ) { [weak self] _ in
             self?.checkForUpdatesOnActivity()
         }
-        activityObservers = [activated, woke]
+        // How long another app has been in front (`UnattendedUpdatePolicy`).
+        MainActor.assumeIsolated {
+            UnattendedUpdateConditions.leftFrontAt = max(UnattendedUpdateConditions.launchedAt, UnattendedUpdateConditions.leftFrontAt)
+        }
+        let left = NotificationCenter.default.addObserver(
+            forName: NSApplication.didResignActiveNotification,
+            object: nil,
+            queue: .main
+        ) { _ in
+            MainActor.assumeIsolated { UnattendedUpdateConditions.leftFrontAt = Date() }
+        }
+        activityObservers = [activated, woke, left]
         // Signing up for beta releases, here, from MCP or on another Mac,
         // changes which builds the feed offers, so it asks at once rather
         // than at the next activation or hour. Signing out asks too: a pill

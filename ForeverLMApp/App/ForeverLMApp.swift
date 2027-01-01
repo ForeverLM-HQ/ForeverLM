@@ -1762,6 +1762,10 @@ final class StudioWorkspaceWindowCoordinator {
         }
     }
 
+    func isStudioWindow(_ window: NSWindow) -> Bool {
+        entries.values.contains { $0.window === window }
+    }
+
     func updatePlacement(for state: StudioWindowState, window: NSWindow) {
         state.workspacePlacement = placement(for: window)
     }
@@ -2233,6 +2237,15 @@ final class FullScreenReturn {
                     try? await Task.sleep(for: .seconds(2))
                 }
                 try? await Task.sleep(for: .seconds(1))
+            }
+            // Opened again behind the app someone is working in, a window going
+            // into full screen would take them out of it. It waits until they
+            // come to ForeverLM.
+            if BackgroundReopen.isBehindAnotherApp {
+                logger.notice("Window placement: full screen waits for ForeverLM to be in front")
+                while BackgroundReopen.isBehindAnotherApp, window != nil {
+                    try? await Task.sleep(for: .milliseconds(300))
+                }
             }
             // A window opened a moment ago may not be on screen yet.
             for _ in 0..<50 where window?.isVisible == false {
