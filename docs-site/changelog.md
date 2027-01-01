@@ -6,7 +6,6 @@ ForeverLM follows [semantic versioning](https://semver.org) against its public s
 
 ## Unreleased
 
-- **Substack has a place of its own.** What you save from Substack is listed under **Substack** in the Library, on the Mac, iPhone and iPad, where it used to sit among the other articles. Everything already in your library moves there, newsletters on their own web address too, and so does whatever you save next. A short post (a Note) is saved as the post itself, with its author and its whole text, without the feed around it. Posts that had "Substack" for an author get the name of who wrote them.
 - **On the iPhone and iPad, a deck with speaker notes opens with them showing** under the slide.
 - **The ForeverLM logo is on the opening screen of the iPhone and iPad app.** The screen shown while the app starts now names the logo itself instead of the app icon, which iOS may not draw there.
 - **On the iPhone, buttons stay visible under a red screen filter.** With the red Color Filter some people read with at night, blue and green buttons went black on a dark screen. The player's controls are now white on dark and black on light, the app's blue is a pale blue in Dark Mode, and main buttons carry dark text on it. Marks for done, warnings and recording changed shade the same way.
@@ -50,6 +49,14 @@ ForeverLM follows [semantic versioning](https://semver.org) against its public s
 - **Links in a page on the iPhone are the app's blue**, not the web's old default.
 - **iPhone Home follows the text size you set in iOS.** Its menu, suggestions and composer stayed one size under Larger Text.
 - **iPhone Home in dark mode shows its edges:** the menu slides out from under a visible sheet, and the composer and round buttons are raised from the black. The composer grows up to five lines for a long question; Return starts a new line.
+
+## 1.7.64 (build 464) — 2027-01-01
+
+**Highlights:**
+- **Substack has a place of its own** in the Library, beside X. Everything you saved from it moves there, newsletters on their own web address too.
+- **Short Substack posts are saved whole,** with their author and without the feed around them.
+
+- **Substack has a place of its own.** What you save from Substack is listed under **Substack** in the Library, on the Mac, iPhone and iPad, where it used to sit among the other articles. Everything already in your library moves there, newsletters on their own web address too, and so does whatever you save next. A short post (a Note) is saved as the post itself, with its author and its whole text, without the feed around it. Posts that had "Substack" for an author get the name of who wrote them.
 
 ## 1.7.63 (build 463) — 2027-01-01
 
