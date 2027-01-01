@@ -286,6 +286,41 @@ extension StudioViewModel {
         await loadContentOnOpen(of: article.id)
     }
 
+    /// Shows a source cited in what is being read in a tab of its own, whether
+    /// the library had it or its card's Add to Library just added it: what was
+    /// being read stays as it is (product owner, 2027-01-02: "when i click add
+    /// to library i don't want that to override the paper i'm reading; show
+    /// this in a new tab"). Views get here through `ReaderCitedSourceRoute`.
+    func openCitedSourceInNewTab(
+        _ sourceID: String, justAdded: Bool, inPane paneID: UUID?, in window: StudioWindowState
+    ) async {
+        // A review draws no tabs: an add leaves it on what it is showing, and
+        // Open moves its Reader.
+        guard window.memoryReviewFocus == nil else {
+            if justAdded { showToast("Added to Library") } else { await selectArticle(sourceID, in: window, revealingReader: true) }
+            return
+        }
+        guard let article = await linkedSource(sourceID) else { return }
+        showCitedSourceTab(article.id, inPane: paneID, in: window)
+        await loadContentOnOpen(of: article.id)
+    }
+
+    /// The tab for `openCitedSourceInNewTab`. A pane holds one side reader, so
+    /// when that is what is being read, the tab opens in another pane, or in a
+    /// new one at the trailing edge.
+    func showCitedSourceTab(_ articleID: String, inPane paneID: UUID?, in window: StudioWindowState) {
+        let groups = window.centerTabGroups.groups
+        guard groups.first(where: { $0.id == paneID })?.activeTab == .secondaryReader else {
+            showInNewReaderTab(articleID, inPane: paneID, in: window)
+            return
+        }
+        if let other = groups.first(where: { !$0.openTabs.contains(.secondaryReader) }) {
+            showInNewReaderTab(articleID, inPane: other.id, in: window)
+        } else if let shown = receiveCenterTab(.secondaryReader, arriving: .edge(leading: false), in: window) {
+            window.sideReaderSources[shown] = articleID
+        }
+    }
+
     /// The pane's side reader, right after the tab in front, on `articleID`.
     /// Without a pane (the Reader in its own window) it goes where the
     /// window's Reader stands.

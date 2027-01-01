@@ -88,9 +88,9 @@ final class ReaderPDFReferencePreview {
     var chapterFiles: [BookPDFChapterRange] = []
     /// The library the card looks the cited paper up in and adds it to.
     weak var library: StudioViewModel?
-    /// Opens a library source: the Reader's own navigation, or a window of its
-    /// own when the PDF is in a Source Reader window.
-    var openSource: ((String) -> Void)?
+    /// Opens a library source beside the one being read; true for one the card
+    /// just added (`ReaderCitedSourceRoute`).
+    var openSource: ((String, Bool) -> Void)?
     /// A link was followed inside the document, with the way back to the very
     /// place it was clicked at.
     var linkFollowed: ((@escaping () -> Bool) -> Void)?
@@ -798,8 +798,8 @@ final class ReaderPDFReferencePreview {
     }
 
     /// "Open": the paper, adding it first when the library lacks it. The add
-    /// carries on if the card closes meanwhile, and opens the paper when it
-    /// lands.
+    /// carries on if the card closes meanwhile, and opens the paper in a new
+    /// tab when it lands.
     private func activate(_ item: ReaderReferenceEntryItem) {
         pin()
         switch item.library {
@@ -808,7 +808,7 @@ final class ReaderPDFReferencePreview {
             if let link = item.link, library?.isPaywalledWithoutPDF(sourceID) == true {
                 WebLinkOpening.open(link, inLibrary: false)
             } else {
-                openSource?(sourceID)
+                openSource?(sourceID, false)
             }
         case .absent(let href):
             guard let library else { return }
@@ -818,7 +818,7 @@ final class ReaderPDFReferencePreview {
                 if let sourceID = status.sourceID, status.state == .inLibrary {
                     item.library = .inLibrary(sourceID: sourceID)
                     self?.close()
-                    self?.openSource?(sourceID)
+                    self?.openSource?(sourceID, true)
                 } else {
                     item.library = .failed(status.message ?? "The paper could not be added.")
                 }
@@ -1136,10 +1136,35 @@ private struct ReaderOpensCitedSourceKey: EnvironmentKey {
 }
 
 extension EnvironmentValues {
-    /// How a PDF reader opens the paper a citation card names. Unset, the
-    /// Studio's Reader moves to it; a Source Reader window opens another.
+    /// How a reader opens the paper a citation names, when not in a tab beside
+    /// it: a Source Reader window opens another window.
     var readerOpensCitedSource: ((String) -> Void)? {
         get { self[ReaderOpensCitedSourceKey.self] }
         set { self[ReaderOpensCitedSourceKey.self] = newValue }
+    }
+}
+
+/// The way from a citation to its paper, for every view in a reader that opens
+/// one: a new tab beside what is being read, or what `readerOpensCitedSource`
+/// says.
+@propertyWrapper
+struct ReaderCitedSourceRoute: DynamicProperty {
+    @Environment(\.readerOpensCitedSource) private var opensCitedSource
+    @Environment(StudioWindowState.self) private var windowState: StudioWindowState?
+    @Environment(\.studioPaneGroupID) private var paneGroupID
+
+    var wrappedValue: ReaderCitedSourceRoute { self }
+
+    /// Opens a source by its id; true for one just added.
+    @MainActor
+    func opener(_ vm: StudioViewModel) -> (String, Bool) -> Void {
+        if let opensCitedSource { return { sourceID, _ in opensCitedSource(sourceID) } }
+        return { [weak vm, weak windowState = windowState, paneGroupID = paneGroupID] sourceID, justAdded in
+            guard let vm else { return }
+            let window = windowState ?? vm.activeWindowState
+            Task { @MainActor in
+                await vm.openCitedSourceInNewTab(sourceID, justAdded: justAdded, inPane: paneGroupID, in: window)
+            }
+        }
     }
 }

@@ -6,6 +6,7 @@ ForeverLM follows [semantic versioning](https://semver.org) against its public s
 
 ## Unreleased
 
+- **A citation no longer replaces the paper you are reading.** **Add to Library** and **Open** on a citation now open its paper in a new tab, and your paper stays where you were in it. The same goes for papers cited in a highlight's note or a video.
 - **The buttons in the Mac's audio player line up.** Sections, Settings and Stop stand on one line with the title, and speed, back, play, forward and the sleep timer are the same size and evenly spaced.
 - **Listen is in the Reader's ⋯ menu, always.** Every source that can be read aloud has it there, on the Mac, with Pause and Stop while it plays. It was there only when the speaker at the bottom left was hidden. That speaker also no longer goes missing when the source you are reading moves to another pane.
 - **Substack Notes are saved as the Note also when you are signed in to Substack.** Substack sends someone signed in a different page, and ForeverLM kept the feed around the Note from it. Notes saved that way before are read again.
