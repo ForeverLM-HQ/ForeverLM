@@ -8,6 +8,28 @@ import Testing
 
 @Suite("Reader PDF reference preview")
 struct ReaderPDFReferencePreviewTests {
+    @Test("A card stays while the pointer rests, also when the card shrinks from under it, and closes once it leaves")
+    func cardStaysUnderThePointer() {
+        var hold = ReaderCardHold()
+        let citation = CGPoint(x: 100, y: 100), away = CGPoint(x: 300, y: 300)
+        func keeps(_ isOn: Bool, _ pointer: CGPoint, covered: Bool = false, at now: TimeInterval) -> Bool {
+            hold.keeps(isOnCitationOrCard: isOn, pointer: pointer, isCovered: covered, now: now)
+        }
+        #expect(keeps(true, citation, at: 0))
+        #expect(keeps(true, citation, at: 60))
+        #expect(keeps(false, citation, at: 120))
+        // On its way to the card, and there in time.
+        #expect(keeps(false, away, at: 121))
+        #expect(keeps(true, away, at: 121.2))
+        #expect(keeps(false, citation, at: 122))
+        #expect(!keeps(false, citation, at: 122.4))
+        // Another window came over the pointer.
+        hold = ReaderCardHold()
+        #expect(keeps(true, citation, at: 0))
+        #expect(keeps(false, citation, covered: true, at: 1))
+        #expect(!keeps(false, citation, covered: true, at: 2))
+    }
+
     @Test("A citation linked by named destination previews its own entry, ending where the next begins")
     func namedDestinationCitation() throws {
         let document = try Self.paper(numbers: .inline)

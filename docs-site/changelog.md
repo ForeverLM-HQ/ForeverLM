@@ -6,6 +6,7 @@ ForeverLM follows [semantic versioning](https://semver.org) against its public s
 
 ## Unreleased
 
+- **The popup on a citation stays open while the pointer rests on it.** It could close by itself after a second or two. It now closes only when the pointer leaves both the citation and the popup.
 - **What you do in one window stays in it.** With the same source open in two windows, the card of a highlight shows only where you made it. The side chat over a passage, the highlights list, the Clip tool, the filter of your chats and the sizes you drag beside slides belong to their own window too. Tabs and slides still go from one window to another, and a canvas still spreads over two displays.
 - **On the iPhone and iPad, a deck with speaker notes opens with them showing** under the slide.
 - **The ForeverLM logo is on the opening screen of the iPhone and iPad app.** The screen shown while the app starts now names the logo itself instead of the app icon, which iOS may not draw there.
