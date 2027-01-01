@@ -1802,12 +1802,12 @@ private struct MobileSourceGroupRow: View {
             Spacer(minLength: 0)
 
             // The same headphones the chapter rows inside wear once their
-            // audio lands: here it means every chapter has it.
-            if sourceType == "book", group.isAudiobookComplete {
+            // audio lands: here it means at least one chapter has it.
+            if sourceType == "book", group.hasAudio {
                 Image(systemName: "headphones")
                     .font(.caption)
                     .foregroundStyle(.tertiary)
-                    .accessibilityLabel("Audiobook ready")
+                    .accessibilityLabel("Has audio")
             }
         }
         .padding(.vertical, 2)

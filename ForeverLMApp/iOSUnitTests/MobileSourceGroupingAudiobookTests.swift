@@ -2,7 +2,7 @@ import Foundation
 import XCTest
 @testable import ForeverLM
 
-/// The headphones on a book's row in Sources → Books: shown only when every
+/// The headphones on a book's row in Sources → Books: shown once any
 /// chapter still in the book has text-to-speech audio on the phone.
 final class MobileSourceGroupingAudiobookTests: XCTestCase {
     private func chapter(
@@ -23,54 +23,54 @@ final class MobileSourceGroupingAudiobookTests: XCTestCase {
         )
     }
 
-    func testEveryChapterWithAudioIsAFinishedAudiobook() {
+    func testABookWithAllItsAudioShowsIt() {
         let chapters = [
             chapter("1", hasAudio: true),
             chapter("2", hasAudio: true),
             chapter("3", hasAudio: true)
         ]
-        XCTAssertTrue(MobileSourceGrouping.isAudiobookComplete(chapters: chapters))
+        XCTAssertTrue(MobileSourceGrouping.hasAudio(chapters: chapters))
     }
 
-    func testOneChapterWithoutAudioIsNot() {
+    func testOneNarratedChapterIsEnough() {
         let chapters = [
-            chapter("1", hasAudio: true),
-            chapter("2", hasAudio: false),
-            chapter("3", hasAudio: true)
+            chapter("1", hasAudio: false),
+            chapter("2", hasAudio: true),
+            chapter("3", hasAudio: false)
         ]
-        XCTAssertFalse(MobileSourceGrouping.isAudiobookComplete(chapters: chapters))
+        XCTAssertTrue(MobileSourceGrouping.hasAudio(chapters: chapters))
     }
 
     func testArchivedChaptersAreNotPartOfTheBook() {
         let chapters = [
-            chapter("1", hasAudio: true),
-            chapter("2", hasAudio: false, isArchived: true)
+            chapter("1", hasAudio: false),
+            chapter("2", hasAudio: true, isArchived: true)
         ]
-        XCTAssertTrue(MobileSourceGrouping.isAudiobookComplete(chapters: chapters))
+        XCTAssertFalse(MobileSourceGrouping.hasAudio(chapters: chapters))
     }
 
-    func testABookWithNothingToNarrateIsNotFinished() {
-        XCTAssertFalse(MobileSourceGrouping.isAudiobookComplete(chapters: []))
-        XCTAssertFalse(MobileSourceGrouping.isAudiobookComplete(
-            chapters: [chapter("1", hasAudio: true, isArchived: true)]
+    func testABookWithoutAudioShowsNothing() {
+        XCTAssertFalse(MobileSourceGrouping.hasAudio(chapters: []))
+        XCTAssertFalse(MobileSourceGrouping.hasAudio(
+            chapters: [chapter("1", hasAudio: false), chapter("2", hasAudio: false)]
         ))
     }
 
     func testGroupedBooksCarryTheAnswer() {
         var collections = MobileCatalogCollections()
-        collections.booksByID["done"] = MobileCloudBook(id: "done", title: "Done", author: nil)
-        collections.booksByID["half"] = MobileCloudBook(id: "half", title: "Half", author: nil)
+        collections.booksByID["some"] = MobileCloudBook(id: "some", title: "Some", author: nil)
+        collections.booksByID["none"] = MobileCloudBook(id: "none", title: "None", author: nil)
         let sources = [
-            chapter("d1", book: "done", hasAudio: true),
-            chapter("d2", book: "done", hasAudio: true),
-            chapter("h1", book: "half", hasAudio: true),
-            chapter("h2", book: "half", hasAudio: false)
+            chapter("s1", book: "some", hasAudio: true),
+            chapter("s2", book: "some", hasAudio: false),
+            chapter("n1", book: "none", hasAudio: false),
+            chapter("n2", book: "none", hasAudio: false)
         ]
 
         let split = MobileSourceGrouping.groups(ofType: "book", in: sources, collections: collections)
         let byID = Dictionary(uniqueKeysWithValues: split.groups.map { ($0.id, $0) })
-        XCTAssertEqual(byID["done"]?.isAudiobookComplete, true)
-        XCTAssertEqual(byID["half"]?.isAudiobookComplete, false)
+        XCTAssertEqual(byID["some"]?.hasAudio, true)
+        XCTAssertEqual(byID["none"]?.hasAudio, false)
     }
 
     // MARK: - Generate Audiobook
