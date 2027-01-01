@@ -152,6 +152,8 @@ struct MobileSpaceDeckRow: View {
 /// One deck: its slides in order, each under the one it goes deeper into. A tap opens the slide.
 struct MobileSpaceDeckScreen: View {
     let deckID: String
+    /// The set of cards it was, when a link to that one opened it.
+    var movedFrom: String?
     @Environment(MobileSpaceStore.self) private var store
     @Environment(\.spaceNavigation) private var navigation
     @Environment(\.openURL) private var openURL
@@ -179,12 +181,7 @@ struct MobileSpaceDeckScreen: View {
                     if item.slide.isCard {
                         navigation.openPage(item.slide.id)
                     } else {
-                        let pictures = slides.map(\.slide).filter { !$0.isCard }
-                        showing = MobileDeckShowing(
-                            slides: pictures, index: pictures.firstIndex(of: item.slide) ?? 0,
-                            talks: pictures.reduce(into: [:]) { $0[$1.id] = store.slideTalks.url(ofSlide: $1.id, inDeck: deckID) },
-                            notes: pictures.reduce(into: [:]) { $0[$1.id] = store.slideNotes.text(of: $1.id) }
-                        )
+                        show(item.slide, among: slides.map(\.slide))
                     }
                 } label: {
                     HStack(spacing: 12) {
@@ -245,7 +242,24 @@ struct MobileSpaceDeckScreen: View {
                 follow(url)
             }
         }
+        // The slide a link to the old set names; the deck alone where it names none.
+        .onChange(of: store.conceptPart, initial: true) { _, asked in
+            guard let asked, asked.cardID == movedFrom else { return }
+            store.conceptPart = nil
+            guard let id = store.storyMoves.place(of: asked.cardID, part: asked.part)?.slideID,
+                  let item = slides.first(where: { $0.slide.id.lowercased() == id }) else { return }
+            show(item.slide, among: slides.map(\.slide))
+        }
         .accessibilityIdentifier("space.list.deck")
+    }
+
+    private func show(_ slide: MobileSpaceSlide, among all: [MobileSpaceSlide]) {
+        let pictures = all.filter { !$0.isCard }
+        showing = MobileDeckShowing(
+            slides: pictures, index: pictures.firstIndex(of: slide) ?? 0,
+            talks: pictures.reduce(into: [:]) { $0[$1.id] = store.slideTalks.url(ofSlide: $1.id, inDeck: deckID) },
+            notes: pictures.reduce(into: [:]) { $0[$1.id] = store.slideNotes.text(of: $1.id) }
+        )
     }
 
     /// A link on a slide, or the talk it is from: a source of the library in the Reader.
@@ -420,7 +434,7 @@ struct MobileDeckPlayer: View {
 }
 
 /// A slide fetched when it is next to be seen, then shown live.
-private struct MobileSlideView: View {
+struct MobileSlideView: View {
     let slide: MobileSpaceSlide
     let follow: (URL) -> Void
     @State private var address: URL?

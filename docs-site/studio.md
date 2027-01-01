@@ -458,11 +458,11 @@ Google Slides read too; an HTML file leaves them out. An assistant can write the
 for you: ask for speaker notes for the deck. On the iPhone, the same button in an
 open deck shows them under the slide.
 
-Your concept cards are in decks too: a set is a deck, a set that opens from a
+Your animated slides are in decks too: a set is a deck, a set that opens from a
 card is under that card with its name over it, and cards in no set are together
 in **Single Slides**. A card in a deck keeps its words, links and sources, and
-**Review** asks you about the deck's cards. A story you have is listed under
-**Stories**.
+**Review** asks you about the deck's cards. A story of cards you still have
+is listed under **Stories** until it is a deck; links to it then open the deck.
 
 Ask for slides in a chat and they go into a deck. The reply shows it as its
 first slide; click that, or a link to a slide in any chat or page, and the

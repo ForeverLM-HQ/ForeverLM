@@ -140,7 +140,7 @@ extension MCPDataStore {
 
     func storyFile(of artifact: ArtifactRecord) async throws -> ConceptStoryEdit.Object {
         guard let data = try await notebookFileStorage.readLocalSiteFile(artifactID: artifact.id, path: ConceptStory.fileName) else {
-            throw MCPError.invalidInput("‘\(artifact.title)’ is one page, not a story made of cards: it has no \(ConceptStory.fileName). Change it with edit_site_file, or save a story with save_animation.")
+            throw MCPError.invalidInput("‘\(artifact.title)’ is one page, not a story made of cards: it has no \(ConceptStory.fileName). Change it with edit_site_file.")
         }
         return try ConceptStoryEdit.object(from: data)
     }

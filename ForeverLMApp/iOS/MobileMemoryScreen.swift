@@ -52,6 +52,8 @@ struct MobileMemoryScreen: View {
     /// The stories with cards to explain today (`MobileSlideReview`).
     @State private var slides = SlideReview.Today()
     @State private var isExplaining = false
+    /// One slide explained from the list.
+    @State private var explained: SiteRecallDue?
     @Environment(\.scenePhase) private var scenePhase
     @State private var reviewChats = MobileMemoryHistoryDays.Days.none
     @State private var hasLoaded = false
@@ -76,7 +78,7 @@ struct MobileMemoryScreen: View {
                 Task { await readSlides() }
             }
             .onReceive(NotificationCenter.default.publisher(for: MobileSlideReview.graded)) { _ in
-                guard !isExplaining else { return }
+                guard !isExplaining, explained == nil else { return }
                 Task { await readSlides() }
             }
             .onChange(of: goal.snapshot.today.goalSeconds) { _, _ in Task { await readSlides() } }
@@ -90,6 +92,12 @@ struct MobileMemoryScreen: View {
                     if toCards { open(.cardReview) }
                 }
                 .modifier(MobileSlideSittingClock())
+            }
+            .fullScreenCover(item: $explained) {
+                Task { await readSlides() }
+            } content: { due in
+                SlideSittingView(stops: [MobileSlideReview.stop(due)], cardsFollow: false, onActivity: { goal.noteActivity() }) { _ in explained = nil }
+                    .modifier(MobileSlideSittingClock())
             }
             // The day's minutes, every device's: what the promise, Keep Going
             // and the grid read. Coalesced, and a read only.
@@ -209,7 +217,7 @@ struct MobileMemoryScreen: View {
 
     private func readSlides() async {
         slides = await MobileSlideReview.today(
-            among: MobileSpaceStore.shared.pages, minutes: Int(goal.snapshot.today.goalSeconds / 60),
+            in: MobileSpaceStore.shared, minutes: Int(goal.snapshot.today.goalSeconds / 60),
             added: vm.sourcesByID.mapValues(\.dateAdded)
         )
     }
@@ -290,8 +298,7 @@ struct MobileMemoryScreen: View {
         .accessibilityIdentifier("memory.screen.review")
     }
 
-    /// The slides due today, a row for each story: the Mac pane's list. A tap opens the story at
-    /// their review.
+    /// The slides due today: the Mac pane's list. A tap opens the slide's review, or a story at its own.
     private var explainList: some View {
         VStack(alignment: .leading, spacing: MobileDesign.Spacing.xSmall) {
             Text("Slides to recall")
@@ -300,6 +307,10 @@ struct MobileMemoryScreen: View {
                 .accessibilityAddTraits(.isHeader)
             ForEach(slides.listed) { due in
                 Button {
+                    if due.kind == .slides {
+                        explained = due
+                        return
+                    }
                     MobileSlideReview.asked = due.artifactID
                     open(.page(due.artifactID))
                 } label: {

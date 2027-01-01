@@ -58,6 +58,8 @@ final class MobileSpaceStore {
     private(set) var slideTalks = SlideTalks()
     /// The slides' speaker notes. The Mac and assistants write them; the phone shows them.
     private(set) var slideNotes = SlideNotes()
+    /// The sets of cards that became decks (`StoryMoves`): a link to one opens its deck.
+    private(set) var storyMoves = StoryMoves()
     private(set) var slides: [String: MobileSpaceSlide] = [:]
     /// False until the phone's session runs.
     private(set) var isAvailable = false
@@ -113,6 +115,13 @@ final class MobileSpaceStore {
 
     // MARK: Reading
 
+    /// When each thing the learner explained comes back, as the replica holds it now; nil where it
+    /// cannot be read.
+    func recallStates() async -> [String: SiteRecallState]? {
+        guard let backend = await connect() else { return nil }
+        return try? await backend.writer.replica.read { try MobileSpaceReadModel.recallStates(in: $0.connection) }
+    }
+
     /// Reads the pages and the grouping again from the replica. A failed read leaves what was read last.
     func refresh() async {
         guard let backend = await connect() else {
@@ -129,6 +138,7 @@ final class MobileSpaceStore {
             if decks != LibraryDecks() { decks = LibraryDecks() }
             if slideTalks != SlideTalks() { slideTalks = SlideTalks() }
             if slideNotes != SlideNotes() { slideNotes = SlideNotes() }
+            if storyMoves != StoryMoves() { storyMoves = StoryMoves() }
             if !slides.isEmpty { slides = [:] }
             return
         }
@@ -156,6 +166,7 @@ final class MobileSpaceStore {
             if snapshot.decks != decks { decks = snapshot.decks }
             if snapshot.slideTalks != slideTalks { slideTalks = snapshot.slideTalks }
             if snapshot.slideNotes != slideNotes { slideNotes = snapshot.slideNotes }
+            if snapshot.storyMoves != storyMoves { storyMoves = snapshot.storyMoves }
             if snapshot.slides != slides { slides = snapshot.slides }
         } catch {
             Self.logger.error("The Space could not be read: \(String(describing: error), privacy: .public)")

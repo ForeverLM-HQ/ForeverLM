@@ -116,7 +116,7 @@ On an iPhone or iPad, a source's text and files come down from iCloud, so one yo
 
 On 5G and other cellular connections, the app syncs your library itself (titles, notebooks, cards, chats, progress: usually a few megabytes a day) and fetches a file when you open it, play it or save it offline. Reviewing cards also fetches their pictures. While an audiobook chapter plays, only the opening of the next one comes ahead.
 
-Everything else waits for Wi-Fi: the text used for search, a space you turned on under **Settings → Offline → Download All Files**, and what you are likely to open next. That is what is on your Schedule through tomorrow, what you read in the last week, the Pages and concept cards changed in the last month, today's card pictures, and audio you are part-way through. Files over 80 MB wait until you open them. A personal hotspot, Low Data Mode and Low Power Mode count as not being on Wi-Fi.
+Everything else waits for Wi-Fi: the text used for search, a space you turned on under **Settings → Offline → Download All Files**, and what you are likely to open next. That is what is on your Schedule through tomorrow, what you read in the last week, the Pages and slides changed in the last month, today's card pictures, and audio you are part-way through. Files over 80 MB wait until you open them. A personal hotspot, Low Data Mode and Low Power Mode count as not being on Wi-Fi.
 
 These downloads run while the app is open on Wi-Fi, and in the background while the device is charging on Wi-Fi, usually overnight. iOS decides when a background download runs, and it doesn't run one for an app you have swiped away in the app switcher.
 

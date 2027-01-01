@@ -41,6 +41,24 @@ struct LibraryDecksTests {
         #expect(LibraryDecks.deck(id: "deck-1", rowValue: LibraryDecks.rowValue(made))?.names == ["b": "Why it matters"])
     }
 
+    // MARK: Sets of cards that became decks
+
+    @Test("An old set's row is no deck, and a link to it or to one of its cards finds the deck and the slide")
+    func moves() {
+        let rows: [String: Any] = [
+            LibraryDecks.key(deckID: "deck-1"): LibraryDecks.rowValue(deck([("a", 0)])),
+            LibraryDecks.key(deckID: StoryMoves.idPrefix + "old-set"): #"{"deck":"deck-1","slides":{"c1":"A"}}"#,
+            LibraryDecks.key(deckID: StoryMoves.idPrefix + "broken"): "not json",
+        ]
+        #expect(LibraryDecks(rows: rows).all.map(\.id) == ["deck-1"])
+        let moves = StoryMoves(rows: rows)
+        #expect(moves.moves.count == 1)
+        #expect(moves.place(of: "OLD-SET", part: "c1")?.slideID == "a")
+        #expect(moves.place(of: "old-set", part: "gone")?.deckID == "deck-1")
+        #expect(moves.place(of: "old-set", part: "gone")?.slideID == nil)
+        #expect(moves.place(of: "deck-1") == nil)
+    }
+
     // MARK: Speaker notes
 
     @Test("A slide's notes are no deck, are read by its id in any case, and empty ones are none")

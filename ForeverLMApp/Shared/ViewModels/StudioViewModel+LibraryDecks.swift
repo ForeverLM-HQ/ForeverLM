@@ -16,6 +16,7 @@ enum LibraryDeckRows {
     static func read() -> LibraryDecks { LibraryDecks(rows: rows()) }
     static func readTalks() -> SlideTalks { SlideTalks(rows: rows()) }
     static func readNotes() -> SlideNotes { SlideNotes(rows: rows()) }
+    static func readStoryMoves() -> StoryMoves { StoryMoves(rows: rows()) }
 
     static func rows() -> [String: Any] { PageSpaceRows.storedRows(of: Prefs.Families.slideDeck, in: defaults) }
 
@@ -152,6 +153,22 @@ extension StudioViewModel {
         showDeckPlace(deckID, in: window, beside: nil)
     }
 
+    /// A link to a set of cards that became a deck opens that deck, at the slide the card it names
+    /// became. False for an id that did not move, or whose deck is gone.
+    @discardableResult
+    func showMovedStory(
+        _ id: String, part: String? = nil, in destinationWindowState: StudioWindowState? = nil, beside companion: StudioCenterTab? = nil
+    ) -> Bool {
+        guard activeTeamID == nil, let place = storyMoves.place(of: id, part: part),
+              let deck = libraryDecks.deck(place.deckID), !deck.isTrashed else { return false }
+        let window = destinationWindowState ?? activeWindowState
+        if let slideID = place.slideID, deck.index(of: slideID) != nil {
+            window.deckSlideAsk = .init(deckID: deck.id, slideID: slideID)
+        }
+        showDeckPlace(deck.id, in: window, beside: companion)
+        return true
+    }
+
     /// The Space on a deck, beside `companion` or a chat that is on screen.
     private func showDeckPlace(_ deckID: String, in window: StudioWindowState, beside companion: StudioCenterTab?) {
         let key = SpaceDestination.deck(deckID).key
@@ -234,6 +251,8 @@ extension StudioViewModel {
         if stored != libraryDecks { libraryDecks = stored }
         if talks != slideTalks { slideTalks = talks }
         if notes != slideNotes { slideNotes = notes }
+        let moves = StoryMoves(rows: rows)
+        if moves != storyMoves { storyMoves = moves }
     }
 
     @discardableResult

@@ -16,27 +16,62 @@ enum ProfMorning {
 
     // MARK: New slides
 
-    /// The slides on top of a story that each sum up one source added since `since`: a source with
-    /// several slides on top has no one slide for it. `claimed` holds the sources other stories
-    /// have shown, and takes these.
-    static func newSlides(in map: ConceptStoryMap, added: [String: Date], since: Date, claimed: inout Set<String>) -> [String] {
-        let tops = map.story.cards.compactMap { card in SlideReview.sourceIDs(of: card.id, in: map).first.map { (id: card.id, source: $0) } }
-        let count = Dictionary(tops.map { ($0.source, 1) }, uniquingKeysWith: +)
-        return tops.filter { top in
-            guard count[top.source] == 1, let date = added[top.source], date >= since else { return false }
-            return claimed.insert(top.source).inserted
-        }.map(\.id)
+    /// The slide that sums up each source in a deck: the one that stands highest of those about it,
+    /// the first of several, in the deck's order.
+    static func summaries(in entries: [LibraryDeck.Entry], sources: (String) -> [String]) -> [(slideID: String, source: String)] {
+        var best: [String: (index: Int, level: Int)] = [:]
+        for (index, entry) in entries.enumerated() {
+            for source in sources(entry.slideID) {
+                if let held = best[source], held.level <= entry.level { continue }
+                best[source] = (index, entry.level)
+            }
+        }
+        return best.sorted { ($0.value.index, $0.key) < ($1.value.index, $1.key) }.map { (slideID: entries[$0.value.index].slideID, source: $0.key) }
     }
 
-    /// The story with only these cards on top, each with all that is under it.
-    static func only(_ cards: [String], of map: ConceptStoryMap) -> ConceptStoryMap {
-        let wanted = Set(cards)
-        var story = map.story
-        story.cards = story.cards.filter { wanted.contains($0.id) }
-        // Next goes from one source to the next, and not down into the first.
-        story.chapters = nil
-        story.note = nil
-        return ConceptStoryMap(story)
+    /// The slides of a deck that each sum up a source added since `since`, each once. `claimed`
+    /// holds the sources other decks have shown, and takes these.
+    static func newSlides(
+        in entries: [LibraryDeck.Entry], sources: (String) -> [String], added: [String: Date], since: Date, claimed: inout Set<String>
+    ) -> [String] {
+        var taken: Set<String> = []
+        return summaries(in: entries, sources: sources).filter { top in
+            guard let date = added[top.source], date >= since, claimed.insert(top.source).inserted else { return false }
+            return taken.insert(top.slideID).inserted
+        }.map(\.slideID)
+    }
+
+    /// A slide the morning goes through: a new one, or one under it.
+    struct Shown: Identifiable, Equatable, Sendable {
+        let deckID: String
+        let slideID: String
+        /// 0 for a new slide.
+        let level: Int
+
+        var id: String { slideID }
+    }
+
+    /// The new slides of a deck, each with all that is under it.
+    static func shown(_ slideIDs: [String], in deck: LibraryDeck) -> [Shown] {
+        var seen: Set<String> = []
+        return slideIDs.flatMap { deck.block(of: $0) }.compactMap { entry in
+            seen.insert(entry.slideID).inserted ? Shown(deckID: deck.id, slideID: entry.slideID, level: entry.level) : nil
+        }
+    }
+
+    enum Step: Equatable, Sendable { case previous, next, deeper, out }
+
+    /// Where a step goes from `index`; nil where there is no such step. Next and Previous pass over
+    /// what is deeper, so the new slides follow one another.
+    static func step(_ step: Step, from index: Int, in slides: [Shown]) -> Int? {
+        guard slides.indices.contains(index) else { return nil }
+        let level = slides[index].level
+        switch step {
+        case .next: return slides[(index + 1)...].firstIndex { $0.level <= level }
+        case .deeper: return slides.indices.contains(index + 1) && slides[index + 1].level > level ? index + 1 : nil
+        case .previous: return slides[..<index].lastIndex { $0.level <= level }
+        case .out: return slides[..<index].lastIndex { $0.level < level }
+        }
     }
 
     // MARK: The bigger picture

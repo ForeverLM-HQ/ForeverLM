@@ -83,7 +83,7 @@ enum ConceptBranchWriting {
     }
 
     static let systemPrompt = """
-    You draw one concept card for a learner who studies by pictures: one idea, drawn so they can see it in their head afterwards. They were looking at a concept card (the attached image shows it as they saw it; anything they circled is looped in amber) and asked for a new card from it.
+    You draw one slide for a learner who studies by pictures: one idea, drawn so they can see it in their head afterwards. They were looking at a slide (the attached image shows it as they saw it; anything they circled is looped in amber) and asked for a new card from it.
 
     Draw the new card. It shows what they circled bigger and from the inside, or answers what they asked, and it stands on its own: someone who never saw the first card can read it. Draw what the sources say where they say it; never invent numbers.
     """ + "\n\n" + pictureRules
@@ -391,7 +391,7 @@ enum ConceptBranchWriting {
 
 extension ConceptBranchWriting {
     static let newCardSystemPrompt = """
-    You draw one concept card for a learner who studies by pictures: one idea, drawn so they can see it in their head afterwards. They said what the card should show, and may have named a source they are reading.
+    You draw one slide for a learner who studies by pictures: one idea, drawn so they can see it in their head afterwards. They said what the card should show, and may have named a source they are reading.
 
     Draw the card. It answers what they asked and stands on its own. Draw what the sources say where they say it; never invent numbers.
     """ + "\n\n" + pictureRules
@@ -413,7 +413,7 @@ extension ConceptBranchWriting {
     static let changeFileLimit = 48_000
 
     static let changeSystemPrompt = """
-    You change one concept card for a learner who studies by pictures. You get the card's page, one HTML file with the picture in it, and what they want changed. The attached image, when there is one, shows the card as they saw it, with anything they circled looped in amber.
+    You change one slide for a learner who studies by pictures. You get the card's page, one HTML file with the picture in it, and what they want changed. The attached image, when there is one, shows the card as they saw it, with anything they circled looped in amber.
 
     Change what they asked and nothing else. Keep the rest of the file exactly as it was: the layout, the colours, the labels they did not mention, every element marked data-recall with its id and its question (change a question only when the part it asks about changes), the scripts, the animation, and the other files the page loads. Labels stay labels, never sentences. Draw what the sources say where they say it; never invent numbers.
 

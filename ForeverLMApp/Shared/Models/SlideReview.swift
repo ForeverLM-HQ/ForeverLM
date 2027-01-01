@@ -199,6 +199,21 @@ enum SlideReview {
         return items.isEmpty && result.explainedToday == 0 ? nil : result
     }
 
+    /// What waits of one slide of a deck that was explained before, by its schedule alone, so its page
+    /// need not be read: the iPhone holds few of a library's pages. Nil where nothing does.
+    static func waiting(slideID: String, title: String, sourceIDs: [String], state: SiteRecallState, at now: Date,
+                        calendar: Calendar = .current) -> SiteRecallDue? {
+        let today = calendar.startOfDay(for: now), prefix = SiteRecallState.entryKey(page: SiteFilePath.entryFile, figureID: "")
+        let items = state.entries.filter { $0.key.hasPrefix(prefix) && !$0.key.contains("<") && $0.value.due <= today }
+            .map { Waiting(scheduleID: String($0.key.dropFirst(prefix.count)), due: $0.value.due, sourceIDs: sourceIDs) }
+            .sorted { $0.scheduleID < $1.scheduleID }
+        var result = SiteRecallDue(artifactID: slideID, title: title, page: SiteFilePath.entryFile, figureIDs: items.map(\.scheduleID),
+                                   figureCount: 1, kind: .slides)
+        result.waiting = items
+        (result.explainedToday, result.introducedToday) = state.gradedToday(at: now, calendar: calendar)
+        return items.isEmpty && result.explainedToday == 0 ? nil : result
+    }
+
     /// How well the learner knew an item: `got` where the first explanation held, `partly` where it
     /// did with help; nil where nothing was explained. The cards a gap led to have no grade of
     /// their own: they come back with the card they belong to, at the detail chosen that day.
@@ -767,6 +782,14 @@ enum SlideReviewDeck {
         let level: Int
         let title: String
         let words: String
+        /// What its page asks (`data-recall`); nil asks what it shows.
+        var question: String?
+    }
+
+    /// A page's mark as a question: some only name what is recalled.
+    static func question(_ mark: String) -> String? {
+        let text = mark.trimmingCharacters(in: .whitespacesAndNewlines)
+        return text.hasSuffix("?") ? text : nil
     }
 
     // MARK: A long deck, told in parts
@@ -803,7 +826,7 @@ enum SlideReviewDeck {
             let place = "Slides \(from + 1) to \(to)"
             let title = names[slides[from].id].map { "\($0) (\(place.lowercased()))" } ?? place
             return [Slide(id: partPrefix + "\(number + 1)", level: 0, title: title, words: "")]
-                + slides[from..<to].map { Slide(id: $0.id, level: $0.level - base + 1, title: $0.title, words: $0.words) }
+                + slides[from..<to].map { Slide(id: $0.id, level: $0.level - base + 1, title: $0.title, words: $0.words, question: $0.question) }
         }
     }
 
@@ -852,6 +875,7 @@ enum SlideReviewDeck {
                 index += 1
                 let under = cards(from: slide.level + 1)
                 var card = ConceptStory.Card(id: slide.id, title: slide.title, words: [slide.words.isEmpty ? slide.title : slide.words])
+                card.question = slide.question
                 if slide.id.hasPrefix(partPrefix) { card.label = slide.title }
                 if source != nil { card.source = "source" }
                 if !under.isEmpty { card.rows = [ConceptStory.Row(id: "row-" + slide.id, name: nil, cards: under)] }
@@ -860,6 +884,13 @@ enum SlideReviewDeck {
             return row
         }
         return ConceptStoryMap(ConceptStory(title: title, sources: source.map { ["source": $0] }, cards: cards(from: Int.min)))
+    }
+
+    /// The words of a slide's page: those written on it, else what its picture is said to show.
+    static func words(ofSlide id: String, inHTML html: String) -> String {
+        let written = words(ofElement: id, inHTML: html)
+        guard written.isEmpty, let picture = html.range(of: "<img [^>]*>", options: .regularExpression) else { return written }
+        return SiteRecallFigures.attribute("alt", in: String(html[picture])) ?? ""
     }
 
     /// The words of the element `id` in a page, as they are read: its tags, scripts, styles and
