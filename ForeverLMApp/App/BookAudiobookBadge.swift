@@ -4,9 +4,10 @@ import Combine
 
 /// The trailing slot of a book's row: one fixed-width glyph, so the slot lines
 /// up down the list and never pushes past the row's edge. At rest it shows a
-/// quiet speaker once every readable chapter has text-to-speech audio, and
-/// nothing otherwise. Under the pointer, or while this book is the one
-/// speaking, it is the Listen to Book button.
+/// quiet speaker once any chapter has text-to-speech audio, and nothing
+/// otherwise: an index or a notes chapter nobody narrates must not hide it.
+/// Under the pointer, or while this book is the one speaking, it is the Listen
+/// to Book button.
 struct BookAudiobookBadge: View {
     /// Chapters text-to-speech could narrate, in reading order.
     let chapterIDs: [String]
@@ -29,13 +30,14 @@ struct BookAudiobookBadge: View {
                         transport: transport,
                         readiness: readinessHelp
                     )
-                } else if let readyCount, readyCount == chapterIDs.count {
+                } else if let readinessHelp {
                     Image(systemName: "speaker.wave.2.fill")
                         .zoomedSystemFont(size: 11)
                         .foregroundStyle(.tertiary)
                         .frame(width: Self.slotWidth, height: Self.slotWidth)
-                        .help("Audiobook ready: every chapter has text-to-speech audio")
-                        .accessibilityLabel("Audiobook ready")
+                        .help(readinessHelp)
+                        .accessibilityLabel("Has audio")
+                        .accessibilityValue(readinessHelp)
                 }
             }
         }
@@ -55,8 +57,8 @@ struct BookAudiobookBadge: View {
         ) { transport = $0 }
     }
 
-    /// How much of the audiobook is narrated, for the button's help: the row
-    /// no longer carries a second glyph for a partly narrated book.
+    /// How much of the audiobook is narrated, for the speaker's and the
+    /// button's help. Nil while no chapter has audio.
     private var readinessHelp: String? {
         guard let readyCount, readyCount > 0 else { return nil }
         if readyCount == chapterIDs.count { return "Every chapter has audio" }

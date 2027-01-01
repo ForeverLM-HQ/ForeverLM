@@ -842,10 +842,10 @@ struct MobileSourceGroup: Identifiable, Equatable, Sendable {
     /// Course folders, in the Mac's order. Empty means a flat member list.
     var sections: [MobileSourceGroupSection] = []
 
-    /// Whether this book is a finished audiobook — see
-    /// `MobileSourceGrouping.isAudiobookComplete`.
-    var isAudiobookComplete: Bool {
-        MobileSourceGrouping.isAudiobookComplete(chapters: sources)
+    /// Whether any of this book can be listened to — see
+    /// `MobileSourceGrouping.hasAudio`.
+    var hasAudio: Bool {
+        MobileSourceGrouping.hasAudio(chapters: sources)
     }
 }
 
@@ -855,18 +855,16 @@ enum MobileSourceGrouping {
         sourceType == "book" || sourceType == "course"
     }
 
-    /// Whether every chapter still in a book has text-to-speech audio on this
+    /// Whether any chapter still in a book has text-to-speech audio on this
     /// phone — synced from the Mac or generated here — so the book row can
-    /// say "audiobook ready" without being opened, the way the Mac's book row
-    /// does. `hasAudio` is stamped on each row from the synced manifests, and
+    /// say so without being opened, the way the Mac's book row does. `hasAudio` is stamped on each row from the synced manifests, and
     /// a manifest counts before its audio has downloaded: the library says the
     /// narration exists, and pressing play fetches it. Archived chapters are
     /// not part of the book any more (the whole-book generation quote skips
-    /// them for the same reason), and a book with nothing to narrate is not a
-    /// finished audiobook.
-    static func isAudiobookComplete(chapters: [MobileCloudSource]) -> Bool {
-        let current = chapters.filter { !$0.isArchived }
-        return !current.isEmpty && current.allSatisfy(\.hasAudio)
+    /// them for the same reason). One chapter is enough: an index or a notes
+    /// chapter nobody narrates must not hide the rest.
+    static func hasAudio(chapters: [MobileCloudSource]) -> Bool {
+        chapters.contains { !$0.isArchived && $0.hasAudio }
     }
 
     /// Splits one type's sources into its containers plus standalone rows.
