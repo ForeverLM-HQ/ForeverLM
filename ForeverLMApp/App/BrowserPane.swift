@@ -496,9 +496,11 @@ struct BrowserPane: View {
 
     private func addPageState(for url: URL) -> ReaderAddPageToolbarState {
         let key = pageKey(url)
-        return ReaderAddPageToolbarState(
+        return vm.addPageToolbarState(
+            for: url,
+            sourceID: keptPDFSourceIDs[key],
             isAdding: addingPageKey == key,
-            isSaved: savedPageKeys.contains(key) || vm.livePageIsAdded(url, in: windowState)
+            isAdded: savedPageKeys.contains(key) || vm.livePageIsAdded(url, in: windowState)
         )
     }
 
@@ -542,8 +544,13 @@ struct BrowserPane: View {
             openSavedSource(for: url)
             return
         }
-        vm.showToast(state.activationMessage)
-        guard state == .available else { return }
+        // A PDF on screen is the missing one; anything else asks for the file.
+        if state == .missingPDF, tab?.showsPDF != true {
+            vm.choosePDF(forPageAt: url)
+            return
+        }
+        guard state.isEnabled else { return }
+        vm.showToast(ReaderAddPageToolbarState.available.activationMessage)
 
         addingPageKey = key
         let webView = tab?.webView
@@ -575,10 +582,10 @@ struct BrowserPane: View {
             // in one; the toast says where it went.
             let result = await vm.addLivePageToSources(url, in: windowState)
             if result.landed { savedPageKeys.insert(key) }
-            // The add is done once the source exists: the button reads View in
-            // Library now, not after the paper's PDF and metadata arrive. The
-            // wait for the fetch below can run 90 seconds, and holding Adding…
-            // through it left View in Library dead until ingest finished.
+            // The add is done once the source exists, not after the wait for
+            // the fetch below, which can run 90 seconds. From here the button
+            // follows the source itself: View in Library once there is
+            // something to read, Getting PDF… or Add PDF for a paper until then.
             if addingPageKey == key { addingPageKey = nil }
             guard let sourceID = result.addedSourceID else { return }
             await offerRenderedPage(of: webView, for: sourceID, expectedURL: url)

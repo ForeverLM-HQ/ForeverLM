@@ -111,6 +111,18 @@ struct LibraryURLIndexTests {
         #expect(vm.savedPaperID(forLink: paywalled) == "other")
         #expect(vm.isPaywalledWithoutPDF("other"))
         #expect(!vm.isPaywalledWithoutPDF("preprint"))
+
+        // View in Library is only for what can be read here: a listed paper
+        // without its PDF asks for it, marked paywalled or not.
+        var held = makeArticle(url: "https://doi.org/10.1000/held", title: "Held", sourceType: .paper, id: "held")
+        held.localFilePath = "/Papers/held.pdf"
+        vm.articles.append(held)
+        func state(_ url: String) throws -> ReaderAddPageToolbarState {
+            vm.addPageToolbarState(for: try #require(URL(string: url)), isAdding: false, isAdded: true)
+        }
+        #expect(try state(other.url) == .missingPDF)
+        #expect(try state(preprint.url) == .missingPDF)
+        #expect(try state(held.url) == .saved)
     }
 
     /// The product owner, 2026-09-20: a chat linked the MitoSpace paper by its PubMed
