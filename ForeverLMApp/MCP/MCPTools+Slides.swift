@@ -46,7 +46,7 @@ extension MCPToolRegistry {
         return [
             MCPToolDef(
                 name: "save_slides",
-                description: "Save slides in ForeverLM, or change ones saved before. A slide is kept in the learner's library, syncs through their own iCloud and is shown in a deck, on a canvas, or both. It is written in HTML, so it can be clicked and can move: pass title and html, either the slide's own markup (ForeverLM wraps it in a 16:9 page) or a whole page that holds exactly one element with an id and data-canvas=\"<title>\". files are the style sheets, scripts and pictures its page loads by relative path; shared_files are added to every slide of the call, so a deck shares one style without sending it again for each. A picture from the library goes in as a file with image, its foreverlm://image address; to put a paper's figures on slides as they are, all in one call, use save_slide_deck with the paper's source_id. \(Prompts.slideRule) The slides of one book or topic belong in a deck of their own, under Slides in the learner's Space: pass deck, the deck_id from save_slide_deck or list_slide_decks, and the new slides go into it in order; no canvas is needed. Pass on_canvas true instead to put them on the open canvas, together where there is room, when the learner asks for them there. under puts one below another slide: the slide_id or item_id of a slide already in the deck (or, without deck, on the open canvas), or the key of an earlier slide in the same call, so a slide and its deeper slides are saved in one call. Leave all three out to only save the slides. For many slides at once, write them to a folder on the Mac that answers and pass folder instead of slides: it holds slides.json, {\"shared\": \"shared\", \"slides\": [{\"key\", \"title\", \"folder\", \"sources\", \"notes\", \"under\"}]}, where each slide's folder holds its index.html and what that loads, shared (optional) names a folder whose files every slide gets, key is that slide's own name and under the key of an earlier one, used with deck or on_canvas; an entry with slide, a slide_id or item_id, changes that saved slide where it is, its folder replacing all its files. One call saves up to limit of them in order and answers how many remain; call it again with the same folder until none do. The keys already saved are kept in slides.saved.json there and are skipped. To change a slide, pass slide and only what changes: its other files are kept, remove_files drops named ones. For one part of it, edit_slide is shorter. Returns each slide's slide_id and item_id (its card on a canvas).",
+                description: "Save slides in ForeverLM, or change ones saved before. A slide is kept in the learner's library, syncs through their own iCloud and is shown in a deck, on a canvas, or both. It is written in HTML, so it can be clicked and can move: pass title and html, either the slide's own markup (ForeverLM wraps it in a 16:9 page) or a whole page that holds exactly one element with an id and data-canvas=\"<title>\". files are the style sheets, scripts and pictures its page loads by relative path; shared_files are added to every slide of the call, so a deck shares one style without sending it again for each. A picture from the library goes in as a file with image, its foreverlm://image address; to put a paper's figures on slides as they are, all in one call, use save_slide_deck with the paper's source_id. \(Prompts.slideRule) The slides of one book or topic belong in a deck of their own, under Slides in the learner's Space: pass deck, the deck_id from save_slide_deck or list_slide_decks, and the new slides go into it in order; no canvas is needed. Pass on_canvas true instead to put them on the open canvas, together where there is room, when the learner asks for them there. under puts one below another slide: the slide_id or item_id of a slide already in the deck (or, without deck, on the open canvas), or the key of an earlier slide in the same call, so a slide and its deeper slides are saved in one call. Leave all three out to only save the slides. For many slides at once, write them to a folder on the Mac that answers and pass folder instead of slides: it holds slides.json, {\"shared\": \"shared\", \"slides\": [{\"key\", \"title\", \"folder\", \"sources\", \"notes\", \"under\"}]}, where each slide's folder holds its index.html and what that loads, shared (optional) names a folder whose files every slide gets, key is that slide's own name and under the key of an earlier one, used with deck or on_canvas; an entry with slide, a slide_id or item_id, changes that saved slide where it is, its folder replacing all its files. An entry with only key, slide and notes writes that slide's speaker notes; there slide can also be its place in a deck, deck_id/number, counted from 1, and keep_notes true leaves a slide that has notes as it is. One call saves up to limit of them in order and answers how many remain; call it again with the same folder until none do. The keys already saved are kept in slides.saved.json there and are skipped. To change a slide, pass slide and only what changes: its other files are kept, remove_files drops named ones. For one part of it, edit_slide is shorter. Returns each slide's slide_id and item_id (its card on a canvas).",
                 inputSchema: [
                     "type": "object",
                     "properties": [
@@ -65,7 +65,7 @@ extension MCPToolRegistry {
                                     "remove_files": ["type": "array", "items": ["type": "string"], "description": "Stored files of a saved slide to drop."],
                                     "sources": ["type": "array", "items": ["type": "string"], "description": "The library sources it is drawn from, by id. A source its page links is added by itself."],
                                     "talk": ["type": "string", "description": "The talk this one slide is from, when its deck's talk (save_slide_deck) is not the one: a source_id, or a web address, with t= to open it at a moment. \"\" takes the link away."],
-                                    "notes": ["type": "string", "description": "What the speaker says while this slide is shown, as plain text with a line break between paragraphs: when the learner asks for speaker notes. They are kept with the slide and never drawn on it; the app shows them under the slide when asked, and they go into the notes of an exported PowerPoint file. \"\" takes them away. To write notes for a saved slide, pass only slide and notes."],
+                                    "notes": ["type": "string", "description": "What the speaker says while this slide is shown, as plain text with a line break between paragraphs: when the learner asks for speaker notes. They are kept with the slide and never drawn on it; the app shows them under the slide when asked, and they go into the notes of an exported PowerPoint file. \"\" takes them away. To write notes for a saved slide, pass only slide and notes. When the library has a recording of the talk a slide is from, write what was said over that slide: its points, with the talk's name and the time above them, and never over notes that are there."],
                                     "key": ["type": "string", "description": "A name for this slide within the call, for the under of a later one."],
                                     "under": ["type": "string", "description": "The slide it goes under in the deck, or without deck on the open canvas: a slide_id or item_id there, or the key of an earlier slide in this call."],
                                 ] as [String: Any],
@@ -351,12 +351,16 @@ extension MCPDataStore {
     private struct SlideList: Decodable {
         struct Entry: Decodable {
             let key: String
-            let title: String
-            let folder: String
+            var title: String?
+            /// Nil for an entry that only writes the notes of a saved slide.
+            var folder: String?
             var sources: [String]?
             var notes: String?
+            /// Leaves a slide that has notes the ones it has.
+            var keep_notes: Bool?
             var under: String?
-            /// A slide saved before, which the folder's page and files replace.
+            /// A slide saved before, which the folder's page and files replace:
+            /// its id, or its place in a deck, `<deck_id>/<number>`.
             var slide: String?
         }
 
@@ -372,7 +376,7 @@ extension MCPDataStore {
         do {
             list = try JSONDecoder().decode(SlideList.self, from: Data(contentsOf: folder.appendingPathComponent(Self.slideListFile)))
         } catch {
-            throw MCPError.invalidInput("\(folder.path) needs a \(Self.slideListFile) with slides, each with key, title and folder: \(error.localizedDescription)")
+            throw MCPError.invalidInput("\(folder.path) needs a \(Self.slideListFile) with slides, each with key, title and folder, or key, slide and notes: \(error.localizedDescription)")
         }
         var earlier: Set<String> = []
         for entry in list.slides {
@@ -393,7 +397,8 @@ extension MCPDataStore {
             }
         }
         // One deleted from the library since is saved again.
-        let stored = Set(try await notebookFileStorage.loadSlides().map(\.id))
+        let library = try await notebookFileStorage.loadSlides()
+        let stored = Set(library.map(\.id))
         ids = ids.filter { stored.contains($0.value) }
 
         let waiting = list.slides.filter { ids[$0.key] == nil }
@@ -405,15 +410,36 @@ extension MCPDataStore {
         guard !shared.contains(where: { $0.path == LocalSite.entryFile }) else {
             throw MCPError.invalidInput("Nothing was saved. The shared folder cannot hold an \(LocalSite.entryFile): each slide has its own page.")
         }
+        let places = try await Self.slideIDs(atPlaces: batch.compactMap { Self.trimmedOrNil($0.slide) })
         var drafts: [SlideDraft] = []
+        var kept: [String] = []
         for entry in batch {
             do {
-                var fields: [String: Any] = ["title": entry.title]
-                if let slide = Self.trimmedOrNil(entry.slide) { fields["slide"] = slide }
+                let slide = Self.trimmedOrNil(entry.slide).map { places[$0] ?? $0 }
+                var notes = entry.notes
+                if let id = slide.flatMap(Self.siteHandle), notes != nil, entry.keep_notes == true, await Self.notes(ofSlide: id) != nil {
+                    notes = nil
+                    kept.append(entry.key)
+                }
+                guard let content = entry.folder else {
+                    guard let slide, let given = entry.notes, entry.title == nil, entry.sources == nil, entry.under == nil else {
+                        throw MCPError.invalidInput("an entry without a folder writes notes only: it has slide and notes, and no title, sources or under.")
+                    }
+                    guard given.count <= SlideNotes.mostLetters else {
+                        throw MCPError.invalidInput("notes can be at most \(SlideNotes.mostLetters) letters; these are \(given.count).")
+                    }
+                    let id = Self.siteHandle(slide)?.lowercased()
+                    guard let existing = library.first(where: { $0.id.lowercased() == id }) else { throw MCPError.notFound("No slide of yours is \(slide).") }
+                    drafts.append(SlideDraft(existing: existing, title: existing.title, files: [], key: entry.key, notes: notes, changesSlide: false))
+                    continue
+                }
+                var fields: [String: Any] = [:]
+                if let title = entry.title { fields["title"] = title }
+                if let slide { fields["slide"] = slide }
                 // A changed slide keeps the sources it has unless the list names others.
                 if let sources = entry.sources { fields["sources"] = sources } else if entry.slide == nil { fields["sources"] = [String]() }
-                if let notes = entry.notes { fields["notes"] = notes }
-                var draft = try await slideDraft(fields, shared: shared, files: try slideFiles(in: entry.folder, of: folder))
+                if let notes { fields["notes"] = notes }
+                var draft = try await slideDraft(fields, shared: shared, files: try slideFiles(in: content, of: folder))
                 draft.key = entry.key
                 draft.under = onCanvas || deck != nil ? entry.under.map { ids[$0].map(KnowledgeMap.slideRef) ?? $0 } : nil
                 drafts.append(draft)
@@ -459,6 +485,10 @@ extension MCPDataStore {
             "slides": batch.prefix(saved).map { ["key": $0.key, "slide_id": ids[$0.key] ?? ""] },
         ]
         var message = "Saved \(saved) of the folder's slides; \(waiting.count - saved) remain."
+        if !kept.isEmpty {
+            answer["kept_notes"] = kept
+            message += " \(kept.count) had notes already and kept them."
+        }
         if let failure { message += " " + failure }
         if let deck, !steps.isEmpty {
             do {

@@ -217,6 +217,27 @@ extension MCPDataStore {
     @MainActor
     static func notes(ofSlide slideID: String) -> String? { AppModelBridge.studio?.slideNotes.text(of: slideID) }
 
+    /// The slides at places in decks, written `<deck_id>/<number>` as get_slide_deck counts
+    /// them from 1; what is no such place is left out.
+    @MainActor
+    static func slideIDs(atPlaces places: [String]) async throws -> [String: String] {
+        let asked = places.compactMap { raw -> (place: String, deck: String, number: Int)? in
+            guard let cut = raw.lastIndex(of: "/"), let number = Int(raw[raw.index(after: cut)...]) else { return nil }
+            return (raw, String(raw[..<cut]), number)
+        }
+        guard !asked.isEmpty else { return [:] }
+        let studio = try await deckStudio()
+        var ids: [String: String] = [:]
+        for (place, deckID, number) in asked {
+            let slides = studio.slides(ofDeck: try storedDeck(deckID, in: studio))
+            guard slides.indices.contains(number - 1) else {
+                throw MCPError.invalidInput("\(place): the deck has \(slides.count) slides.")
+            }
+            ids[place] = slides[number - 1].slide.id
+        }
+        return ids
+    }
+
     /// Writes a slide's speaker notes: nil keeps those it has, "" takes them away.
     @MainActor
     static func setNotes(_ notes: String?, of slideID: String) async throws {
