@@ -59,6 +59,10 @@ struct SlideDeckBrowserTests {
         #expect(SlideDeckBrowser.slideHeight(300, in: pane) == 300)
         #expect(SlideDeckBrowser.slideHeight(20, in: pane) == 120)
         #expect(SlideDeckBrowser.slideHeight(900, in: pane) == CGFloat(720 - 44 - 60))
+        // Down past the foot of a slide as wide as its pane, too.
+        let tall = CGSize(width: 900, height: 1100), usual = SlideDeckBrowser.slideHeight(in: tall)
+        #expect(SlideDeckBrowser.slideHeight(usual + 200, in: tall) == usual + 200)
+        #expect(SlideDeckBrowser.slideHeight(5000, in: tall) == CGFloat(1100 - 44 - 60))
     }
 
     @Test("Videos are read one at a time, the one just opened first, none twice", .timeLimit(.minutes(1)))

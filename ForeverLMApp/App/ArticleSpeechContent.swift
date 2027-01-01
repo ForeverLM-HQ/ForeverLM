@@ -49,6 +49,12 @@ enum ArticleSpeechContent {
         return false
     }
 
+    /// The chapters that make up a book's audiobook: those that can be read
+    /// aloud, without its index, notes and the like.
+    static func audiobookChapters(_ chapters: [StudioArticle]) -> [StudioArticle] {
+        BookMatter.audiobookChapters(chapters.filter(canAttemptRead), title: \.title)
+    }
+
     static func text(for article: StudioArticle) async -> String? {
         guard !isOriginalAudioSource(article) else {
             return nil

@@ -94,9 +94,11 @@ struct SlideDeckBrowser: View {
     }
 
     /// The same as the learner dragged it: never so tall that no line of the words is
-    /// left, nor so low that the slide is gone.
+    /// left, nor so low that the slide is gone. The line goes on down past the slide's own
+    /// foot when the slide is as wide as the pane, for fewer words in sight (product owner,
+    /// 2027-01-01: "i want to be able to also drag it down").
     static func slideHeight(_ height: CGFloat, in pane: CGSize) -> CGFloat {
-        min(max(height, minSlideHeight), Self.height(in: pane, words: minWordsHeight))
+        min(max(height, minSlideHeight), max(0, room(in: pane, words: minWordsHeight)))
     }
 
     private static let minSlideHeight: CGFloat = 120
@@ -104,9 +106,13 @@ struct SlideDeckBrowser: View {
 
     /// The slide's height where `words` stays free under it.
     private static func height(in pane: CGSize, words: CGFloat) -> CGFloat {
-        let hasColumn = Self.hasColumn(in: pane)
-        let widest = (pane.width - (hasColumn ? VideoSlideRail.width : 0) - 2 * StudioDesign.Spacing.large) * 9 / 16
-        return max(0, min(widest, pane.height - controlsHeight - (hasColumn ? 0 : stripHeight) - words))
+        let widest = (pane.width - (hasColumn(in: pane) ? VideoSlideRail.width : 0) - 2 * StudioDesign.Spacing.large) * 9 / 16
+        return max(0, min(widest, room(in: pane, words: words)))
+    }
+
+    /// What the pane has over `words`, however wide it is.
+    private static func room(in pane: CGSize, words: CGFloat) -> CGFloat {
+        pane.height - controlsHeight - (hasColumn(in: pane) ? 0 : stripHeight) - words
     }
 
     private func shownSlideHeight(in pane: CGSize) -> CGFloat {

@@ -51,6 +51,17 @@ ForeverLM follows [semantic versioning](https://semver.org) against its public s
 - **iPhone Home follows the text size you set in iOS.** Its menu, suggestions and composer stayed one size under Larger Text.
 - **iPhone Home in dark mode shows its edges:** the menu slides out from under a visible sheet, and the composer and round buttons are raised from the black. The composer grows up to five lines for a long question; Return starts a new line.
 
+## 1.7.57 (build 457) — 2027-01-01
+
+**Highlights:**
+- **A slide always says its source in small grey letters, never cut off.** The book icon and its setting are gone.
+- **Drag the line under a slide down as well as up,** over what was said in a talk and over speaker notes.
+- **Notes, an index and the like no longer count as chapters of an audiobook.**
+
+- **Drag the line under a slide down as well as up.** In the slides of a talk, the line over what was said stopped at the foot of the slide; it now goes on down, until one line of the words is left. The speaker notes in a deck and on a canvas have a line to drag too. Double-click it for the usual size.
+- **A slide always says its source in small grey letters, never cut off.** The book icon and its setting are gone, also in the pictures a canvas draws slides from: a slide changes the first time you look at it up close. The letters are a little smaller, a talk goes by its speaker ("Picard 2024") and a long title by its first part. What does not fit on the line is behind "+1", and the list there shows each source whole.
+- **Notes, an index and the like no longer count as chapters of an audiobook,** on the Mac, iPhone and iPad. A book with audio for all its real chapters now shows as complete, and **Generate Audiobook** and **Listen to Book** leave those parts out, as does listening on from chapter to chapter. Open one and press Listen to hear it.
+
 ## 1.7.56 (build 456) — 2027-01-01
 
 **Highlights:**

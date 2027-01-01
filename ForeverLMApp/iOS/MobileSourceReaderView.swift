@@ -614,7 +614,7 @@ struct MobileSourceReaderView: View {
                     } label: {
                         Label("Stop Generating Audiobook", systemImage: "stop.circle")
                     }
-                } else if !audio.bookChapters(bookID: bookID).allSatisfy({ audio.hasSyncedTextToSpeechAudio(sourceID: $0.id) }) {
+                } else if !audio.audiobookChapters(bookID: bookID).allSatisfy({ audio.hasSyncedTextToSpeechAudio(sourceID: $0.id) }) {
                     Button {
                         Task { await audio.requestAudiobook(bookID: bookID) }
                     } label: {

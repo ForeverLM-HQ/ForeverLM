@@ -5,11 +5,12 @@ import Combine
 /// The trailing slot of a book's row: one fixed-width glyph, so the slot lines
 /// up down the list and never pushes past the row's edge. At rest it shows a
 /// quiet speaker once any chapter has text-to-speech audio, and nothing
-/// otherwise: an index or a notes chapter nobody narrates must not hide it.
+/// otherwise.
 /// Under the pointer, or while this book is the one speaking, it is the Listen
 /// to Book button.
 struct BookAudiobookBadge: View {
-    /// Chapters text-to-speech could narrate, in reading order.
+    /// The audiobook's chapters, in reading order
+    /// (`ArticleSpeechContent.audiobookChapters`).
     let chapterIDs: [String]
     /// Whether the pointer is over the book's row.
     var isRowHovered = false

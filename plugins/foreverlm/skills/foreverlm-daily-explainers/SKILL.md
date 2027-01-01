@@ -50,7 +50,8 @@ A slide's links open the learner's own copy of the source in ForeverLM, never a 
 for every slide, whoever asks for it and on whatever client.
 
 - Pass the slide's sources as `sources`, by `source_id`. ForeverLM lists them with the slide.
-- On the slide, sources sit behind one small icon in the bottom right corner. Each one named there
+- On the slide, sources sit behind one Sources button in the bottom right corner, which ForeverLM
+  shows as small grey links. Each one named there
   (the episode, video, book or paper it is drawn from, a study it cites) is a link:
   `<a href="https://foreverlm.com/open/source/<source_id>">The energy resistance principle (2025)</a>`.
   Take the id from `list_sources`, `search_sources_keyword` or `search_sources_semantic`; never

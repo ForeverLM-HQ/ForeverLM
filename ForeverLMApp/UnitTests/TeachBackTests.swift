@@ -204,6 +204,8 @@ struct TeachBackTests {
         #expect(TeachBack.isFrontOrBackMatter("List of illustrations"))
         #expect(TeachBack.isFrontOrBackMatter(" Copyright Page "))
         #expect(!TeachBack.isFrontOrBackMatter("Epilogue: From the deep"))
+        #expect(TeachBack.isFrontOrBackMatter("12. Notes and References"))
+        #expect(!TeachBack.isFrontOrBackMatter("Notes and Queries on Life"))
     }
 
     @Test("Marked passages list a source and lift it: marking says it mattered")

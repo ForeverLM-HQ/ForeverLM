@@ -482,7 +482,6 @@ enum LocalSiteServing {
         for request: URLRequest,
         missingPage: String,
         contentSecurityPolicy policy: String = LocalSiteServing.contentSecurityPolicy,
-        slideSources: SlideSourcesStyle = .fallback,
         siteDirectory: (String) -> URL
     ) -> (response: URLResponse, body: Data) {
         let url = request.url ?? URL(string: "\(scheme)://missing/")!
@@ -507,7 +506,7 @@ enum LocalSiteServing {
             let response = HTTPURLResponse(url: url, statusCode: 404, httpVersion: "HTTP/1.1", headerFields: headers)!
             return (response, body)
         }
-        let data = SlideSourcesDisplay.page(stored, path: file.lastPathComponent, style: slideSources)
+        let data = SlideSourcesDisplay.page(stored, path: file.lastPathComponent)
         var type = UTType(filenameExtension: file.pathExtension)?.preferredMIMEType ?? "application/octet-stream"
         if type.hasPrefix("text/") || type == "application/javascript" || type == "application/json" || type == "image/svg+xml" {
             type += "; charset=utf-8"
@@ -543,64 +542,70 @@ enum LocalSiteServing {
     }
 }
 
-/// How a slide shows its sources: the learner's choice, for every slide.
-enum SlideSourcesStyle: String, CaseIterable, Sendable {
-    /// Small grey links in the corner, "Shaulson et al. 2024".
-    case text
-    /// One icon in the corner that opens the Sources window.
-    case icon
-
-    static let fallback = SlideSourcesStyle.text
-
-    var title: String {
-        switch self {
-        case .text: "Small text"
-        case .icon: "Icon"
-        }
-    }
-
-    init(stored: String?) { self = stored.flatMap(Self.init(rawValue:)) ?? .fallback }
-}
-
 /// The sources of a slide, drawn by the app over what the slide's own page has.
 ///
 /// Every slide keeps a Sources button and a window that lists its links: the
 /// shared controls script (`<norn-controls>`), a talk's slide (`DeckSlidePage`),
 /// a story's card (`ConceptStoryStage`), or an assistant's own. This script
-/// reads those links and, as text, writes them in the corner as small grey
+/// reads those links and writes them in the corner as small grey
 /// citations in place of the button (product owner, 2027-01-01: "just say the
 /// paper that it came from in small grey letters that are non disturbing; but
-/// keep the link", "maybe shaulson et al 2024 makes sense"). What does not fit
+/// keep the link", "maybe shaulson et al 2024 makes sense"; "please just get rid
+/// of that book icon; and always just show a simple XYZ et al 2022 type text").
+/// The page's button is never seen. What does not fit
 /// (a fourth source, a second one cited the same) is behind "+1", which opens
-/// the window. In the window a source is one line, with nothing under it
+/// the window. In the window a source is its link, with nothing under it
 /// (2026-12-31: "no need for so much text and subtext").
 ///
+/// A name is never cut off ("i don't want these things to be cutoff; perhaps
+/// they can be smaller even or just the author", the same day): a long title is
+/// shortened to its speaker or its first part, and wraps if it is still long.
+///
 /// It is added where a page is read: when it is served, and when a slide goes
-/// into an exported file. Thousands of saved slides so follow the choice, and
+/// into an exported file. Thousands of saved slides so show it, and
 /// their files stay as they were saved.
 enum SlideSourcesDisplay {
     /// `data` with the script after it when it is a slide's page; as it is otherwise.
-    static func page(_ data: Data, path: String, style: SlideSourcesStyle) -> Data {
+    static func page(_ data: Data, path: String) -> Data {
         guard path.lowercased().hasSuffix(".html"), marks.contains(where: { data.range(of: $0) != nil }) else { return data }
-        return data + Data("\n<script>(\(script))('\(style.rawValue)')</script>".utf8)
+        return data + Data("\n<script>(\(script))()</script>".utf8)
     }
 
     private static let marks = [Data("data-canvas".utf8), Data(ConceptStoryStage.scriptName.utf8)]
 
-    static let script = #"""
-    function (style) {
-      var MOST = 3, collecting = false;
+    /// What a source is called on a slide: `cite(label)`. For a slide drawn
+    /// without its page too (`DeckSlidePage`).
+    static let names = #"""
       function clean(text) { return (text || '').replace(/\s+/g, ' ').replace(/\s*↗$/, '').trim(); }
       // "Shaulson, Cohen & Picard (2024) · The brain…" is "Shaulson et al. 2024".
       function cite(label) {
         var head = clean(label).split(/\s+[·|—–]\s+/)[0];
         var found = /^(.{2,70}?)[\s,(]+((?:19|20)\d\d[a-z]?)\b/.exec(head);
-        if (!found || /[(:?!]/.test(found[1])) return head;
+        if (!found || /[(:?!]/.test(found[1]) || found[1].length > 40) return brief(head);
         var people = found[1].split(/\s*,\s*(?:&\s*|and\s+)?|\s+&\s+|\s+and\s+/)
           .filter(function (name) { return name && !/^(?:[A-Z]\.?[\s-]?)+$/.test(name); });
+        var several = /^.*? et al\b/.exec(found[1]);
+        if (several) return several[0] + '. ' + found[2];
         var who = people.length > 2 && !/^et al/.test(people[1]) ? people[0] + ' et al.' : found[1].replace(/[\s,]+$/, '');
         return who + ' ' + found[2];
       }
+      // A talk or a page goes by its speaker when its title names one, "… (Picard, Yale, Dec 2023)"
+      // is "Picard 2023", and by the first part of its title otherwise. Nothing is cut inside a word or a phrase.
+      function brief(title) {
+        var name = "(?:(?:Dr|Prof)\\.? )?[A-Z][\\w’'.-]*(?: (?:[a-z]{2,3} )?[A-Z][\\w’'.-]*){1,3}";
+        var said = /\(([A-Z][^(),]*?)(?:,[^()]*?)?,[^(),]*?((?:19|20)\d\d)\)\s*$/.exec(title);
+        if (said) return said[1] + ' ' + said[2];
+        said = new RegExp('\\((' + name + ')(?:,[^()]*)?\\)\\s*$').exec(title) ||
+          new RegExp(' (?:by|with) (' + name + ')(?:, (?:Ph\\.?D|M\\.?D)\\.?)?$').exec(title);
+        if (said) return said[1];
+        return title.length > 40 ? title.split(/: | \(| [|–—-] |(?<=\?) /)[0] : title;
+      }
+    """#
+
+    static let script = "function () {\n" + names + "\n" + drawing
+
+    private static let drawing = #"""
+      var MOST = 3, collecting = false;
       function links(scope) {
         return Array.prototype.map.call(scope.querySelectorAll('a[href]'), function (a) {
           var words = a.querySelector('span') || a, first = words.firstChild;
@@ -632,11 +637,13 @@ enum SlideSourcesDisplay {
           var slide = button.closest('[data-canvas], main > figure');
           var box = document.getElementById(button.getAttribute('aria-controls') || '') || button.nextElementSibling;
           if (!slide || !box) return;
-          out.push({ button: button, slide: slide, read: function () {
+          // A list of words alone, with nothing to open, is a note.
+          function notes() { return !slide.querySelector('#from > p') && !links(box).length && !!clean(box.textContent).replace(/^sources\s*×?$/i, ''); }
+          out.push({ button: button, slide: slide, notes: notes, read: function () {
             // A talk's slide names the talk over the link to its moment.
             var title = slide.querySelector('#from > p'), all = links(box);
-            if (title && title.parentElement === box && all.length) all = [{ name: clean(title.textContent), url: all[0].url, whole: true }];
-            return all.map(function (link) { return { name: link.whole ? link.name : cite(link.name), full: link.name, url: link.url }; });
+            if (title && title.parentElement === box) all = [{ name: clean(title.textContent), url: all.length ? all[0].url : '' }];
+            return all.map(function (link) { return { name: cite(link.name), full: link.name, url: link.url }; });
           } });
         });
         return out;
@@ -655,30 +662,39 @@ enum SlideSourcesDisplay {
         if (at.slide.flmSources && at.slide.flmSources.isConnected && at.slide.flmSources.key === key) return;
         if (at.slide.flmSources) at.slide.flmSources.remove();
         at.slide.flmSources = null;
-        at.button.style.visibility = all.length ? 'hidden' : '';
-        if (!all.length) return;
+        at.button.style.visibility = 'hidden';
+        if (!all.length && !notes) return;
+        // All on one line: what does not fit goes behind "+1". One alone may take a second line.
+        for (var most = MOST; most; most -= 1) {
+          if (at.slide.flmSources) at.slide.flmSources.remove();
+          var line = write(at, all, notes, key, most);
+          if (line.children.length < 2 || line.offsetHeight < 2 * parseFloat(getComputedStyle(line).fontSize)) break;
+        }
+      }
+      function write(at, all, notes, key, most) {
         var shown = [], rest = 0;
         all.forEach(function (link) {
-          if (shown.length < MOST && !shown.some(function (other) { return other.name === link.name; })) shown.push(link); else rest += 1;
+          if (shown.length < most && !shown.some(function (other) { return other.name === link.name; })) shown.push(link); else rest += 1;
         });
         var host = document.createElement('foreverlm-sources'), root = host.attachShadow({ mode: 'open' });
         host.key = key;
         if (getComputedStyle(at.slide).position === 'static') at.slide.style.position = 'relative';
         var sheet = document.createElement('style'), line = document.createElement('div');
-        sheet.textContent = ':host{all:initial;position:absolute;right:1.4cqw;bottom:.5cqw;z-index:11;max-width:70%}' +
-          'div{display:flex;align-items:baseline;gap:.5em;padding:.15em .4em;border-radius:.4em;background:rgba(255,255,255,.8);' +
-          'font:400 max(1.25cqw,8px)/1.3 -apple-system,BlinkMacSystemFont,"Helvetica Neue",Arial,sans-serif;color:#6b757b;white-space:nowrap}' +
+        sheet.textContent = ':host{all:initial;position:absolute;right:1.4cqw;bottom:.5cqw;z-index:11;max-width:60%}' +
+          'div{display:flex;flex-wrap:wrap;justify-content:flex-end;align-items:baseline;gap:.5em;padding:.15em .4em;border-radius:.4em;background:rgba(255,255,255,.8);' +
+          'font:400 max(1.1cqw,6px)/1.3 -apple-system,BlinkMacSystemFont,"Helvetica Neue",Arial,sans-serif;color:#6b757b;text-align:right}' +
           'div.dark{background:none;color:rgba(255,255,255,.72)}' +
-          'a,button{all:unset;cursor:pointer;min-width:0;overflow:hidden;text-overflow:ellipsis;max-width:34cqw}' +
+          'a,button{all:unset;cursor:pointer}' +
           'button{flex:none}a:hover,button:hover{text-decoration:underline;text-underline-offset:.2em}' +
           'a:focus-visible,button:focus-visible{outline:2px solid currentColor;outline-offset:1px;border-radius:.2em}';
         if (onDark(at.slide, at.button)) line.className = 'dark';
         line.setAttribute('role', 'group');
         line.setAttribute('aria-label', 'Sources');
         shown.forEach(function (link, index) {
-          if (index) line.append('·');
-          var a = document.createElement('a');
-          a.href = link.url; a.target = '_blank'; a.rel = 'noopener'; a.textContent = link.name;
+          if (index) line.append('\u00b7');
+          var a = document.createElement(link.url ? 'a' : 'span');
+          a.textContent = link.name;
+          if (link.url) { a.href = link.url; a.target = '_blank'; a.rel = 'noopener'; }
           if (link.full !== link.name) a.setAttribute('aria-label', link.full);
           line.append(a);
         });
@@ -695,6 +711,7 @@ enum SlideSourcesDisplay {
         root.append(sheet, line);
         at.slide.append(host);
         at.slide.flmSources = host;
+        return line;
       }
       function update() {
         if (collecting) return;
@@ -705,11 +722,11 @@ enum SlideSourcesDisplay {
               at.root.flmShort = true;
               var rule = document.createElement('style');
               rule.textContent = 'dialog li small{display:none!important}' +
-                'dialog li a>span{min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}';
+                'dialog li a>span{min-width:0;white-space:normal;overflow:visible}';
               at.root.append(rule);
             }
             var popup = at.root && at.root.querySelector('dialog');
-            if (style === 'text' && !(popup && popup.open)) draw(at);
+            if (!(popup && popup.open)) draw(at);
           });
         } catch (e) {}
         collecting = false;

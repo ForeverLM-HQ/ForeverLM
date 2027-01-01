@@ -31,6 +31,13 @@ struct KnowledgeMapPane: View {
     /// The speaker notes of the slide selected, shown or not in this window.
     @WindowStorage(Prefs.Readers.canvasSlideNotesShown) private var showsSlideNotes
     @FocusState private var slideNotesFocused: Bool
+    /// How tall the notes are, as the learner dragged their top edge, and while
+    /// they drag it the room left over them, of `slideNotesMostHeight`.
+    @PreferenceStorage(Prefs.Readers.canvasSlideNotesHeight) private var slideNotesHeight
+    @State private var slideNotesDraggedRoom: CGFloat?
+    @State private var slideNotesDragStart: CGFloat?
+    private static let slideNotesMostHeight: CGFloat = 480
+    private static let slideNotesLeastHeight: CGFloat = 56
     /// How tall the inspector's content is, measured: the card is that tall.
     @State private var inspectorHeight: CGFloat = 200
     @State private var noteText = ""
@@ -790,11 +797,16 @@ struct KnowledgeMapPane: View {
     private var slideNotesCard: some View {
         if showsSlideNotes, canAddSlides, map.memory.review == nil {
             if map.selection.count == 1, let slideID = vm.notedSlideID(ofCard: map.selection[0]) {
-                SlideNotesEditor(slideID: slideID, isEditable: true, focus: $slideNotesFocused, done: focusPlane)
-                    .id(slideID)
-                    .frame(maxWidth: 720)
-                    .frame(height: 120)
-                    .mapFloatingChrome(cornerRadius: 14)
+                VStack(spacing: 0) {
+                    slideNotesResizeHandle
+                    SlideNotesEditor(slideID: slideID, isEditable: true, focus: $slideNotesFocused, done: focusPlane)
+                        .id(slideID)
+                }
+                .frame(maxWidth: 720)
+                .frame(minHeight: Self.slideNotesLeastHeight, maxHeight: shownSlideNotesHeight)
+                .mapFloatingChrome(cornerRadius: 14)
+                // Before the empty room over it takes its share.
+                .layoutPriority(1)
             } else {
                 Text("Select one slide to see its speaker notes")
                     .font(.callout)
@@ -805,6 +817,25 @@ struct KnowledgeMapPane: View {
                     .allowsHitTesting(false)
             }
         }
+    }
+
+    private var shownSlideNotesHeight: CGFloat {
+        if let slideNotesDraggedRoom { return Self.slideNotesMostHeight - slideNotesDraggedRoom }
+        return min(max(CGFloat(slideNotesHeight), Self.slideNotesLeastHeight), Self.slideNotesMostHeight)
+    }
+
+    private var slideNotesResizeHandle: some View {
+        VideoStackedResizeHandle(
+            paneLength: Self.slideNotesMostHeight,
+            dragged: $slideNotesDraggedRoom,
+            dragStart: $slideNotesDragStart,
+            current: { Self.slideNotesMostHeight - shownSlideNotesHeight },
+            clamp: { min(max($0, 0), Self.slideNotesMostHeight - Self.slideNotesLeastHeight) },
+            onReset: { slideNotesHeight = Prefs.Readers.canvasSlideNotesHeight.defaultValue },
+            onCommit: { slideNotesHeight = Double(Self.slideNotesMostHeight) * (1 - $0) },
+            isOnCard: true
+        )
+        .help("Drag to make the notes larger or smaller. Double-click for the usual size.")
     }
 
     /// The details of what is selected: they show only once asked for here,
