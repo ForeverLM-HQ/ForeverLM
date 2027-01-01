@@ -226,6 +226,19 @@ struct LibraryDeck: Identifiable, Equatable, Hashable, Sendable {
         entries = Self.settled(now)
     }
 
+    /// Where a slide stands, as `insert` takes it back there after a move:
+    /// beside the slide next to it under the same one, else under that one. Nil
+    /// for one that is not here, or is alone.
+    func home(of slideID: String) -> Place? {
+        guard let index = index(of: slideID) else { return nil }
+        let level = entries[index].level, after = span(at: index).upperBound
+        if after < entries.count, entries[after].level == level { return .before(entries[after].slideID) }
+        if let before = entries[..<index].lastIndex(where: { $0.level <= level }), entries[before].level == level {
+            return .after(entries[before].slideID)
+        }
+        return parentIndex(of: index).map { .under(entries[$0].slideID) }
+    }
+
     enum Step: Equatable, Sendable { case up, down, deeper, out }
 
     /// Where a step takes the slide at `index`: past the slide beside it, under

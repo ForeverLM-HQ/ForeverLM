@@ -209,8 +209,13 @@ struct CrossWindowStudioDropTests {
         StudioPressedPane.note(at: 1, isIn: pane)
         StudioPressedPane.note(at: 1, isIn: nil)
         #expect(view.dropped(on: pasteboard) == nil)
+        // Nor does it stand in the way of a list under it that moves its own rows.
+        #expect(!view.registeredDraggedTypes.contains(StudioItemDragPayload.pasteboardType))
+        #expect(!view.registeredDraggedTypes.contains(.init(UTType.studioSourceID.identifier)))
+        #expect(view.registeredDraggedTypes.contains(StudioCenterTabDragPayload.pasteboardType))
         StudioPressedPane.note(at: 2, isIn: nil)
         #expect(view.dropped(on: pasteboard) != nil)
+        #expect(view.registeredDraggedTypes.contains(StudioItemDragPayload.pasteboardType))
     }
 
     @Test("A canvas card let go over a window without a canvas is the one held")
