@@ -6,6 +6,7 @@ ForeverLM follows [semantic versioning](https://semver.org) against its public s
 
 ## Unreleased
 
+- **A source on a slide is never cut off.** The small grey links are a little smaller, a talk goes by its speaker ("Picard 2024") and a long title by its first part. What does not fit on the line is behind "+1", and the list there shows each source whole.
 - **Notes, an index and the like no longer count as chapters of an audiobook,** on the Mac, iPhone and iPad. A book with audio for all its real chapters now shows as complete, and **Generate Audiobook** and **Listen to Book** leave those parts out, as does listening on from chapter to chapter. Open one and press Listen to hear it.
 - **On the iPhone and iPad, a deck with speaker notes opens with them showing** under the slide.
 - **The ForeverLM logo is on the opening screen of the iPhone and iPad app.** The screen shown while the app starts now names the logo itself instead of the app icon, which iOS may not draw there.
