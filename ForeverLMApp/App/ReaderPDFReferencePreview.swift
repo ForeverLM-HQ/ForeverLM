@@ -5,6 +5,34 @@ import SwiftUI
 
 private let printedCitationLogger = Logger(subsystem: "com.foreverlm", category: "PrintedCitations")
 
+/// Whether a card the pointer opened stays open, asked over and over while it shows. It stays
+/// while the pointer is on the citation or on the card, and also while the pointer has not moved
+/// since it last was: the card gets smaller when a stored title replaces an entry's words, and
+/// can leave from under a pointer at rest.
+struct ReaderCardHold {
+    /// How long the card outlives the pointer leaving, so it can be reached and clicked.
+    static let leaveGrace: TimeInterval = 0.3
+
+    private var heldAt: CGPoint?
+    private var outsideSince: TimeInterval?
+
+    /// `isCovered`: another window lies over the reader where the pointer is.
+    mutating func keeps(isOnCitationOrCard: Bool, pointer: CGPoint, isCovered: Bool, now: TimeInterval) -> Bool {
+        if isOnCitationOrCard {
+            heldAt = pointer
+            outsideSince = nil
+            return true
+        }
+        if !isCovered, let heldAt, abs(pointer.x - heldAt.x) < 1, abs(pointer.y - heldAt.y) < 1 {
+            outsideSince = nil
+            return true
+        }
+        let since = outsideSince ?? now
+        outsideSince = since
+        return now - since < Self.leaveGrace
+    }
+}
+
 /// The popover a citation link shows under the pointer in the PDF reader, and
 /// at once when the link is clicked: a click reads the reference where it is
 /// cited rather than jumping to the reference list (product owner, 2026-09-25: "those
@@ -22,23 +50,26 @@ private let printedCitationLogger = Logger(subsystem: "com.foreverlm", category:
 final class ReaderPDFReferencePreview {
     /// Long enough that sweeping the pointer across a paragraph opens nothing.
     private static let hoverDelay: Duration = .milliseconds(350)
-    /// How long the card outlives the pointer leaving the link, so it can be
-    /// reached and clicked.
-    private static let leaveGrace: Duration = .milliseconds(300)
+    /// How often an open card looks where the pointer is.
+    private static let watchInterval: Duration = .milliseconds(100)
 
     private weak var pdfView: PDFView?
     /// The link under the pointer.
     private weak var hovered: PDFAnnotation?
     /// The link the open card is for.
     private weak var shownFor: PDFAnnotation?
-    private var pointerInCard = false
+    /// Where the citation the open card is for stands on its page. Kept apart from the link,
+    /// which is laid again when the paper's reference list changes.
+    private var shownBounds: [CGRect] = []
+    private weak var shownPage: PDFPage?
+    private var shownTexts: [String] = []
     /// A card opened by a click, or clicked into, stays until a click
     /// elsewhere, Escape, or a scroll that moves its citation. Only a card the
     /// pointer merely passed over closes when it leaves (product owner, 2026-09-25:
     /// "when i click it, it disappears super quickly").
     private var pinned = false
     private var pendingShow: Task<Void, Never>?
-    private var pendingClose: Task<Void, Never>?
+    private var watch: Task<Void, Never>?
     private var popover: NSPopover?
     /// Closes the popover when the page scrolls or zooms under it: it is
     /// anchored where the link was, and the pointer may not move to say so.
@@ -158,21 +189,18 @@ final class ReaderPDFReferencePreview {
         hovered = annotation
         pendingShow?.cancel()
         pendingShow = nil
-        guard let annotation else {
-            scheduleClose()
-            return
-        }
-        if annotation === shownFor {
-            pendingClose?.cancel()
-            return
-        }
+        // Closing is not decided here: an open card looks for itself where the pointer is
+        // (`watchPointer`).
+        guard let annotation, annotation !== shownFor else { return }
         // On the way to a pinned card the pointer may cross other citations.
         guard !pinned else { return }
-        close()
+        // A card open for a neighbouring citation stays until this one's is ready.
         if let printed = printedCitations[ObjectIdentifier(annotation)] {
             pendingShow = Task { [weak self] in
                 try? await Task.sleep(for: Self.hoverDelay)
-                guard !Task.isCancelled, let self, self.hovered === annotation else { return }
+                guard !Task.isCancelled, let self else { return }
+                self.pendingShow = nil
+                guard self.hovered === annotation else { return }
                 self.show(printed, for: annotation)
             }
             return
@@ -185,7 +213,9 @@ final class ReaderPDFReferencePreview {
             try? await Task.sleep(for: Self.hoverDelay)
             guard !Task.isCancelled, let self else { return }
             let cited = await source.entries.entries(for: link)
-            guard !Task.isCancelled, self.hovered === annotation else { return }
+            guard !Task.isCancelled else { return }
+            self.pendingShow = nil
+            guard self.hovered === annotation else { return }
             if !cited.isEmpty {
                 self.show(cited, firstPage: source.firstPage, for: annotation)
             } else if let printed = self.printedCitation(under: annotation) {
@@ -283,30 +313,47 @@ final class ReaderPDFReferencePreview {
         }
     }
 
-    private func cardHover(_ inside: Bool) {
-        pointerInCard = inside
-        if inside {
-            pendingClose?.cancel()
-        } else {
-            scheduleClose()
+    /// Closes the open card once the pointer has left both it and its citation. It looks where
+    /// the pointer really is instead of waiting to be told: a report that the pointer left can
+    /// come while it rests, as when the card changes size, and the card then closed by itself
+    /// (product owner, 2027-01-01: "even without my mouse moving away").
+    private func watchPointer() {
+        watch?.cancel()
+        watch = Task { [weak self] in
+            var hold = ReaderCardHold()
+            while !Task.isCancelled {
+                try? await Task.sleep(for: Self.watchInterval)
+                guard !Task.isCancelled, let self, self.popover != nil, !self.pinned else { return }
+                let isCovered = self.readerIsCoveredAtPointer
+                let keeps = hold.keeps(
+                    isOnCitationOrCard: self.pointerIsOverCard || (!isCovered && self.pointerIsOnCitation),
+                    pointer: NSEvent.mouseLocation,
+                    isCovered: isCovered,
+                    now: ProcessInfo.processInfo.systemUptime
+                )
+                // The next citation's card is on its way, and takes this one's place.
+                if !keeps, self.pendingShow == nil {
+                    self.close()
+                    return
+                }
+            }
         }
     }
 
-    private func scheduleClose() {
-        guard popover != nil, !pinned else { return }
-        pendingClose?.cancel()
-        pendingClose = Task { [weak self] in
-            try? await Task.sleep(for: Self.leaveGrace)
-            guard !Task.isCancelled, let self, !self.pinned, !self.pointerInCard, !self.pointerIsOverCard,
-                  self.hovered == nil || self.hovered !== self.shownFor else { return }
-            self.close()
-        }
+    private var pointerIsOnCitation: Bool {
+        guard let pdfView, let window = pdfView.window, let shownPage else { return false }
+        let point = pdfView.convert(window.mouseLocationOutsideOfEventStream, from: nil)
+        guard pdfView.visibleRect.contains(point) else { return false }
+        // A raised number is a small target: a little is added around it.
+        return shownBounds.contains { pdfView.convert($0, from: shownPage).insetBy(dx: -4, dy: -4).contains(point) }
     }
 
-    /// Where the pointer really is. SwiftUI's hover report from inside the
-    /// popover is not enough on its own: the reader's tracking area says the
-    /// pointer left as soon as it crosses onto the popover's window, and the
-    /// card's own hover may not have arrived by the time the grace runs out.
+    /// Whether the window under the pointer is neither the reader's nor the card's.
+    private var readerIsCoveredAtPointer: Bool {
+        let top = NSWindow.windowNumber(at: NSEvent.mouseLocation, belowWindowWithWindowNumber: 0)
+        return top != pdfView?.window?.windowNumber && top != popover?.contentViewController?.view.window?.windowNumber
+    }
+
     private var pointerIsOverCard: Bool {
         guard let window = popover?.contentViewController?.view.window else { return false }
         return window.frame.contains(NSEvent.mouseLocation)
@@ -317,24 +364,24 @@ final class ReaderPDFReferencePreview {
     private func pin() {
         guard let popover else { return }
         pinned = true
-        pendingClose?.cancel()
-        pendingClose = nil
+        watch?.cancel()
+        watch = nil
         popover.behavior = .transient
     }
 
     private func close() {
-        pendingClose?.cancel()
-        pendingClose = nil
         popover?.performClose(nil)
         cardClosed()
     }
 
     private func cardClosed() {
-        pendingClose?.cancel()
-        pendingClose = nil
+        watch?.cancel()
+        watch = nil
         popover = nil
         shownFor = nil
-        pointerInCard = false
+        shownBounds = []
+        shownPage = nil
+        shownTexts = []
         pinned = false
         if let scrollObserver { NotificationCenter.default.removeObserver(scrollObserver) }
         scrollObserver = nil
@@ -395,15 +442,23 @@ final class ReaderPDFReferencePreview {
         guard !cited.isEmpty, let pdfView, let page = annotation.page, pdfView.window != nil else { return }
         let anchor = pdfView.convert(annotation.bounds, from: page)
         guard pdfView.visibleRect.intersects(anchor) else { return }
+        let texts = cited.map(\.text)
+        if popover != nil {
+            // Another link of the same citation: "112–114" can be a link on each number.
+            if shownPage === page, shownTexts == texts {
+                shownFor = annotation
+                shownBounds.append(annotation.bounds)
+                return
+            }
+            close()
+        }
         let items = cited.map { makeItem($0, firstPage: firstPage, sourceID: sourceID, in: pdfView.document) }
         let card = ReaderReferenceCard(items: items)
         card.activate = { [weak self] item in self?.activate(item) }
         card.highlight = { [weak self] item, range, color in self?.highlight(range, of: item, color: color) }
         card.pressed = { [weak self] in self?.pin() }
         card.openLink = { url in WebLinkOpening.open(url) }
-        let content = NSHostingController(rootView: ReaderReferencePreviewCard(card: card) { [weak self] inside in
-            self?.cardHover(inside)
-        })
+        let content = NSHostingController(rootView: ReaderReferencePreviewCard(card: card))
         // Sized before it is shown: a popover that learns its height from
         // SwiftUI afterwards grows away from the link it points at. Later
         // changes (the footer arriving) resize it in place.
@@ -416,6 +471,10 @@ final class ReaderPDFReferencePreview {
         popover.show(relativeTo: anchor, of: pdfView, preferredEdge: .maxY)
         self.popover = popover
         shownFor = annotation
+        shownBounds = [annotation.bounds]
+        shownPage = page
+        shownTexts = texts
+        watchPointer()
         closeObserver = NotificationCenter.default.addObserver(
             forName: NSPopover.didCloseNotification,
             object: popover,
@@ -430,14 +489,15 @@ final class ReaderPDFReferencePreview {
             clipView.postsBoundsChangedNotifications = true
             // Only a scroll or zoom that moves the citation: the clip view
             // also reports bounds that did not change.
+            let bounds = annotation.bounds
             scrollObserver = NotificationCenter.default.addObserver(
                 forName: NSView.boundsDidChangeNotification,
                 object: clipView,
                 queue: .main
-            ) { [weak self, weak pdfView, weak annotation, weak page] _ in
+            ) { [weak self, weak pdfView, weak page] _ in
                 MainActor.assumeIsolated {
-                    guard let self, let pdfView, let annotation, let page else { return }
-                    let now = pdfView.convert(annotation.bounds, from: page)
+                    guard let self, let pdfView, let page else { return }
+                    let now = pdfView.convert(bounds, from: page)
                     if abs(now.minX - anchor.minX) > 2 || abs(now.minY - anchor.minY) > 2 { self.close() }
                 }
             }
@@ -562,8 +622,7 @@ final class ReaderPDFReferencePreview {
 
     private func referencesChanged(of sourceID: String?) {
         guard let sourceID, printedReadings[sourceID] != nil || printedLoading[sourceID] != nil else { return }
-        // An open card is about a link that is about to be laid again.
-        if let shownFor, printedCitations[ObjectIdentifier(shownFor)] != nil { close() }
+        // An open card stays: it has its entries, and the citation stands where it stood.
         clearPrintedCitations()
         linkPrintedCitations()
     }
@@ -884,7 +943,6 @@ enum ReaderReferenceLink {
 
 private struct ReaderReferencePreviewCard: View {
     let card: ReaderReferenceCard
-    let hoverChanged: (Bool) -> Void
 
     /// Past this many entries (a long range) the card scrolls instead of
     /// growing off the screen.
@@ -900,7 +958,6 @@ private struct ReaderReferencePreviewCard: View {
         .frame(maxHeight: Self.tallest)
         .padding(.horizontal, 14)
         .padding(.vertical, 6)
-        .onHover(perform: hoverChanged)
     }
 
     private var entries: some View {
