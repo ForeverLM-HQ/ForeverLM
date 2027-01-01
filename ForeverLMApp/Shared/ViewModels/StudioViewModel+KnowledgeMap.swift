@@ -356,32 +356,50 @@ extension StudioViewModel {
         await putStorySlide(artifactID: artifactID, cardID: cardID, on: knowledgeMap(in: window))
     }
 
-    /// The same beside a slide already there: at its right, or, where that slide is nested, nested
-    /// under the same one. One edit, which Undo takes back.
-    func putStorySlide(artifactID: String, cardID: String, beside other: String, onCanvas canvasID: String, in windowState: StudioWindowState?) async {
-        guard listsCanvases, !isActiveLibraryReadOnly else { return }
+    /// A slide of a deck with the slides under it (`block`, as `LibraryDeck.block` gives them), beside
+    /// a slide already there: at its right, or, where that slide is nested, nested under the same
+    /// one. One edit, which Undo takes back.
+    func putDeckSlides(_ block: [LibraryDeck.Entry], beside other: String, onCanvas canvasID: String, in windowState: StudioWindowState?) async {
+        guard listsCanvases, !isActiveLibraryReadOnly, let first = block.first else { return }
+        func ref(_ entry: LibraryDeck.Entry) -> String { slide(id: entry.slideID)?.ref ?? KnowledgeMap.slideRef(entry.slideID) }
+        let top = ref(first)
         let window = windowState ?? activeWindowState
         openCanvas(canvasID, in: window)
         let map = knowledgeMap(in: window)
-        guard let spot = map.layout.placements[other] else {
-            await putStorySlide(artifactID: artifactID, cardID: cardID, on: map)
+        await refreshKnowledgeMapContent(for: map)
+        guard !map.isReadOnly else {
+            showToast("This canvas can only be looked at")
             return
         }
-        let ref = KnowledgeMap.figureRef(artifactID: artifactID, page: SiteFilePath.entryFile, figureID: cardID)
-        await refreshKnowledgeMapContent(for: map)
-        let above = spot.box.flatMap { map.layout.regions[$0]?.slide }
-        let nests = !map.isReadOnly && map.layout.placements[ref] == nil && map.nodesByRef[ref] != nil
-        let joins = map.isEditGroupOpen
-        if !joins { map.beginEditGroup() }
-        defer { if !joins { map.endEditGroup() } }
-        if nests, let above { _ = map.putSlides([ref], under: above) }
-        let width = map.cardWidth(of: other)
-        let slides = knowledgeMapFigures(ofSite: artifactID, on: map).filter { $0.story == true }
-        guard let slide = slides.first(where: { $0.figureID == cardID }) else {
+        guard map.nodesByRef[top] != nil else {
             showToast("That slide is not in your library on this Mac")
             return
         }
-        putSlides([slide], of: slides, on: map, at: KnowledgeMapArranging.Spot(x: spot.x + width * 1.5 + 60, y: spot.y + map.cardHeight(of: other) / 2), deeper: true)
+        let joins = map.isEditGroupOpen
+        if !joins { map.beginEditGroup() }
+        defer { if !joins { map.endEditGroup() } }
+        if map.layout.placements[top] == nil {
+            let spot = map.layout.placements[other]
+            if let above = spot?.box.flatMap({ map.layout.regions[$0]?.slide }) {
+                _ = map.putSlides([top], under: above)
+            } else {
+                let point = spot.map { spot in
+                    KnowledgeMapArranging.Spot(x: spot.x + map.cardWidth(of: other) * 1.5 + 60, y: spot.y + map.cardHeight(of: other) / 2)
+                }
+                map.placeBlock([top], near: point ?? map.arrivalCenter(), style: KnowledgeMapCardStyle(w: KnowledgeMap.cardWidthRange.upperBound))
+            }
+        }
+        // Each slide with those right under it; what is on the canvas already stays where it is.
+        var placed = Set(map.layout.placements.keys)
+        var under: [(slide: String, refs: [String])] = []
+        for (index, entry) in block.enumerated() {
+            let refs = block[(index + 1)...].prefix { $0.level > entry.level }.filter { $0.level == entry.level + 1 }
+                .map { ref($0) }
+                .filter { map.nodesByRef[$0] != nil && placed.insert($0).inserted }
+            if !refs.isEmpty { under.append((slide: ref(entry), refs: refs)) }
+        }
+        if !under.isEmpty { _ = map.putSlides(under) }
+        map.send(.focus(refs: [top], regionID: nil))
     }
 
     private func putSlides(

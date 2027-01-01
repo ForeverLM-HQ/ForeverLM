@@ -250,6 +250,30 @@ struct SlideReviewTests {
         #expect(SlideReview.today([], minutes: 15, added: [:]) == SlideReview.Today())
     }
 
+    @Test("A slide explained before is due by its schedule alone; a schedule another card handed over is not asked")
+    func slideBySchedule() throws {
+        let now = Date(timeIntervalSince1970: 1_797_000_000)
+        let figure = SiteRecallFigure(page: SiteFilePath.entryFile, id: "slide", question: "Why?")
+        let state = SiteRecallState().graded(figure, .got, at: now.addingTimeInterval(-10 * 86_400))
+        var entries = state.entries
+        entries[SiteRecallState.movedKey(cardID: "old", slideKey: figure.key)] = entries[figure.key]
+        let moved = SiteRecallState(entries: entries)
+        let due = try #require(SlideReview.waiting(slideID: "s", title: "Slide", sourceIDs: ["p"], state: moved, at: now))
+        #expect(due.figureIDs == ["slide"])
+        #expect(due.waiting.first?.sourceIDs == ["p"])
+        #expect(due.kind == .slides)
+        #expect(SlideReview.waiting(slideID: "s", title: "Slide", sourceIDs: [], state: state, at: now.addingTimeInterval(-9 * 86_400)) == nil)
+    }
+
+    @Test("A slide asks its own question; a mark that is no question asks what it shows")
+    func ownQuestion() {
+        #expect(SlideReviewDeck.question(" Why does it fall? ") == "Why does it fall?")
+        #expect(SlideReviewDeck.question("The heart") == nil)
+        let map = SlideReviewDeck.map(title: "Deck", slides: [.init(id: "s1", level: 0, title: "A", words: "B", question: "Why?"), .init(id: "s2", level: 0, title: "C", words: "D")])
+        #expect(SlideReview.opening(.init(card: "s1"), in: map) == "Why?")
+        #expect(SlideReview.opening(.init(card: "s2"), in: map) == SlideReview.opening)
+    }
+
     @Test("Memory counts slides with the cards, and says which they are")
     func dayCounts() {
         let cards = MemoryCardDayCounts(due: 6, new: 4, practice: 2)

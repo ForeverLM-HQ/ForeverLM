@@ -384,13 +384,15 @@ extension SiteRecallFigures {
     /// `.html` file but ForeverLM's own `foreverlm/` ones, read for its marked
     /// figures and checked against the site's row. A story's cards are explained rather than
     /// uncovered (`SlideReview.due`), and so is a slide marked for the canvas alone, once it was.
-    /// `isSlide` is for a slide of the library's own (`Slide`), which is always explained.
+    /// `isSlide` is for a slide of the library's own (`Slide`), which is always explained; `sourceIDs`
+    /// are what it is about, so slides never explained come newest source first.
     static func due(
         artifactID: String,
         title: String,
         siteDirectory: URL,
         state: SiteRecallState,
         isSlide: Bool = false,
+        sourceIDs: [String] = [],
         at now: Date,
         calendar: Calendar = .current
     ) -> [SiteRecallDue] {
@@ -406,7 +408,7 @@ extension SiteRecallFigures {
             func explained(_ ids: [String], of count: Int) -> SiteRecallDue {
                 var due = SiteRecallDue(artifactID: artifactID, title: title, page: page, figureIDs: ids, figureCount: count, kind: .slides)
                 due.waiting = ids.map {
-                    SlideReview.Waiting(scheduleID: $0, due: state.entries[SiteRecallState.entryKey(page: page, figureID: $0)]?.due, sourceIDs: [])
+                    SlideReview.Waiting(scheduleID: $0, due: state.entries[SiteRecallState.entryKey(page: page, figureID: $0)]?.due, sourceIDs: sourceIDs)
                 }
                 return due
             }

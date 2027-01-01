@@ -495,7 +495,7 @@ struct MobileSpacePlaceList: View {
                     Button {
                         makesConceptCard = true
                     } label: {
-                        Label("New Concept Card", systemImage: "plus")
+                        Label("New Slide", systemImage: "plus")
                     }
                     .accessibilityIdentifier("space.concepts.new")
                 }
@@ -676,7 +676,7 @@ struct MobileSpacePlaceList: View {
             case .plan, .board, .notebooks, .list, .slides, .deck:
                 EmptyView()
             case .animations:
-                ContentUnavailableView("No concepts yet", systemImage: MobileSpacePlace.animations.symbolName)
+                ContentUnavailableView("No slides yet", systemImage: MobileSpacePlace.animations.symbolName)
             case .images:
                 ContentUnavailableView("No synced images", systemImage: MobileSpacePlace.images.symbolName)
             case .team(let id):

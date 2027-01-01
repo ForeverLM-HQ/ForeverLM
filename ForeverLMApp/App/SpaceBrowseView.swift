@@ -2064,8 +2064,8 @@ struct SpaceBrowseView: View {
         .buttonStyle(.hoverWash(cornerRadius: 7, inset: 0))
         .fixedSize()
         .disabled(shown.isEmpty)
-        .help("Review concepts")
-        .accessibilityLabel("Review concepts")
+        .help("Review slides")
+        .accessibilityLabel("Review slides")
         .accessibilityIdentifier("space.conceptReview")
     }
 
@@ -2776,7 +2776,7 @@ struct SpaceBrowseView: View {
                         SpaceDarkPillButton(title: ArtifactSection.sites.linkActionTitle, systemImage: nil, image: nil) { onLink(.sites) }
                     }
                 case .animations:
-                    emptyLine(systemImage: SpaceDestination.animations.symbolName, "No concepts yet")
+                    emptyLine(systemImage: SpaceDestination.animations.symbolName, "No slides yet")
                     if !vm.isActiveLibraryReadOnly {
                         SpaceDarkPillButton(title: ArtifactSection.animations.linkActionTitle, systemImage: nil, image: nil) {
                             vm.requestAnimationChat()

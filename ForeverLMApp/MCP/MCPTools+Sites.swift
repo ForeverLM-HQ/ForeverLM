@@ -635,7 +635,7 @@ extension MCPDataStore {
         guard let front = described.first else { return nil }
         func name(_ artifact: ArtifactRecord) -> String {
             artifact.isAnimation
-                ? "Concept card ‘\(artifact.title)’ (animation_id: \(artifact.id))"
+                ? "Animated slide ‘\(artifact.title)’ (animation_id: \(artifact.id))"
                 : artifact.kind == .slide ? "Slide ‘\(artifact.title)’ (slide_id: \(artifact.id))"
                 : "Site ‘\(artifact.title)’ (site_id: \(artifact.id))"
         }

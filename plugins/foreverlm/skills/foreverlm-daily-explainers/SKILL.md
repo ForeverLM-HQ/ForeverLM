@@ -1,71 +1,61 @@
 ---
 name: foreverlm-daily-explainers
-description: Make the day's concept cards (one idea as one picture) for what came into ForeverLM since yesterday, on this client's own model, and save them to the library, each linking the real ForeverLM sources it names, learning from the learner's thumbs and notes. Use it on a daily schedule, or when the user asks for concept cards or visual explainers of their new sources, of what they added yesterday, or for their morning explainers; when they ask to draw the cards in their Concept image prompts Doc; and when they ask you to take, do or pick up their concept card requests (changes they left in ForeverLM while offline).
+description: Make the day's slides (one idea as one picture) for what came into ForeverLM since yesterday, on this client's own model, and save them in a deck in the library, each linking the real ForeverLM sources it names, learning from the learner's thumbs and notes. Use it on a daily schedule, or when the user asks for slides or visual explainers of their new sources, of what they added yesterday, or for their morning explainers; when they ask to draw the slides in their Concept image prompts Doc; and when they ask you to take, do or pick up the changes to slides they asked for in ForeverLM while offline.
 ---
 
-# Daily concept cards
+# Daily slides
 
-Every morning the learner wants the new sources in their library made visual first. Each source is
-one story of slides, mostly picture and little text: one summary slide that says what the source
-found or argues, and nested under it the slides that explain it deeper. A slide is one idea as one
-picture on white, 16:9, with a few short labels; ForeverLM draws its plain title and shows one or two
-sentences beside it. Never put several slides in one, with tabs, parts, steps or Next and Back: another
-part is another slide under it. Motion or a control that brings the one picture to life is welcome. The summary slide carries one question, which ForeverLM schedules for review.
-No slide goes on a Canvas unless the learner asks. The learner sees the stories on Home and under
-Concepts. This client draws them, on its own model and
-the learner's own plan, not ForeverLM's AI credit. ForeverLM keeps them, lists them in Prof's
-morning, and asks the learner for a thumb on each. The thumbs, notes and asked-for changes come
-back to the next run, which keeps the learner's taste up to date.
+Every morning the learner wants the new sources in their library made visual first. Each source gets
+slides, mostly picture and little text: one summary slide that says what the source found or argues,
+and under it in the deck the slides that explain it deeper. A slide is one idea as one picture on
+white, 16:9, with a plain title, a few short labels and one or two sentences. Never put several slides
+in one, with tabs, parts, steps or Next and Back: another part is another slide under it. Motion or a
+control that brings the one picture to life is welcome. The summary slide carries one question, which
+ForeverLM schedules for review. No slide goes on a Canvas unless the learner asks. The learner finds
+the deck under Slides and the new slides in Prof's morning. This client draws them, on its own model
+and the learner's own plan, not ForeverLM's AI credit. Thumbs, notes and asked-for changes come back
+to the next run, which keeps the learner's taste up to date.
 
-1. Call `get_mcp_status`. The explainers are read from and saved to the learner's Mac. If the Mac
-   is not reachable, say so and stop.
+1. Call `get_mcp_status`. What came in is read from the learner's Mac. If the Mac is not reachable,
+   say so and stop.
 2. Call `get_explainer_digest`. Follow its `instructions` for the whole run. They come from the app,
-   so every client makes the explainers the same way.
+   so every client makes the slides the same way.
    When `change_requests` is not empty, take those first, the oldest first, whether or not there
-   are new sources: each is a change the learner asked for on their cards while no assistant could
-   take it, in their words, with the cards it is about (a link
-   `https://foreverlm.com/open/site/<animation_id>` in the text names a card, and every site and
-   animation tool takes the link as given). Make the change with `edit_site_file` or
-   `save_animation`, passing their words as `change_note` (a change to the order of a source's
-   cards is `reorder_concept_cards`; grouping cards, or putting cards from several sources in the
-   order to learn them in, is `save_concept_set`, one set per theme, never a Page of links to
-   cards; putting a set under a card, or several such changes at once, is `edit_concept_web`,
-   after `get_concept_web`; a card inside a story, one concept card made of many smaller ones, is
-   changed with `edit_card_story`, after `get_card_story`), then call `finish_concept_request` with
-   the `request_id` and a sentence on what you changed. A request you cannot make stays waiting;
-   say why when you finish.
+   are new sources: each is a change the learner asked for while no assistant could take it, in
+   their words, with the animated slides it is about (a link
+   `https://foreverlm.com/open/site/<id>` in the text names one, and every tool takes the link as
+   given). Make the change with `edit_site_file` or `save_animation`, passing their words as
+   `change_note` (a change to the order of a source's animated slides is `reorder_concept_cards`;
+   grouping slides, or putting slides from several sources in the order to learn them in, is a deck,
+   `save_slide_deck`, one deck per theme, never a Page of links), then call `finish_concept_request`
+   with the `request_id` and a sentence on what you changed. A request you cannot make stays
+   waiting; say why when you finish.
 3. Read `taste` and `feedback` before drawing anything. The taste is what the learner said they
    like, and it outranks everything else, these steps included.
 4. For each source whose `needs_explainer` is true, read it, plan its summary slide and the slides
-   under it, draw them, give the summary slide its `question`, and save them as one story
-   (`story.json` and its drawings) with `save_animation` and a `description`, as the instructions say.
+   under it, draw them, give the summary slide its question (`data-recall` on its 16:9 element), and
+   save them with `save_slides` into the deck these runs share, as the instructions say.
    Never call ForeverLM's paid generation tools for this.
-   Wherever a card's page names a source, link the real ForeverLM source (see "Sources are links
-   into ForeverLM" below), and fix what `save_animation`'s result says is linked wrongly.
-   Link the cards whose ideas work together with `save_animation`'s `links` (builds on, leads to,
-   works with, close-up of), to each other and to earlier cards `list_animations` lists, so the
-   learner can walk from card to card.
 5. When there is feedback the taste has not taken in yet (`unfolded_feedback` above zero), rewrite
    the taste with `set_memory_review_settings` `explainer_taste`.
 6. End with a short list of what you made, linked as the instructions show.
 
-Give every part of a card that carries meaning its own `id`, and show a control's state in the
-markup (`aria-selected`, `aria-pressed`, real inputs), so a part can be pointed at and changed alone
-and the card can come back where the learner left it.
+Give every part of a slide that carries meaning its own `id`, and show a control's state in the
+markup (`aria-pressed`, real inputs), so a part can be pointed at and changed alone and the slide can
+come back where the learner left it.
 
 ## Sources are links into ForeverLM
 
-A concept card's links open the learner's own copy of the source in ForeverLM, never a web page.
-This holds for every card, whoever asks for it and on whatever client: the daily run, a card made
-in a chat, a card from the prompt bank, a change to an old card.
+A slide's links open the learner's own copy of the source in ForeverLM, never a web page. This holds
+for every slide, whoever asks for it and on whatever client.
 
-- Pass the card's sources as `sources`, by `source_id`. ForeverLM lists them with the card.
-- Wherever the page itself names a source (the episode, video, book or paper the card is drawn
-  from, a "Studies" or "Sources" line, a study it cites), make that name a link:
+- Pass the slide's sources as `sources`, by `source_id`. ForeverLM lists them with the slide.
+- On the slide, sources sit behind one small icon in the bottom right corner. Each one named there
+  (the episode, video, book or paper it is drawn from, a study it cites) is a link:
   `<a href="https://foreverlm.com/open/source/<source_id>">The energy resistance principle (2025)</a>`.
   Take the id from `list_sources`, `search_sources_keyword` or `search_sources_semantic`; never
   guess one.
-- Open it at the place the card is about when there is one: `?figure=3` (or `2b`, `S1`),
+- Open it at the place the slide is about when there is one: `?figure=3` (or `2b`, `S1`),
   `?page=12`, `?q=<a few words of the passage>`, `?t=1:35` for a moment in a video or podcast.
 - Never write a source's name as plain words with no link, and never link PubMed, a DOI, a
   publisher's page, YouTube or a podcast page, even when the library holds that source: the
@@ -73,32 +63,24 @@ in a chat, a card from the prompt bank, a change to an old card.
 - A study the library does not hold yet: import it first with `import_paper_from_url` (it answers
   with the id the library has or gives it), then link it the same way. Say so if the import fails
   instead of leaving a web link behind.
-- A link built by a script counts too: put the ForeverLM link in the data the script reads.
-- After every `save_animation`, read its result. `library_sources_linked_by_web_address` lists each
-  web link to a source the library holds, with the link to write instead, and the message says when
-  the page links none of the card's sources. Fix both with `edit_site_file` before moving on.
 
-In ForeverLM the link opens the source in Reader beside the card, shows the source's library card
-when the pointer rests on it, and is drawn as that card when it stands alone in its `p`, `li` or
-`div`. Do not draw source cards of your own.
+## Slides from the learner's prompt bank
 
-## Cards from the learner's prompt bank
-
-The learner keeps concept cards still to be drawn as written prompts in a ForeverLM Doc titled
+The learner keeps animated slides still to be drawn as written prompts in a ForeverLM Doc titled
 **Concept image prompts** (find it with `list_docs`; read it in parts with `read_doc`'s `start` and
 `length`). Each card there has its idea, sources, picture prompt and quiz. When the learner asks
 you to draw cards from it, follow the instructions at the top of that Doc: one picture per card on
 your own model, saved with `save_animation` as a lone picture file with the card's `sources`,
 `description`, `quiz_intro`, `picture_parts` and `links` (the card's **Links:** line, by title),
-skipping a card whose title is already under Concepts. Draw from it only when asked, not on the
+skipping a card whose title is already under Slides. Draw from it only when asked, not on the
 daily run.
 
-The learner also draws new cards from old ones in the app: on an open card they circle a part and
-say what to show, and ForeverLM draws the new card on their chat model, linked to the old one as
-its close-up. Leave those cards to the app.
+The learner also draws new ones from old ones in the app: on an open animated slide they circle a part and
+say what to show, and ForeverLM draws the new one on their chat model, linked to the old one as
+its close-up. Leave those to the app.
 
-When the learner reacts to an explainer in a chat, record it with `rate_explainer`. When they ask
+When the learner reacts to a slide in a chat, record it with `rate_explainer`. When they ask
 for a change, typed or out loud, call `get_app_context` if they say "this" without naming it: it
-gives the card open in ForeverLM, the part their pointer rests on and that part's source. Make the
-change with `edit_site_file`, passing their words as `change_note`; the open card redraws in place.
-`restore_site_version` undoes it. Use `save_animation` only for a new file or a whole rewrite.
+gives what is open in ForeverLM, the part their pointer rests on and that part's source. Make the
+change with `edit_slide`, or `edit_site_file` for an animated slide, passing their words as
+`change_note`; it redraws in place. `restore_site_version` undoes it.

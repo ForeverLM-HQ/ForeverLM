@@ -304,7 +304,8 @@ struct LibraryDecks: Equatable, Sendable {
     static func deckID(fromKey key: String) -> String? {
         guard key.hasPrefix(Prefs.Families.slideDeck.prefix) else { return nil }
         let id = String(key.dropFirst(Prefs.Families.slideDeck.prefix.count))
-        return id.isEmpty || id.hasPrefix(SlideTalks.idPrefix) || id.hasPrefix(SlideNotes.idPrefix) ? nil : id
+        let isOther = [SlideTalks.idPrefix, SlideNotes.idPrefix, StoryMoves.idPrefix].contains { id.hasPrefix($0) }
+        return id.isEmpty || isOther ? nil : id
     }
 
     static func newDeckID() -> String { idPrefix + UUID().uuidString.lowercased() }
@@ -379,6 +380,43 @@ struct LibraryDecks: Equatable, Sendable {
         var copy = self
         copy.decks[id] = deck
         return copy
+    }
+}
+
+/// Where the cards of a set that became a deck are now (product owner, 2027-01-01:
+/// "concepts is removed entirely; everything goes to slides"): a row of the decks'
+/// family that is no deck itself, `slideDeck.story.<old id>`, a JSON String
+/// `{"deck", "slides": {"<card>": "<slide id>"}}`. The old set is in Trash, and a
+/// link to it, or to one card in it, opens the deck at that slide.
+struct StoryMoves: Equatable, Sendable {
+    static let idPrefix = "story."
+
+    struct Move: Codable, Equatable, Sendable {
+        let deck: String
+        let slides: [String: String]
+    }
+
+    /// By the old set's id, in lower case.
+    private(set) var moves: [String: Move]
+
+    init(moves: [String: Move] = [:]) { self.moves = moves }
+
+    /// The moves in a set of preference rows, the rest ignored.
+    init(rows: [String: Any]) {
+        let prefix = Prefs.Families.slideDeck.prefix + Self.idPrefix
+        var moves: [String: Move] = [:]
+        for (key, value) in rows where key.hasPrefix(prefix) {
+            guard let text = value as? String, let move = try? JSONDecoder().decode(Move.self, from: Data(text.utf8)) else { continue }
+            moves[String(key.dropFirst(prefix.count)).lowercased()] = move
+        }
+        self.init(moves: moves)
+    }
+
+    /// The deck a link to `id` opens, and the slide where it names a card that became one.
+    func place(of id: String, part: String? = nil) -> (deckID: String, slideID: String?)? {
+        guard let move = moves[id.lowercased()] else { return nil }
+        let slide = part.flatMap { move.slides[$0] ?? move.slides[$0.lowercased()] }
+        return (move.deck, slide?.lowercased())
     }
 }
 

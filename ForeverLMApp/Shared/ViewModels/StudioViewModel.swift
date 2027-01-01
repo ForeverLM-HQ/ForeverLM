@@ -727,6 +727,9 @@ class StudioViewModel {
     /// The slides' speaker notes (`SlideNotes`), read with the decks;
     /// `setSlideNotes` is its only writer.
     var slideNotes = LibraryDeckRows.readNotes()
+    /// The sets of cards that became decks (`StoryMoves`), read with the decks; only the
+    /// tool that moves a set writes them.
+    var storyMoves = LibraryDeckRows.readStoryMoves()
     /// The next pass that puts new concept cards into decks (`moveConceptsIntoDecksSoon`).
     @ObservationIgnored var conceptDeckMove: Task<Void, Never>?
 

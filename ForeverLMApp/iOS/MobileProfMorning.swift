@@ -11,7 +11,7 @@ struct MobileProfMorning: View {
     private let store = MobileSpaceStore.shared
     @ObservedObject private var goal = MobileMemoryGoalModel.shared
     @State private var content = ProfMorningContent()
-    @State private var stories: [ConceptStorySite] = []
+    @State private var slides: [ProfMorning.Shown] = []
     @State private var due: [SiteRecallDue] = []
     @State private var pictures = ProfMorningPictures()
     @State private var sitting: Sitting?
@@ -21,20 +21,20 @@ struct MobileProfMorning: View {
 
     private struct Sitting: Identifiable {
         let id = UUID()
-        let stories: [ConceptStorySite]
-        var asked: (story: String, card: String)?
+        let slides: [ProfMorning.Shown]
+        var asked: String?
         let due: [SiteRecallDue]
     }
 
     var body: some View {
         ProfMorningView(day: Date(), content: content, actions: .init(
-            start: { sitting = Sitting(stories: stories, due: due) },
-            flip: flip,
-            explain: { sitting = Sitting(stories: [], due: due) },
+            start: { sitting = Sitting(slides: slides, due: due) },
+            flip: { sitting = Sitting(slides: slides, asked: $0, due: []) },
+            explain: { sitting = Sitting(slides: [], due: due) },
             plan: plan,
             chat: chat
         ))
-        .task(id: "\(store.pages.count)#\(vm.sourcesByID.count)#\(sittings)") { await load() }
+        .task(id: "\(store.slides.count)#\(store.pages.count)#\(vm.sourcesByID.count)#\(sittings)") { await load() }
         .onAppear { goal.reload() }
         .onDisappear { pictures.close() }
         .fullScreenCover(item: $sitting) {
@@ -42,10 +42,21 @@ struct MobileProfMorning: View {
             if let followed { openLink(followed) }
             followed = nil
         } content: { sitting in
-            ProfMorningSitting(stories: sitting.stories, asked: sitting.asked, explains: !sitting.due.isEmpty, openLink: { url in
-                followed = url
-                self.sitting = nil
-            }, end: { self.sitting = nil }) {
+            ProfMorningSitting(slides: sitting.slides, asked: sitting.asked, explains: !sitting.due.isEmpty, end: { self.sitting = nil }) { shown, step in
+                if let slide = store.slides[shown.slideID] {
+                    MobileSlideView(slide: slide) { url in
+                        followed = url
+                        self.sitting = nil
+                    }
+                    // A swipe turns to the next new slide, as in a deck.
+                    .simultaneousGesture(DragGesture(minimumDistance: 40).onEnded { drag in
+                        guard abs(drag.translation.width) > 2 * abs(drag.translation.height) else { return }
+                        step(drag.translation.width < 0 ? .next : .previous)
+                    })
+                    .accessibilityElement(children: .contain)
+                    .accessibilityLabel(slide.title)
+                }
+            } explain: {
                 SlideSittingView(stops: sitting.due.map(MobileSlideReview.stop), cardsFollow: false, onActivity: { goal.noteActivity() }) { _ in
                     self.sitting = nil
                 }
@@ -54,46 +65,34 @@ struct MobileProfMorning: View {
         }
     }
 
-    private func flip(_ tile: String?) {
-        let story = tile.flatMap { tile in stories.first { tile.hasPrefix($0.cardID + "#") }?.cardID }
-        sitting = Sitting(
-            stories: stories,
-            asked: story.flatMap { story in tile.map { (story, String($0.dropFirst(story.count + 1))) } },
-            due: []
-        )
-    }
-
     // MARK: Reading
-
-    /// How many stories are fetched for the page: those about the newest sources.
-    private static let mostStories = 8
 
     private func load() async {
         let now = Date(), since = ProfMorning.newSince(now)
         let added = vm.sourcesByID.mapValues(\.dateAdded)
-        let newest = store.pages.filter { $0.spaceKind == .animation && !$0.isTrashed && !$0.isHidden && $0.teamID == nil }
-            .map { page in (page: page, added: page.sourceIDs.compactMap { added[$0] }.max() ?? .distantPast) }
-            .filter { $0.added >= since }
-            .sorted { $0.added > $1.added }.prefix(Self.mostStories)
-        var found: [ConceptStorySite] = [], claimed: Set<String> = []
-        for entry in newest {
-            guard let site = await story(entry.page) else { continue }
-            guard !Task.isCancelled else { return }
-            let seen = ConceptStoryPlace.held(for: site.cardID).seen
-            let new = ProfMorning.newSlides(in: site.map, added: added, since: since, claimed: &claimed).filter { !seen.contains($0) }
-            if !new.isEmpty {
-                found.append(ConceptStorySite(cardID: site.cardID, address: site.address, map: ProfMorning.only(new, of: site.map), revision: site.revision))
-            }
+        let held = store.slides.filter { !$0.value.isCard }
+        var found: [ProfMorning.Shown] = [], claimed: Set<String> = []
+        // The deck written last first: it is where the night's slides went.
+        for deck in store.decks.all.filter({ !$0.isTrashed }).sorted(by: { $0.updatedAt > $1.updatedAt }) {
+            let new = ProfMorning.newSlides(
+                in: deck.entries { held[$0] != nil }, sources: { held[$0]?.sourceIDs ?? [] }, added: added, since: since, claimed: &claimed
+            )
+            guard !new.isEmpty else { continue }
+            let seen = store.storyMoves.seen(inDeck: deck.id)
+            found += ProfMorning.shown(new.filter { !seen.contains($0) }, in: deck).filter { held[$0.slideID] != nil }
         }
-        guard !Task.isCancelled else { return }
-        stories = found
-        content.new = found.flatMap { site in site.map.story.cards.map { tile($0.id, id: $0.id, title: $0.title, of: site) } }
+        slides = found
+        content.new = found.filter { $0.level == 0 }.compactMap { shown in held[shown.slideID].map { tile($0, id: $0.id.lowercased(), title: $0.title) } }
         content.hasNew = true
 
-        let today = await MobileSlideReview.today(among: store.pages, minutes: Int(goal.snapshot.today.goalSeconds / 60), added: added)
+        let today = await MobileSlideReview.today(in: store, minutes: Int(goal.snapshot.today.goalSeconds / 60), added: added)
         guard !Task.isCancelled else { return }
         var tiles: [ProfMorningContent.Tile] = []
         for stop in today.dealt {
+            if stop.kind == .slides {
+                if let slide = held[stop.artifactID.lowercased()] { tiles.append(tile(slide, id: stop.artifactID, title: nil)) }
+                continue
+            }
             guard let page = store.pages.first(where: { $0.id == stop.artifactID }), let site = await story(page) else { continue }
             for figure in stop.figureIDs {
                 // A line of argument is shown by the slide it is under, or by the story's first.
@@ -110,6 +109,10 @@ struct MobileProfMorning: View {
     private func story(_ card: MobileSpacePage) async -> ConceptStorySite? {
         guard let page = try? await MobileAnimationSiteStore.shared.page(forArtifactID: card.id, isAnimation: true) else { return nil }
         return await page.story(cardID: card.id, revision: card.bodyRevision)
+    }
+
+    private func tile(_ slide: MobileSpaceSlide, id: String, title: String?) -> ProfMorningContent.Tile {
+        .init(id: id, title: title) { await MobileConceptThumbnails.shared.large(slide)?.cgImage }
     }
 
     private func tile(_ card: String, id: String, title: String?, of site: ConceptStorySite) -> ProfMorningContent.Tile {

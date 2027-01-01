@@ -351,7 +351,19 @@ private struct ProfMorningButtonStyle: ButtonStyle {
     }
 }
 
-/// The stories' pages the morning's pictures are photographed on, let go once a story's are made.
+extension StoryMoves {
+    /// The new slides of a deck looked through on this device, also while they were cards.
+    func seen(inDeck deckID: String) -> Set<String> {
+        moves.reduce(into: ConceptStoryPlace.held(for: deckID).seen) { seen, move in
+            guard move.value.deck == deckID else { return }
+            for card in ConceptStoryPlace.held(for: move.key).seen {
+                if let slide = move.value.slides[card] { seen.insert(slide.lowercased()) }
+            }
+        }
+    }
+}
+
+/// The pages the morning's pictures are photographed on, let go once a story's are made.
 @MainActor
 final class ProfMorningPictures {
     private var stories: [String: (revision: String, pictures: ConceptStoryPictures)] = [:]
@@ -371,49 +383,78 @@ final class ProfMorningPictures {
 }
 
 /// Start My Morning, and its parts alone: the new slides one after another with their deeper ones,
-/// then the slides to explain, in one place from the first to the last.
-struct ProfMorningSitting<Explain: View>: View {
-    let stories: [ConceptStorySite]
+/// then the slides to explain, in one place from the first to the last. `stage` draws one slide.
+struct ProfMorningSitting<Stage: View, Explain: View>: View {
+    let slides: [ProfMorning.Shown]
     /// The new slide to open at; the first when nil.
-    var asked: (story: String, card: String)?
+    var asked: String?
     /// Whether slides to explain follow.
     let explains: Bool
-    let openLink: (URL) -> Void
     let end: () -> Void
+    @ViewBuilder let stage: (ProfMorning.Shown, _ step: @escaping (ProfMorning.Step) -> Void) -> Stage
     @ViewBuilder let explain: () -> Explain
 
     @State private var index: Int?
 
-    private var at: Int { index ?? asked.flatMap { asked in stories.firstIndex { $0.cardID == asked.story } } ?? 0 }
+    private var at: Int { index ?? asked.flatMap { asked in slides.firstIndex { $0.slideID == asked } } ?? 0 }
 
     var body: some View {
-        if at < stories.count {
-            let site = stories[at]
+        if at < slides.count {
             VStack(spacing: 0) {
-                HStack {
+                HStack(spacing: 12) {
                     Button("Close", action: end)
                         #if os(macOS)
                         .keyboardShortcut(.cancelAction)
                         #endif
                         .accessibilityIdentifier("prof.morning.close")
-                    Spacer()
-                    if at + 1 < stories.count {
-                        Button("Next Slides") { index = at + 1 }
-                    } else if explains {
-                        Button("Go On to Explain") { index = stories.count }
+                    Spacer(minLength: 0)
+                    if explains {
+                        Button("Go On to Explain") { index = slides.count }
                             .accessibilityIdentifier("prof.morning.onward")
                     }
                 }
                 .buttonStyle(ProfMorningButtonStyle())
                 .padding(.horizontal, 16)
                 .padding(.vertical, 8)
-                ConceptStoryView(site: site, asked: asked?.story == site.cardID ? asked?.card : site.map.order.first, openLink: openLink)
-                    .id(at)
+                stage(slides[at]) { go($0) }
+                    .id(slides[at].id)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                HStack(spacing: 12) {
+                    button("Previous Slide", "chevron.left", .previous, key: .leftArrow)
+                    Spacer(minLength: 0)
+                    // Only where there is a deeper slide, or one to go back up to.
+                    button("Back Up", "chevron.up", .out, key: .upArrow)
+                    button("Go Deeper", "chevron.down", .deeper, key: .downArrow)
+                    Spacer(minLength: 0)
+                    button("Next Slide", "chevron.right", .next, key: .rightArrow)
+                }
+                .buttonStyle(ProfMorningButtonStyle())
+                .padding(.horizontal, 16)
+                .padding(.vertical, 8)
             }
             .background(Color.black.ignoresSafeArea())
             .environment(\.colorScheme, .dark)
+            .onChange(of: at, initial: true) { _, at in
+                guard slides.indices.contains(at) else { return }
+                var place = ConceptStoryPlace.held(for: slides[at].deckID)
+                guard place.seen.insert(slides[at].slideID).inserted else { return }
+                place.keep(for: slides[at].deckID)
+            }
         } else {
             explain()
         }
+    }
+
+    private func go(_ step: ProfMorning.Step) {
+        guard let next = ProfMorning.step(step, from: at, in: slides) else { return }
+        index = next
+    }
+
+    private func button(_ title: String, _ symbol: String, _ step: ProfMorning.Step, key: KeyEquivalent) -> some View {
+        Button { go(step) } label: { Image(systemName: symbol) }
+            .keyboardShortcut(key, modifiers: [])
+            .disabled(ProfMorning.step(step, from: at, in: slides) == nil)
+            .accessibilityLabel(title)
+            .help(title)
     }
 }

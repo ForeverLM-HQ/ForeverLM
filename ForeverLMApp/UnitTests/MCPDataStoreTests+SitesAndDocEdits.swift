@@ -614,18 +614,29 @@ extension MCPDataStoreTests {
                 html: nil,
                 files: [["path": "story.json", "content": story]]
                     + ConceptStorySample.files.filter { !["story.json", "index.html"].contains($0.path) }.map { ["path": $0.path, "content": $0.text] },
-                sources: [], homeNotebookID: nil, notebookIDs: []
+                sources: [], replaceAll: animation != nil, homeNotebookID: nil, notebookIDs: []
             ))
         }
+        // A new set of cards is a deck of slides; only a story saved before is changed here.
+        do {
+            _ = try await save(ConceptStorySample.json)
+            Issue.record("a new story of cards was saved")
+        } catch {
+            #expect(error.localizedDescription.contains("save_slide_deck"), "\(error.localizedDescription)")
+        }
+        let animationID = try #require(try parseJSON(try await store.saveAnimation(
+            animation: nil, title: "How a cell makes ATP", description: "The motor that makes ATP.", html: "<p>Before</p>",
+            files: nil, sources: [], homeNotebookID: nil, notebookIDs: []
+        ))["animation_id"] as? String)
         // A story that names a drawing it does not have is refused, with the card that names it.
         do {
-            _ = try await save(ConceptStorySample.json.replacingOccurrences(of: "\"drawing\" : \"motor\"", with: "\"drawing\" : \"turbine\""))
+            _ = try await save(ConceptStorySample.json.replacingOccurrences(of: "\"drawing\" : \"motor\"", with: "\"drawing\" : \"turbine\""), animation: animationID)
             Issue.record("a story with a missing drawing was saved")
         } catch {
             #expect(error.localizedDescription.contains("turbine"), "\(error.localizedDescription)")
         }
 
-        let animationID = try #require(try await save(ConceptStorySample.json)["animation_id"] as? String)
+        _ = try await save(ConceptStorySample.json, animation: animationID)
         func file(_ path: String) async throws -> String {
             String(decoding: try #require(try await store.notebookFileStorage.readLocalSiteFile(artifactID: animationID, path: path)), as: UTF8.self)
         }
@@ -738,7 +749,7 @@ extension MCPDataStoreTests {
             pages: [page(pointed(named: ["dark", "cycle"], at: now.addingTimeInterval(-4)), selected: "Dark state")],
             now: now
         )
-        #expect(context.contains("- Concept card ‘Radical pairs’ (animation_id: \(animationID)), at http://127.0.0.1:8622/\(animationID.lowercased())/"))
+        #expect(context.contains("- Animated slide ‘Radical pairs’ (animation_id: \(animationID)), at http://127.0.0.1:8622/\(animationID.lowercased())/"))
         #expect(context.contains("Where the page stands: heading in view “Radical pairs”"))
         #expect(context.contains("Words the learner has selected: “Dark state”"))
         #expect(context.contains("The pointer rests on (4 s ago): <circle>"))

@@ -3,52 +3,40 @@ import SwiftUI
 
 /// What the Mac read for Prof's morning.
 struct ProfMorningRead {
-    /// Each story with only its new slides on top.
-    var stories: [ConceptStorySite] = []
+    /// The new slides nobody has looked through on this Mac, each with what is under it.
+    var slides: [ProfMorning.Shown] = []
     var isOvernight = false
-    /// Today's slides to explain, a stop for each story, and those stories.
+    /// Today's slides to explain, a stop for each slide or story, and the stories still to move.
     var due: [SiteRecallDue] = []
     var dueStories: [String: ConceptStorySite] = [:]
-    /// The slide for a canvas, with the stories its two slides are drawn from.
+    /// The slide for a canvas, and the deck it is in.
     var match: ProfMorning.Match?
-    var canvasName = ""
-    var matchStories: [String: ConceptStorySite] = [:]
+    var matchDeckID = ""
 }
 
 extension StudioViewModel {
-    /// The stories with slides about sources added these last days, all their cards still in them.
-    private func newestStories(now: Date) async -> (sites: [ConceptStorySite], added: [String: Date]) {
+    /// The new slides of the learner's decks: one for each source added these last days. `all` has
+    /// those looked through already too.
+    func readProfMorningSlides(now: Date = Date()) async -> (read: ProfMorningRead, all: [ProfMorning.Shown]) {
         if !hasLoadedArtifactsOnce || artifactsReadFailed { await loadArtifacts() }
         let since = ProfMorning.newSince(now)
         let added = Dictionary(articles.lazy.filter { $0.dateAdded >= since }.map { ($0.id, $0.dateAdded) }, uniquingKeysWith: { first, _ in first })
-        let cards = artifacts.filter { card in
-            card.isAnimation && card.archivedAt == nil && !card.isHidden && card.teamID == nil && card.sourceIDs.contains { added[$0] != nil }
-        }.sorted { $0.updatedAt > $1.updatedAt }
-        var sites: [ConceptStorySite] = []
-        for card in cards {
-            guard !Task.isCancelled else { break }
-            if let site = await conceptStorySite(of: card) { sites.append(site) }
-        }
-        return (sites, added)
-    }
-
-    /// The new slides nobody has looked through on this Mac.
-    func readProfMorningSlides(now: Date = Date()) async -> (read: ProfMorningRead, all: [ConceptStorySite]) {
-        let (sites, added) = await newestStories(now: now)
-        var read = ProfMorningRead(), claimed: Set<String> = [], all: [ConceptStorySite] = []
-        for site in sites {
-            let new = ProfMorning.newSlides(in: site.map, added: added, since: ProfMorning.newSince(now), claimed: &claimed)
+        var read = ProfMorningRead(), claimed: Set<String> = [], all: [ProfMorning.Shown] = []
+        guard !added.isEmpty else { return (read, all) }
+        // The deck written last first: it is where the night's slides went.
+        for deck in listedLibraryDecks.filter({ !$0.isTrashed }).sorted(by: { $0.updatedAt > $1.updatedAt }) {
+            let held = Dictionary(slides(ofDeck: deck).filter { !$0.slide.isCard }.map { ($0.slide.id.lowercased(), $0.slide) }, uniquingKeysWith: { first, _ in first })
+            let new = ProfMorning.newSlides(
+                in: deck.entries { held[$0] != nil }, sources: { held[$0]?.sourceIDs ?? [] }, added: added, since: since, claimed: &claimed
+            )
             guard !new.isEmpty else { continue }
-            all.append(ConceptStorySite(cardID: site.cardID, address: site.address, map: ProfMorning.only(new, of: site.map), revision: site.revision))
-            let seen = ConceptStoryPlace.held(for: site.cardID).seen
-            let unseen = new.filter { !seen.contains($0) }
-            guard !unseen.isEmpty else { continue }
-            read.stories.append(ConceptStorySite(cardID: site.cardID, address: site.address, map: ProfMorning.only(unseen, of: site.map), revision: site.revision))
+            all += ProfMorning.shown(new, in: deck).filter { held[$0.slideID] != nil }
+            let seen = storyMoves.seen(inDeck: deck.id)
+            read.slides += ProfMorning.shown(new.filter { !seen.contains($0) }, in: deck).filter { held[$0.slideID] != nil }
         }
         let calendar = Calendar.current
         let evening = calendar.date(byAdding: .hour, value: -6, to: calendar.startOfDay(for: now)) ?? now
-        let shown = Set(read.stories.map(\.cardID))
-        read.isOvernight = artifacts.contains { shown.contains($0.id) && $0.updatedAt >= evening }
+        read.isOvernight = read.slides.contains { shown in (slide(id: shown.slideID)?.createdAt ?? .distantPast) >= evening }
         return (read, all)
     }
 
@@ -65,46 +53,35 @@ extension StudioViewModel {
 
     /// One new slide that has much in common with one on a canvas; nothing once one was answered
     /// today. Nothing is put anywhere until the learner says so.
-    func readProfMorningMatch(among new: [ConceptStorySite], now: Date = Date()) async -> (match: ProfMorning.Match, canvas: String, stories: [String: ConceptStorySite])? {
+    func readProfMorningMatch(among new: [ProfMorning.Shown], now: Date = Date()) async -> (match: ProfMorning.Match, canvas: String, deckID: String)? {
         let answered = ProfMorning.Answered(Preferences.value(Prefs.Memory.profMorningSuggestion))
         guard listsCanvases, !isActiveLibraryReadOnly, !new.isEmpty, answered.day != MemoryReviewGoal.dayKey(for: now) else { return nil }
         let canvases = listedCanvases.filter { !$0.isTrashed }
         let ids = canvases.map(\.id)
-        // Canvases of thousands of cards take a while to read.
-        let refs = await Task.detached(priority: .utility) {
-            ids.map { id in (canvas: id, refs: (KnowledgeMapRows.storedLayout(mapID: id)?.placements.keys).map { $0.sorted() } ?? []) }
-        }.value
-        var stories: [String: ConceptStorySite] = [:]
-        let placedStories = Set(refs.flatMap(\.refs).compactMap { KnowledgeMap.ItemRef($0)?.figureParts?.artifactID })
-        for card in artifacts where placedStories.contains(card.id) && card.isAnimation {
-            guard !Task.isCancelled else { return nil }
-            stories[card.id] = await conceptStorySite(of: card)
-        }
-        let held = stories
         let titles = Dictionary(slides.map { ($0.ref, $0.title) }, uniquingKeysWith: { first, _ in first })
         let declined = Set(answered.declined)
+        let candidates = new.filter { $0.level == 0 }.compactMap { shown in slide(id: shown.slideID).map { (ref: $0.ref, title: $0.title, id: $0.id) } }
+            .filter { !declined.contains($0.ref) }
+        let root = URL(fileURLWithPath: StorageService.libraryRootPath, isDirectory: true)
+        // Canvases of thousands of cards take a while to read.
         let match = await Task.detached(priority: .utility) { () -> ProfMorning.Match? in
-            func slide(_ card: String, of site: ConceptStorySite) -> ProfMorning.Slide? {
-                guard let place = site.map[card], LocalSiteServing.isFigureID(card) else { return nil }
-                return ProfMorning.Slide(
-                    ref: KnowledgeMap.figureRef(artifactID: site.cardID, page: SiteFilePath.entryFile, figureID: card),
-                    title: place.card.title, words: place.card.words.joined(separator: "\n")
-                )
-            }
-            let placed = refs.flatMap { canvas in
-                canvas.refs.compactMap { ref -> (canvasID: String, slide: ProfMorning.Slide)? in
-                    if let title = titles[ref] { return (canvas.canvas, ProfMorning.Slide(ref: ref, title: title)) }
-                    guard let parts = KnowledgeMap.ItemRef(ref)?.figureParts, let site = held[parts.artifactID],
-                          let slide = slide(parts.figureID, of: site) else { return nil }
-                    return (canvas.canvas, ProfMorning.Slide(ref: ref, title: slide.title, words: slide.words))
+            let placed = ids.flatMap { id in
+                (KnowledgeMapRows.storedLayout(mapID: id)?.placements.keys.sorted() ?? []).compactMap { ref in
+                    titles[ref].map { (canvasID: id, slide: ProfMorning.Slide(ref: ref, title: $0)) }
                 }
             }
-            let candidates = new.flatMap { site in site.map.story.cards.compactMap { slide($0.id, of: site) } }.filter { !declined.contains($0.ref) }
-            return ProfMorning.match(new: candidates, placed: placed)
+            let read = candidates.map { slide -> ProfMorning.Slide in
+                let page = LocalSiteSchemeHandler.siteDirectory(artifactID: slide.id, contentRoot: root).appendingPathComponent(SiteFilePath.entryFile)
+                let html = (try? String(contentsOf: page, encoding: .utf8)) ?? ""
+                let mark = try? SlidePage.slide(inHTML: html)
+                let words = DeckSlidePage.words(inHTML: html) ?? mark.map { SlideReviewDeck.words(ofElement: $0.id, inHTML: html) } ?? ""
+                return ProfMorning.Slide(ref: slide.ref, title: slide.title, words: words)
+            }
+            return ProfMorning.match(new: read, placed: placed)
         }.value
-        guard let match, let canvas = canvases.first(where: { $0.id == match.canvasID }) else { return nil }
-        for site in new { stories[site.cardID] = stories[site.cardID] ?? site }
-        return (match, canvasDisplayName(canvas.id), stories)
+        guard let match, let canvas = canvases.first(where: { $0.id == match.canvasID }),
+              let shown = new.first(where: { $0.slideID == KnowledgeMap.ItemRef(match.new.ref)?.id.lowercased() }) else { return nil }
+        return (match, canvasDisplayName(canvas.id), shown.deckID)
     }
 
     /// One suggestion a day is answered; a slide turned down does not come back.
@@ -112,17 +89,6 @@ extension StudioViewModel {
         var answered = ProfMorning.Answered(Preferences.value(Prefs.Memory.profMorningSuggestion))
         answered.answer(on: MemoryReviewGoal.dayKey(for: now), declining: ref)
         Preferences.set(answered.text, for: Prefs.Memory.profMorningSuggestion)
-    }
-
-    /// A source a story's card names opens in the Reader, any other address in the browser.
-    func openStoryLink(_ link: URL) {
-        guard let source = ChatMarkdownView.sourceLink(from: link) else {
-            NSWorkspace.shared.open(link)
-            return
-        }
-        Task {
-            await openLinkedSourceInReader(source.sourceID, at: source.seconds, passage: source.passage, page: source.page, figure: source.figure, beside: .chat)
-        }
     }
 }
 
@@ -140,9 +106,9 @@ struct ProfMorningPane: View {
 
     var body: some View {
         ProfMorningView(day: Date(), content: content, actions: .init(
-            start: { sit(stories: read.stories, due: read.due) },
-            flip: { tile in sit(stories: read.stories, asked: tile, due: []) },
-            explain: { sit(stories: [], due: read.due) },
+            start: { sit(slides: read.slides, due: read.due) },
+            flip: { tile in sit(slides: read.slides, asked: tile, due: []) },
+            explain: { sit(slides: [], due: read.due) },
             put: put,
             notNow: {
                 vm.answerProfMorningSuggestion(declining: read.match?.new.ref)
@@ -165,8 +131,8 @@ struct ProfMorningPane: View {
 
         let slides = await vm.readProfMorningSlides()
         guard !Task.isCancelled else { return }
-        read.stories = slides.read.stories
-        content.new = read.stories.flatMap { site in site.map.story.cards.map { tile($0.id, title: $0.title, of: site) } }
+        read.slides = slides.read.slides
+        content.new = read.slides.filter { $0.level == 0 }.map { ownTile($0.slideID, id: $0.slideID, title: vm.slide(id: $0.slideID)?.title) }
         content.isOvernight = slides.read.isOvernight
         content.hasNew = true
 
@@ -179,22 +145,17 @@ struct ProfMorningPane: View {
         let match = await vm.readProfMorningMatch(among: slides.all)
         guard !Task.isCancelled else { return }
         read.match = match?.match
+        read.matchDeckID = match?.deckID ?? ""
         content.suggestion = match.map { found in
-            .init(canvas: found.canvas, beside: tile(found.match.beside, in: found.stories), new: tile(found.match.new, in: found.stories), shared: found.match.shared)
+            .init(canvas: found.canvas, beside: tile(found.match.beside), new: tile(found.match.new), shared: found.match.shared)
         }
     }
 
     // MARK: Pictures
 
-    private func tile(_ card: String, title: String?, of site: ConceptStorySite) -> ProfMorningContent.Tile {
-        .init(id: site.cardID + "#" + card, title: title) { [pictures] in await pictures.picture(card, of: site) }
-    }
-
-    /// A slide by its card on a canvas: a story's, or one of the library's own.
-    private func tile(_ slide: ProfMorning.Slide, in stories: [String: ConceptStorySite]) -> ProfMorningContent.Tile {
-        let item = KnowledgeMap.ItemRef(slide.ref)
-        if let parts = item?.figureParts, let site = stories[parts.artifactID] { return tile(parts.figureID, title: slide.title, of: site) }
-        return ownTile(item?.pictureRecordID ?? "", id: slide.ref, title: slide.title)
+    /// A slide by its card on a canvas.
+    private func tile(_ slide: ProfMorning.Slide) -> ProfMorningContent.Tile {
+        ownTile(KnowledgeMap.ItemRef(slide.ref)?.pictureRecordID ?? "", id: slide.ref, title: slide.title)
     }
 
     private func explainTile(_ figure: String, of due: SiteRecallDue) -> ProfMorningContent.Tile {
@@ -218,20 +179,68 @@ struct ProfMorningPane: View {
 
     // MARK: What the buttons do
 
-    private func sit(stories: [ConceptStorySite], asked: String? = nil, due: [SiteRecallDue]) {
-        let card = asked.flatMap { tile -> (story: String, card: String)? in
-            guard let story = stories.first(where: { tile.hasPrefix($0.cardID + "#") }) else { return nil }
-            return (story.cardID, String(tile.dropFirst(story.cardID.count + 1)))
-        }
-        vm.startProfMorning(stories: stories, asked: card, due: due) { sittings += 1 }
+    private func sit(slides: [ProfMorning.Shown], asked: String? = nil, due: [SiteRecallDue]) {
+        vm.startProfMorning(slides: slides, asked: asked, due: due, in: windowState) { sittings += 1 }
     }
 
     private func put() {
-        guard let match = read.match, let parts = KnowledgeMap.ItemRef(match.new.ref)?.figureParts else { return }
+        guard let match = read.match, let deck = vm.libraryDecks.deck(read.matchDeckID),
+              let slideID = KnowledgeMap.ItemRef(match.new.ref)?.pictureRecordID else { return }
         vm.answerProfMorningSuggestion()
         content.suggestion = nil
         Task {
-            await vm.putStorySlide(artifactID: parts.artifactID, cardID: parts.figureID, beside: match.beside.ref, onCanvas: match.canvasID, in: windowState)
+            await vm.putDeckSlides(deck.block(of: slideID), beside: match.beside.ref, onCanvas: match.canvasID, in: windowState)
         }
+    }
+}
+
+/// One slide of the morning on the Mac: its own page, live, and its picture until that is drawn.
+struct ProfMorningStage: View {
+    let slide: Slide
+    let deckID: String
+    let step: (ProfMorning.Step) -> Void
+    let openLink: (URL) -> Void
+
+    @State private var figure: KnowledgeMapFigureCard?
+    @State private var picture: NSImage?
+    @State private var liveAddress: String?
+
+    var body: some View {
+        ZStack {
+            LibraryDeckStage(
+                address: figure?.liveAddress,
+                title: slide.title,
+                onKey: { key in
+                    switch key {
+                    case "ArrowLeft", "PageUp": step(.previous)
+                    case "ArrowUp": step(.out)
+                    case "ArrowDown": step(.deeper)
+                    case "ArrowRight", "PageDown": step(.next)
+                    default: break
+                    }
+                },
+                onLink: openLink,
+                onShown: { liveAddress = $0 },
+                menu: { nil },
+                dragged: { (.slide(slide.id, deckID: deckID), picture) }
+            )
+            if liveAddress == nil || liveAddress != figure?.liveAddress {
+                Group {
+                    if let picture { Image(nsImage: picture).resizable().scaledToFit() } else { ProgressView() }
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .allowsHitTesting(false)
+                .accessibilityHidden(true)
+            }
+        }
+        .padding(StudioDesign.Spacing.large)
+        .task(id: slide.id) {
+            picture = LibraryDeckPictures.now(slide)
+            figure = await LibraryDeckCard.figure(of: slide)
+            guard !Task.isCancelled, let whole = await LibraryDeckPictures.prepare(slide, makes: false) else { return }
+            picture = whole
+        }
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel(slide.title)
     }
 }

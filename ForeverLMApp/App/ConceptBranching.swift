@@ -2484,7 +2484,7 @@ struct ConceptRequestButton: View {
             }
         }
         .help(cardID == nil
-              ? "Changes you asked for on your concept cards, made by your assistant when this Mac is online"
+              ? "Changes you asked for on your slides, made by your assistant when this Mac is online"
               : "Ask for a change to this card: kept here, and made by your assistant when this Mac is online")
         // Not "concept.request.…": that is the prefix of the Setting family
         // the requests are stored in, and check_preference_keys.sh refuses it.
