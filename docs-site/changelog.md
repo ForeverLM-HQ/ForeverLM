@@ -6,9 +6,6 @@ ForeverLM follows [semantic versioning](https://semver.org) against its public s
 
 ## Unreleased
 
-- **A source's title at the top of the Reader can be selected again.** Drag across it or double-click a word, then press ⌘C or add it to a chat. On macOS 27 a press on it did nothing, and the title said "Drag into a chat", which is what the small icon in front of it is for.
-- **The slides in a deck's list are numbered,** as in PowerPoint. The numbers follow when you move, add or remove slides, and slides in a folded section still count.
-- **Updates install while you use your Mac.** Once you have been in another app for two minutes, ForeverLM restarts behind it at a pause in your typing, and comes back with your windows as they were, without coming to the front. It still never restarts while you are in ForeverLM, while something plays, records or is being made, or while a window or text is open that it could not bring back. A window in full screen goes back into it when you return to ForeverLM. **Automatic updates** in Settings turns all of this off.
 - **On the iPhone and iPad, a deck with speaker notes opens with them showing** under the slide.
 - **The ForeverLM logo is on the opening screen of the iPhone and iPad app.** The screen shown while the app starts now names the logo itself instead of the app icon, which iOS may not draw there.
 - **On the iPhone, buttons stay visible under a red screen filter.** With the red Color Filter some people read with at night, blue and green buttons went black on a dark screen. The player's controls are now white on dark and black on light, the app's blue is a pale blue in Dark Mode, and main buttons carry dark text on it. Marks for done, warnings and recording changed shade the same way.
@@ -52,6 +49,17 @@ ForeverLM follows [semantic versioning](https://semver.org) against its public s
 - **Links in a page on the iPhone are the app's blue**, not the web's old default.
 - **iPhone Home follows the text size you set in iOS.** Its menu, suggestions and composer stayed one size under Larger Text.
 - **iPhone Home in dark mode shows its edges:** the menu slides out from under a visible sheet, and the composer and round buttons are raised from the black. The composer grows up to five lines for a long question; Return starts a new line.
+
+## 1.7.63 (build 463) — 2027-01-01
+
+**Highlights:**
+- **Updates install while you use your Mac.** When you have been in another app for two minutes, ForeverLM restarts behind it and puts your windows back. Turn it off with Automatic updates in Settings.
+- **The slides in a deck's list are numbered,** as in PowerPoint.
+- **A source's title at the top of the Reader can be selected again.**
+
+- **A source's title at the top of the Reader can be selected again.** Drag across it or double-click a word, then press ⌘C or add it to a chat. On macOS 27 a press on it did nothing, and the title said "Drag into a chat", which is what the small icon in front of it is for.
+- **The slides in a deck's list are numbered,** as in PowerPoint. The numbers follow when you move, add or remove slides, and slides in a folded section still count.
+- **Updates install while you use your Mac.** Once you have been in another app for two minutes, ForeverLM restarts behind it at a pause in your typing, and comes back with your windows as they were, without coming to the front. It still never restarts while you are in ForeverLM, while something plays, records or is being made, or while a window or text is open that it could not bring back. A window in full screen goes back into it when you return to ForeverLM. **Automatic updates** in Settings turns all of this off.
 
 ## 1.7.62 (build 462) — 2027-01-01
 
