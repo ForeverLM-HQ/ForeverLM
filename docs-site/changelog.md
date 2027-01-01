@@ -6,6 +6,10 @@ ForeverLM follows [semantic versioning](https://semver.org) against its public s
 
 ## Unreleased
 
+- **Make a deck and fill it yourself.** **New Deck** in Slides makes an empty one. Right-click a slide, in a deck or on a canvas, for **Add to Deck**, or drag slides over from a deck in another pane or window.
+- **Show a deck full screen.** The **Full Screen** button over a deck puts its slides on the whole display; the arrow keys, Space and a click go on, and Esc ends it.
+- **Work on several slides at once.** ⌘-click or ⇧-click slides in a deck's list to move or remove them together.
+- **Copy, paste and duplicate slides.** ⌘C, ⌘X, ⌘V and ⌘D work in a deck, from one deck to another, and to and from a canvas. ⌘Z takes each of them back.
 - **Drag slides up and down a deck to reorder them.** In the list at the left of an open deck, drag a slide to where the blue line shows; the slides under it come along, and the list scrolls when you drag near its top or foot. Let go on the middle of another slide and it goes under that one. **⌘Z** takes a move back, also one made with Move Up or Move Down.
 - **On the iPhone and iPad, a deck with speaker notes opens with them showing** under the slide.
 - **The ForeverLM logo is on the opening screen of the iPhone and iPad app.** The screen shown while the app starts now names the logo itself instead of the app icon, which iOS may not draw there.

@@ -127,7 +127,9 @@ struct LibraryDeck: Identifiable, Equatable, Hashable, Sendable {
 
     /// The slides that `isHere`, nested as if the others were not there: what
     /// is under a missing slide moves up a level.
-    func entries(where isHere: (String) -> Bool) -> [Entry] {
+    func entries(where isHere: (String) -> Bool) -> [Entry] { Self.entries(entries, where: isHere) }
+
+    static func entries(_ entries: [Entry], where isHere: (String) -> Bool) -> [Entry] {
         var missing: [Int] = []
         var out: [Entry] = []
         for entry in entries {
@@ -138,7 +140,7 @@ struct LibraryDeck: Identifiable, Equatable, Hashable, Sendable {
                 missing.append(entry.level)
             }
         }
-        return Self.settled(out)
+        return settled(out)
     }
 
     // MARK: Changing it
@@ -226,19 +228,6 @@ struct LibraryDeck: Identifiable, Equatable, Hashable, Sendable {
         entries = Self.settled(now)
     }
 
-    /// Where a slide stands, as `insert` takes it back there after a move:
-    /// beside the slide next to it under the same one, else under that one. Nil
-    /// for one that is not here, or is alone.
-    func home(of slideID: String) -> Place? {
-        guard let index = index(of: slideID) else { return nil }
-        let level = entries[index].level, after = span(at: index).upperBound
-        if after < entries.count, entries[after].level == level { return .before(entries[after].slideID) }
-        if let before = entries[..<index].lastIndex(where: { $0.level <= level }), entries[before].level == level {
-            return .after(entries[before].slideID)
-        }
-        return parentIndex(of: index).map { .under(entries[$0].slideID) }
-    }
-
     enum Step: Equatable, Sendable { case up, down, deeper, out }
 
     /// Where a step takes the slide at `index`: past the slide beside it, under
@@ -279,6 +268,31 @@ struct LibraryDeck: Identifiable, Equatable, Hashable, Sendable {
     func block(of slideID: String) -> [Entry] {
         guard let index = index(of: slideID) else { return [] }
         return entries[span(at: index)].map { Entry($0.slideID, level: $0.level - entries[index].level) }
+    }
+
+    /// Right below `slideID`, as the first of what is under it, `moving` left
+    /// out of account; as its only one when nothing is.
+    func top(under slideID: String, besides moving: Set<String> = []) -> Place {
+        guard let index = index(of: slideID) else { return .end }
+        let level = entries[index].level + 1
+        return entries[span(at: index)].first { $0.level == level && !moving.contains($0.slideID) }
+            .map { .before($0.slideID) } ?? .under(slideID)
+    }
+
+    /// The slides of `slideIDs`, each with everything under it, in the deck's
+    /// order; one under another of them comes with that one.
+    func block(ofAll slideIDs: Set<String>) -> [Entry] {
+        var out: [Entry] = []
+        var index = 0
+        while index < entries.count {
+            guard slideIDs.contains(entries[index].slideID) else {
+                index += 1
+                continue
+            }
+            out += block(of: entries[index].slideID)
+            index = span(at: index).upperBound
+        }
+        return out
     }
 }
 

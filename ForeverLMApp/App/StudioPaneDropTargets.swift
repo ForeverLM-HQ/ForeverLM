@@ -610,6 +610,62 @@ struct StudioPaneReplaceDropTarget: NSViewRepresentable {
     }
 }
 
+/// A place inside a pane that takes a thing itself, such as a slide's row in a
+/// deck's list, for a slide (`LibraryDeckDropTarget`). A drag picked up in the
+/// same pane comes here by itself; one from another pane or window meets
+/// `StudioPaneReplaceDropView` first, which lies over everything and hands it on.
+final class StudioPaneInnerDropView: NSView {
+    /// What a drag at a distance from the top would do; nil for a thing this
+    /// place has no use for, which the pane then opens.
+    var hover: (NSDraggingInfo, CGFloat) -> NSDragOperation? = { _, _ in nil }
+    var leave: () -> Void = {}
+    var drop: (NSDraggingInfo, CGFloat) -> Bool = { _, _ in false }
+    var isActive = false {
+        didSet {
+            guard isActive != oldValue else { return }
+            unregisterDraggedTypes()
+            if isActive { registerForDraggedTypes([StudioItemDragPayload.pasteboardType]) }
+        }
+    }
+    private static let all = NSHashTable<StudioPaneInnerDropView>.weakObjects()
+
+    override init(frame frameRect: NSRect) {
+        super.init(frame: frameRect)
+        Self.all.add(self)
+    }
+
+    required init?(coder: NSCoder) {
+        super.init(coder: coder)
+        Self.all.add(self)
+    }
+
+    override var isFlipped: Bool { true }
+    override func hitTest(_ point: NSPoint) -> NSView? { nil }
+
+    /// The place under the pointer, the smallest of those on top of each other.
+    static func under(_ sender: NSDraggingInfo, in window: NSWindow?) -> StudioPaneInnerDropView? {
+        guard let window else { return nil }
+        return all.allObjects.filter { view in
+            view.isActive && view.window === window && !view.isHiddenOrHasHiddenAncestor
+                && view.visibleRect.contains(view.convert(sender.draggingLocation, from: nil))
+        }
+        .min { $0.bounds.width * $0.bounds.height < $1.bounds.width * $1.bounds.height }
+    }
+
+    private func fromTop(_ sender: NSDraggingInfo) -> CGFloat { convert(sender.draggingLocation, from: nil).y }
+
+    override func draggingEntered(_ sender: NSDraggingInfo) -> NSDragOperation { draggingUpdated(sender) }
+    override func draggingUpdated(_ sender: NSDraggingInfo) -> NSDragOperation { hovered(sender) ?? [] }
+    override func draggingExited(_ sender: NSDraggingInfo?) { leave() }
+    override func draggingEnded(_ sender: NSDraggingInfo) { leave() }
+    override func performDragOperation(_ sender: NSDraggingInfo) -> Bool {
+        defer { leave() }
+        return drop(sender, fromTop(sender))
+    }
+
+    func hovered(_ sender: NSDraggingInfo) -> NSDragOperation? { hover(sender, fromTop(sender)) }
+}
+
 final class StudioPaneReplaceDropView: NSView {
     var onTargeted: (CGFloat?) -> Void = { _ in }
     var onDrop: (StudioPaneDropDestination, CGFloat) -> Void = { _, _ in }
@@ -620,6 +676,10 @@ final class StudioPaneReplaceDropView: NSView {
         didSet { if takesContent != oldValue { registerTypes() } }
     }
     private var targetedAt: CGFloat?
+    /// The place in the pane the drag is over, which takes it instead.
+    private weak var inner: StudioPaneInnerDropView? {
+        didSet { if inner !== oldValue { oldValue?.leave() } }
+    }
 
     private static let shortcutType = NSPasteboard.PasteboardType(UTType.studioRailShortcut.identifier)
     /// Types whose presence means the drag carries content for a pane to take.
@@ -675,21 +735,33 @@ final class StudioPaneReplaceDropView: NSView {
     }
 
     override func draggingExited(_ sender: NSDraggingInfo?) {
+        inner = nil
         setTargeted(nil)
     }
 
     override func draggingEnded(_ sender: NSDraggingInfo) {
+        inner = nil
         setTargeted(nil)
     }
 
     override func performDragOperation(_ sender: NSDraggingInfo) -> Bool {
         defer { setTargeted(nil) }
+        if let inner {
+            self.inner = nil
+            return inner.performDragOperation(sender)
+        }
         guard let destination = dropped(on: sender.draggingPasteboard) else { return false }
         onDrop(destination, fraction(of: sender))
         return true
     }
 
     private func update(for sender: NSDraggingInfo) -> NSDragOperation {
+        if let place = StudioPaneInnerDropView.under(sender, in: window), let operation = place.hovered(sender) {
+            inner = place
+            setTargeted(nil)
+            return operation
+        }
+        inner = nil
         guard let destination = dropped(on: sender.draggingPasteboard) else {
             setTargeted(nil)
             return []

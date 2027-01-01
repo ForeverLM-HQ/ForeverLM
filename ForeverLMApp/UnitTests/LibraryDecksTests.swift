@@ -288,21 +288,22 @@ struct LibraryDecksTests {
         }
     }
 
-    @Test("A slide moved anywhere goes back where it stood, with what is under it")
-    func home() {
-        let before = deck([("a", 0), ("b", 1), ("c", 2), ("d", 1), ("e", 0)])
-        for id in before.slideIDs {
-            for other in before.slideIDs {
-                for place in [LibraryDeck.Place.before(other), .after(other), .under(other), .end] {
-                    var book = before
-                    guard let home = book.home(of: id), book.insert(book.block(of: id), at: place) else { continue }
-                    #expect(Set(book.slideIDs) == Set(before.slideIDs))
-                    book.insert(book.block(of: id), at: home)
-                    #expect(book.entries == before.entries, "\(id) to \(place)")
-                }
-            }
+    @Test("Several slides are taken with what is under each, once, and put anywhere together")
+    func several() {
+        let book = deck([("a", 0), ("b", 1), ("c", 2), ("d", 1), ("e", 0), ("f", 0)])
+        #expect(outline(book.block(ofAll: ["b", "c", "e"])) == "b >c e")
+        #expect(outline(book.block(ofAll: ["a", "d", "f"])) == "a >b >>c >d f")
+        #expect(book.block(ofAll: ["gone"]).isEmpty)
+        for place in [LibraryDeck.Place.before("a"), .after("f"), .under("f"), .end, book.top(under: "a", besides: ["b", "e"])] {
+            var moved = book
+            let put = moved.insert(moved.block(ofAll: ["b", "e"]), at: place)
+            #expect(put)
+            #expect(Set(moved.slideIDs) == Set(book.slideIDs) && moved.entries.count == 6, "\(place)")
         }
-        #expect(deck([("a", 0)]).home(of: "a") == nil)
+        // At the foot of an open slide: before the first of its own that stays.
+        #expect(book.top(under: "a") == .before("b"))
+        #expect(book.top(under: "a", besides: ["b"]) == .before("d"))
+        #expect(book.top(under: "e") == .under("e"))
     }
 
     @Test("Undo takes a moved slide back, and Redo moves it again")
@@ -322,7 +323,7 @@ struct LibraryDecksTests {
             undo.groupsByEvent = false
             func stored() -> String { outline(LibraryDeckRows.read().deck(id)) }
             undo.beginUndoGrouping()
-            vm.moveSlide("a", inDeck: id, undo: undo, in: nil) { $0.insert($0.block(of: "a"), at: .after("c")) }
+            vm.editDeck(id, "Move Slide", undo: undo, in: nil) { $0.insert($0.block(of: "a"), at: .after("c")) }
             undo.endUndoGrouping()
             #expect(stored() == "c a >b")
             undo.undo()
@@ -331,6 +332,19 @@ struct LibraryDecksTests {
             #expect(stored() == "c a >b")
             undo.undo()
             #expect(stored() == "a >b c")
+
+            // Changed by an assistant meanwhile: Undo leaves that alone.
+            undo.beginUndoGrouping()
+            vm.editDeck(id, "Remove Slides", undo: undo, in: nil) { $0.remove(["a", "c"]) }
+            undo.endUndoGrouping()
+            #expect(stored() == "b")
+            vm.updateLibraryDeck(id) { $0.insert([.init("x")], at: .end) }
+            undo.undo()
+            #expect(stored() == "b x")
+            // More slides than a deck holds: nothing is written.
+            let many = (0...LibraryDecks.slideLimit).map { LibraryDeck.Entry("s\($0)") }
+            #expect(!vm.editDeck(id, "Paste", undo: undo, in: nil) { $0.insert(many, at: .end) })
+            #expect(stored() == "b x")
         }
     }
 
