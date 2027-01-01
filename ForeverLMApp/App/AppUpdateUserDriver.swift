@@ -89,7 +89,9 @@ enum AppUpdateOfferPolicy {
 /// Decides whether an update may install by itself: download, quit, and open
 /// again with the windows as they were, with nobody pressing anything.
 ///
-/// It happens only while nobody is at the Mac and nothing would be cut off.
+/// It happens while nobody is at the Mac, or while the learner has been busy in
+/// another app for a while (ForeverLM then comes back behind that app), and
+/// only when nothing would be cut off.
 /// Anything that would be cut off makes the update wait for the next look, a
 /// minute later, with the pill on screen meanwhile for whoever wants it now.
 /// Pure so the rules can be tested; `UnattendedUpdateConditions.current()`
@@ -104,6 +106,17 @@ enum UnattendedUpdatePolicy {
     /// ForeverLM or in the app in front of it, until it has lasted far longer
     /// than that. It is for a Mac that is kept awake and never locks.
     static let screenOnIdleSeconds: TimeInterval = 60 * 60
+    /// How long another app must have been in front before ForeverLM may restart
+    /// behind it. Whoever looks something up and comes straight back should not
+    /// find it gone, and what was typed last has long been saved by then.
+    static let anotherAppSeconds: TimeInterval = 2 * 60
+    /// How long ForeverLM runs before it restarts under someone at the Mac.
+    /// Betas come out many times a day; one restart should cover several.
+    static let betweenRestartsInUse: TimeInterval = 30 * 60
+    /// The pause in typing and pointing such a restart begins in, and how long
+    /// to wait for one before the next look.
+    static let inputPauseSeconds: TimeInterval = 3
+    static let inputPauseWait: TimeInterval = 45
     /// How long since an assistant's last tool call. Between two calls it is
     /// thinking, not done.
     static let assistantQuietSeconds: TimeInterval = 2 * 60
@@ -138,7 +151,11 @@ enum UnattendedUpdatePolicy {
         if !conditions.isOn { return "Automatic updates is off" }
         if build == lastTriedBuild { return "it was tried once already and did not take" }
         if !conditions.canReplaceApp { return "replacing the app needs a password" }
-        if !isNobodyThere(conditions) { return "someone may be at the Mac" }
+        if !isNobodyThere(conditions) {
+            if conditions.secondsInAnotherApp < anotherAppSeconds { return "someone may be using ForeverLM" }
+            if conditions.secondsSinceLaunch < betweenRestartsInUse { return "ForeverLM restarted a short while ago" }
+            if let reason = conditions.wouldShow { return reason }
+        }
         if let work = conditions.busyWith { return work }
         if conditions.secondsSinceAssistantCall < assistantQuietSeconds,
            conditions.secondsHeldByAssistants < maximumAssistantWait {
@@ -155,18 +172,18 @@ enum UnattendedUpdatePolicy {
         return mayInstall(build: build, lastTriedBuild: lastTriedBuild, conditions: withoutAssistants)
     }
 
-    private static func isNobodyThere(_ conditions: UnattendedUpdateConditions) -> Bool {
+    static func isNobodyThere(_ conditions: UnattendedUpdateConditions) -> Bool {
         conditions.secondsSinceInput.isFinite
             && conditions.secondsSinceInput >= (conditions.isScreenOff ? screenOffIdleSeconds : screenOnIdleSeconds)
     }
 
     /// Since when assistants alone have held the update back, as of a look at
     /// `now`. Other work in between does not start the count again; someone
-    /// coming back to the Mac does.
+    /// coming back to ForeverLM does.
     static func heldByAssistants(
         since: Date?, now: Date, build: String, lastTriedBuild: String?, conditions: UnattendedUpdateConditions
     ) -> Date? {
-        guard isNobodyThere(conditions) else { return nil }
+        guard isNobodyThere(conditions) || conditions.secondsInAnotherApp >= anotherAppSeconds else { return nil }
         if let since { return since }
         guard conditions.secondsSinceAssistantCall < assistantQuietSeconds,
               mayInstallButForAssistants(build: build, lastTriedBuild: lastTriedBuild, conditions: conditions)
@@ -214,6 +231,13 @@ struct UnattendedUpdateConditions: Equatable {
     var secondsSinceInput: TimeInterval
     /// The screen is locked or asleep, or shows another account's desktop.
     var isScreenOff: Bool
+    /// How long another app has been in front; zero while ForeverLM is.
+    var secondsInAnotherApp: TimeInterval = 0
+    var secondsSinceLaunch: TimeInterval = .infinity
+    /// Why someone at the Mac would notice a restart behind their app, or find
+    /// something not as they left it; nil when they would not. It does not
+    /// matter with nobody there.
+    var wouldShow: String?
     /// Zero while a call runs; infinite when none was made since launch.
     var secondsSinceAssistantCall: TimeInterval
     /// How long assistants alone have held the update back
@@ -228,16 +252,58 @@ struct UnattendedUpdateConditions: Equatable {
         UnattendedUpdateConditions(
             isOn: isOnNow,
             canReplaceApp: canReplaceAppNow,
-            secondsSinceInput: CGEventSource.secondsSinceLastEventType(
-                .combinedSessionState,
-                eventType: CGEventType(rawValue: ~0)!
-            ),
+            secondsSinceInput: secondsSinceInputNow,
             isScreenOff: isScreenOffNow,
+            secondsInAnotherApp: NSApp.isActive ? 0 : Date().timeIntervalSince(leftFrontAt),
+            secondsSinceLaunch: Date().timeIntervalSince(launchedAt),
+            wouldShow: wouldShowNow,
             secondsSinceAssistantCall: MCPRunningWork.shared.snapshot.isEmpty
                 ? MCPRunningWork.shared.lastCallEndedAt.map { Date().timeIntervalSince($0) } ?? .infinity
                 : 0,
             busyWith: busyWithNow
         )
+    }
+
+    static var secondsSinceInputNow: TimeInterval {
+        CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType: CGEventType(rawValue: ~0)!)
+    }
+
+    /// When ForeverLM was last in front; its launch, when it has not been since.
+    @MainActor static var leftFrontAt = Date()
+    @MainActor static let launchedAt = Date()
+
+    /// The windows a restart puts back are the Studio windows, each with what
+    /// it shows (`StudioWorkspaceWindowCoordinator`), on the desktop in view.
+    @MainActor
+    private static var wouldShowNow: String? {
+        // The quick assistant is typed in over another app.
+        if NSApp.keyWindow != nil { return "one of its windows is in use over another app" }
+        if NSApp.isHidden { return "ForeverLM is hidden" }
+        // Its second window may have to go into full screen again, over
+        // whatever is on that display.
+        if KnowledgeMapDisplayExtension.shared.isActive { return "a canvas is across two displays" }
+        let coordinator = StudioWorkspaceWindowCoordinator.shared
+        let windows = NSApp.windows.filter {
+            StudioWorkspaceWindowCoordinator.isOnScreen($0) && $0.styleMask.contains(.titled)
+                && $0.sheetParent == nil && !($0 is NSPanel)
+        }
+        guard windows.contains(where: coordinator.isStudioWindow) else { return "no library window is open" }
+        if windows.contains(where: { !coordinator.isStudioWindow($0) }) { return "a window is open that would not come back" }
+        // A new window opens on the desktop in view. One in full screen has a
+        // desktop of its own and gets it back (`FullScreenReturn`).
+        if windows.contains(where: { !$0.isOnActiveSpace && !$0.isMiniaturized && !$0.styleMask.contains(.fullScreen) }) {
+            return "a window is on another desktop"
+        }
+        if windows.contains(where: hasUnsavedText) { return "text in a field is not saved yet" }
+        return nil
+    }
+
+    /// A field with words in it that only the field holds. The chat's box is
+    /// not one: its drafts are kept (`ChatDraftArchive`).
+    @MainActor
+    private static func hasUnsavedText(_ window: NSWindow) -> Bool {
+        guard let field = window.firstResponder as? NSText, field.isEditable else { return false }
+        return !field.string.isEmpty && !ChatDraftArchive.shared.keeps(field.string)
     }
 
     static var isOnNow: Bool { Preferences.value(Prefs.Lifecycle.installsUpdatesAutomatically) }
@@ -356,8 +422,10 @@ final class AppUpdateUserDriver: NSObject, SPUUserDriver {
     var makeWayForRestart: @MainActor () async -> Bool = { true }
     /// The restart that way was made for is not coming after all.
     var onRestartCalledOff: () -> Void = {}
-    /// The unattended install of this build is about to quit the app.
-    var onUnattendedRestart: ((_ build: String) -> Void)?
+    /// The unattended install of this build is about to quit the app. True when
+    /// the app quits and opens again by itself, behind the app in front:
+    /// Sparkle would bring it to the front.
+    var onUnattendedRestart: ((_ build: String) -> Bool)?
     /// An unattended install ended in an error, which nobody was shown.
     var onUnattendedFailure: ((_ build: String, Error) -> Void)?
     /// The build installing with nothing on screen, if one is.
@@ -485,8 +553,14 @@ final class AppUpdateUserDriver: NSObject, SPUUserDriver {
                 return
             }
             if isClear, mayInstallUnattended(build) {
-                onUnattendedRestart?(build)
-                reply(.install)
+                if onUnattendedRestart?(build) == true {
+                    // Dismissed, the installer waits for the app to quit, puts
+                    // the new build in place and opens nothing.
+                    endUnattendedInstall()
+                    reply(.dismiss)
+                } else {
+                    reply(.install)
+                }
                 return
             }
             // Someone is back, or something started meanwhile. Dismissing

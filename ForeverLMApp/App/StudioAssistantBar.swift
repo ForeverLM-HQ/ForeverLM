@@ -135,6 +135,11 @@ final class ChatDraftArchive {
         entries.last { $0.scope == scope.archiveKey }?.text ?? ""
     }
 
+    /// Whether `text` is a draft that outlives a quit.
+    func keeps(_ text: String) -> Bool {
+        text.count <= Self.characterLimit && entries.contains { $0.text == text }
+    }
+
     func set(_ text: String, for scope: ChatDraftScope) {
         let next = Self.updating(entries, scope: scope.archiveKey, text: text)
         guard next != entries else { return }

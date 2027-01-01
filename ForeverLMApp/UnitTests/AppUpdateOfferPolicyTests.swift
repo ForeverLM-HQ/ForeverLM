@@ -101,6 +101,36 @@ struct AppUpdateOfferPolicyTests {
         #expect(mayInstall { $0.isScreenOff = false; $0.secondsSinceInput = 3600 })
     }
 
+    @Test("In use, a Mac updates once another app has been in front for two minutes, and nothing would show")
+    func installsBehindAnotherApp() {
+        func inUse(_ change: (inout UnattendedUpdateConditions) -> Void = { _ in }) -> Bool {
+            mayInstall {
+                $0.isScreenOff = false
+                $0.secondsSinceInput = 1
+                $0.secondsInAnotherApp = 120
+                change(&$0)
+            }
+        }
+        #expect(inUse())
+        #expect(!inUse { $0.secondsInAnotherApp = 119 })
+        #expect(!inUse { $0.wouldShow = "a window is on another desktop" })
+        #expect(!inUse { $0.secondsSinceLaunch = 29 * 60 })
+        #expect(!inUse { $0.busyWith = "something is playing" })
+        // None of that matters with nobody there.
+        #expect(mayInstall { $0.wouldShow = "a window is on another desktop"; $0.secondsSinceLaunch = 60 })
+    }
+
+    @Test("The helper opens the app behind the one in front only when asked, and waits for the build that is coming")
+    func reopens() {
+        let behind = BackgroundReopen.helperArguments(processID: 7, appPath: "/Applications/A B.app", build: "82", inBackground: true)
+        #expect(behind[1].contains("open -g \"$2\" --args \(BackgroundReopen.argument)"))
+        #expect(behind[1].contains("CFBundleVersion"))
+        #expect(Array(behind.suffix(3)) == ["7", "/Applications/A B.app", "82"])
+        let plain = BackgroundReopen.helperArguments(processID: 7, appPath: "/Applications/A B.app", build: nil, inBackground: false)
+        #expect(plain[1].hasSuffix("open \"$2\""))
+        #expect(!plain[1].contains("CFBundleVersion"))
+    }
+
     @Test("Switched off, an update waits for a click")
     func waitsWhenOff() {
         #expect(!mayInstall { $0.isOn = false })
@@ -152,7 +182,7 @@ struct AppUpdateOfferPolicyTests {
         #expect(reason { _ in } == nil)
         #expect(reason { $0.busyWith = "a dialog is open" } == "a dialog is open")
         #expect(reason { $0.secondsSinceAssistantCall = 0 } == "assistants are at work")
-        #expect(reason { $0.secondsSinceInput = 5; $0.busyWith = "a dialog is open" } == "someone may be at the Mac")
+        #expect(reason { $0.secondsSinceInput = 5; $0.busyWith = "a dialog is open" } == "someone may be using ForeverLM")
     }
 
     @Test("What's New is told apart from other sheets, and lets the app quit under it")
