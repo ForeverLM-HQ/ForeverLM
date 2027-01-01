@@ -131,6 +131,8 @@ actor SlideTextReader {
         guard let source = CGImageSourceCreateWithURL(file as CFURL, nil),
               let image = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary) else { return nil }
         let request = PDFTextExtractor.textRecognitionRequest()
+        // Vision leaves out what is lower than 1/32 of the picture; a slide's citations are.
+        request.minimumTextHeight = 0.008
         do {
             try VNImageRequestHandler(cgImage: image, options: [:]).perform([request])
         } catch {
