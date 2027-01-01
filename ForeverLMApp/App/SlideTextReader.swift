@@ -56,6 +56,10 @@ actor SlideTextReader {
     private var pages: [String: Page] = [:]
     private var kept: [String: String]?
     private var isChanged = false
+    /// The pictures being read or waiting for it, by key: one that two windows ask for is read once.
+    private var reading: [String: Task<String?, Never>] = [:]
+    /// The newest of them. Each waits for the one before, so the app reads one picture at a time.
+    private var lastReading: Task<String?, Never>?
 
     init(file: URL?) { self.file = file }
 
@@ -112,7 +116,16 @@ actor SlideTextReader {
     /// Reads a picture and remembers it.
     func read(_ picture: Picture) async -> String {
         if let known = remembered()[picture.key] { return known }
-        let text = await Task.detached(priority: .utility) { autoreleasepool { Self.text(inPictureAt: picture.file) } }.value
+        if let running = reading[picture.key] { return await running.value ?? "" }
+        let before = lastReading
+        let task = Task.detached(priority: .utility) { () -> String? in
+            _ = await before?.value
+            return autoreleasepool { Self.text(inPictureAt: picture.file) }
+        }
+        reading[picture.key] = task
+        lastReading = task
+        let text = await task.value
+        reading[picture.key] = nil
         // One that could not be opened is tried again the next time the app runs.
         var all = remembered()
         kept = nil

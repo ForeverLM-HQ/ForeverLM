@@ -140,7 +140,14 @@ struct PaperReferenceIndex: Sendable {
     /// PDF's own links: the text's DOI when it prints one, otherwise the leading words after its
     /// number. Compared on letters and digits alone, so the two readings of one page (a line
     /// break closed up or not) still agree.
+    ///
+    /// Text that opens like no entry may start on the last line of the one above: then it is the
+    /// one entry it goes on into, never the one whose DOI that line prints.
     func reference(matchingEntryText text: String) -> PaperReference? {
+        if !ReferenceEntryShape.opensEntry(text) {
+            let entered = references.filter { PaperReferenceIdentity.text(text, runsInto: $0.text) }
+            if entered.count == 1 { return entered[0] }
+        }
         if let doi = PaperReferenceIdentity.doi(in: text) {
             if let byDOI = references.first(where: { $0.doi == doi }) { return byDOI }
         }

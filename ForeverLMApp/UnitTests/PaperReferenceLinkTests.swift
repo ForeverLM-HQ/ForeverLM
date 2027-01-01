@@ -362,6 +362,20 @@ struct PaperReferenceIdentityTests {
         #expect(index.link(forEntryText: "Jenuth JP, Peterson AC. Tissue specific selection for different mtDNA genotypes")?.absoluteString
                 == "https://doi.org/10.1038/ng0597-93")
         #expect(index.reference(matchingEntryText: "Affiliation line") == nil)
+        // Words that start on the last line of the entry above name the entry they go on into.
+        let early = "neurons. Cell 19, 431–444. https://doi.org/10.1038/ng0597-93. Manwaring N, Jones MM. Population prevalence of the MELAS A3243G mutation."
+        #expect(index.reference(matchingEntryText: early)?.ordinal == 3)
+    }
+
+    @Test("Words that start in the entry above or stop short are told from another wording")
+    func cutOffEntryText() {
+        let whole = "Smith, A., and Lee, B. (2020). Segmenting the shapes of networks. Aging Cell 13, 951–953."
+        #expect(PaperReferenceIdentity.text("and prolongs life. Cell 19, 431–444. Smith, A., and Lee, B. (2020). Segmenting the shapes of networks. Aging Cell 13,", cutsOff: whole))
+        #expect(PaperReferenceIdentity.text("Smith, A., and Lee, B. (2020). Segmenting the shapes of networks. Aging Cell 13,", cutsOff: whole))
+        #expect(!PaperReferenceIdentity.text(whole, cutsOff: whole))
+        #expect(!PaperReferenceIdentity.text("7. " + whole, cutsOff: whole))
+        #expect(PaperReferenceIdentity.text("7. " + whole.dropLast(8), cutsOff: whole))
+        #expect(!PaperReferenceIdentity.text("Smith A, Lee B. Segmenting the shapes of networks. Aging Cell 2020; 13: 951–953.", cutsOff: whole))
     }
 }
 

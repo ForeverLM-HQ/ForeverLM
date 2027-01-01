@@ -662,7 +662,8 @@ actor PDFReferenceEntries {
     /// The characters links land on, ascending: where the page's entries start.
     nonisolated static func entryStarts(on page: PDFPage, landings: [CGPoint]) -> [Int] {
         let boxes = characterBoxes(on: page)
-        return Set(landings.compactMap { landingCharacter(at: $0, boxes: boxes) }).sorted()
+        let text = (page.string ?? "") as NSString
+        return Set(landings.compactMap { landingCharacter(at: $0, boxes: boxes, text: text) }).sorted()
     }
 
     /// Wider than any space between words, justified or not: a gap this wide
@@ -697,7 +698,12 @@ actor PDFReferenceEntries {
     /// column — and on it, the entry's first line is the one whose top is
     /// nearest the corner's height: in a list set tight, the entry above can
     /// sit within a few points of it too.
-    nonisolated static func landingCharacter(at point: CGPoint, boxes: [CGRect]) -> Int? {
+    ///
+    /// A corner set most of a line too high is nearest the last line of the
+    /// entry above, in a list whose lines all start at one margin. The words
+    /// then tell (`entryBegins`): that line closes an entry and the one under
+    /// it opens the next, so the entry is the one under it.
+    nonisolated static func landingCharacter(at point: CGPoint, boxes: [CGRect], text: NSString) -> Int? {
         let reach: CGFloat = 36
         let startSlack: CGFloat = 60
         let inside: CGFloat = 4
@@ -711,10 +717,29 @@ actor PDFReferenceEntries {
                 }
         }
         guard let margin = starts.map(\.element.minX).min() else { return nil }
-        return starts
-            .filter { $0.element.minX <= margin + 1.5 }
-            .min { abs($0.element.maxY - point.y) < abs($1.element.maxY - point.y) }?
-            .offset
+        let lines = starts.filter { $0.element.minX <= margin + 1.5 }
+        guard let nearest = lines.min(by: { abs($0.element.maxY - point.y) < abs($1.element.maxY - point.y) }) else { return nil }
+        let below = lines
+            .filter { $0.element.maxY < nearest.element.midY && nearest.element.midY - $0.element.midY <= 2.5 * nearest.element.height }
+            .max { $0.element.maxY < $1.element.maxY }
+        if let below, entryBegins(at: below.offset, after: nearest.offset, in: text) { return below.offset }
+        return nearest.offset
+    }
+
+    /// Whether an entry begins on the line at `next`, and the line at `line`
+    /// above it is the last of another: read from the page's own text.
+    private nonisolated static func entryBegins(at next: Int, after line: Int, in text: NSString) -> Bool {
+        guard line >= 0, next > line, next < text.length else { return false }
+        func words(from start: Int) -> String {
+            let rest = text.substring(with: NSRange(location: start, length: min(400, text.length - start)))
+            return rest.components(separatedBy: .newlines).first?.trimmingCharacters(in: .whitespaces) ?? ""
+        }
+        let above = text.substring(with: NSRange(location: max(0, line - 400), length: min(400, line)))
+            .components(separatedBy: .newlines)
+            .map { $0.trimmingCharacters(in: .whitespaces) }
+            .filter { !$0.isEmpty }
+            .suffix(2)
+        return ReferenceEntryShape.closesEntry(words(from: line), after: Array(above), before: words(from: next))
     }
 
     private nonisolated static func onLine(_ box: CGRect, midY: CGFloat) -> Bool {
@@ -763,7 +788,7 @@ actor PDFReferenceEntries {
     nonisolated static func citedEntry(at landing: Landing, in document: PDFDocument, entryStarts: [Int: [Int]]) -> CitedEntry? {
         guard let page = document.page(at: landing.pageIndex) else { return nil }
         let boxes = characterBoxes(on: page)
-        guard let start = landingCharacter(at: landing.point, boxes: boxes) else { return nil }
+        guard let start = landingCharacter(at: landing.point, boxes: boxes, text: (page.string ?? "") as NSString) else { return nil }
         let pageStarts = entryStarts[landing.pageIndex] ?? []
         let running = runningLines(of: landing.pageIndex, in: document)
         let visualLine = lineRun(from: start, boxes: boxes)
@@ -1336,6 +1361,26 @@ enum ReferenceEntryShape {
         return [authorYearStart, initialsFirstStart].contains { opener in
             opener?.firstMatch(in: line, range: range) != nil
         }
+    }
+
+    /// A line that opens an entry in any of the ways a list prints one: its number and a
+    /// capital ("12. Smith", "[12] Smith"), or its first author. A spacing accent PDFKit reads
+    /// apart from its letter ("Gu¨ ney, E.") is left out of the name.
+    static func opensEntry(_ line: String) -> Bool {
+        if line.range(of: #"^(?:\[\d{1,4}\]|\(\d{1,4}\)|\d{1,4}\.)\s*\p{Lu}"#, options: .regularExpression) != nil { return true }
+        let name = line.replacingOccurrences(of: #"\s?\p{Sk}\s?"#, with: "", options: .regularExpression)
+        return opensWithAuthor(name) || opensWithFullName(name)
+    }
+
+    /// Whether `line` is the last of an entry and `next` the first of another. `above` holds
+    /// the lines before `line`, for one too short to tell alone ("951–953.").
+    static func closesEntry(_ line: String, after above: [String], before next: String) -> Bool {
+        guard opensEntry(next), !opensEntry(line), !leavesEntryOpen(line), looksFinished(above + [line]) else { return false }
+        // An entry of one line that opens with no author, under a finished one ("World Health
+        // Organization (2019). Global report."), is an entry of its own.
+        let standsAlone = looksFinished(above) && line.first?.isUppercase == true
+            && line.range(of: #"\b(?:1[5-9]|20)\d{2}[a-z]?\b"#, options: .regularExpression) != nil
+        return !standsAlone
     }
 
     static let fullNameStart: NSRegularExpression? = try? NSRegularExpression(

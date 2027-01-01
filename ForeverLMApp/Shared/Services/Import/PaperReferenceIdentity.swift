@@ -85,6 +85,11 @@ enum PaperReferenceIdentity {
     /// The first words of an entry after its number, on letters and digits alone: what two
     /// readings of one entry share when one closed a hyphenated line up and the other did not.
     static func leadKey(of text: String) -> String {
+        String(String.UnicodeScalarView(lettersAndDigits(of: text).unicodeScalars.prefix(48)))
+    }
+
+    /// An entry's letters and digits alone, its number, accents and case aside.
+    private static func lettersAndDigits(of text: String) -> String {
         var body = text.trimmingCharacters(in: .whitespacesAndNewlines)
         if let number = body.range(of: #"^(?:\[\d{1,3}\]|\(\d{1,3}\)|\d{1,3}[.)]?)\s*"#, options: .regularExpression) {
             body.removeSubrange(number)
@@ -92,7 +97,24 @@ enum PaperReferenceIdentity {
         let key = body.precomposedStringWithCompatibilityMapping
             .folding(options: [.caseInsensitive, .diacriticInsensitive], locale: nil)
             .unicodeScalars.filter { CharacterSet.alphanumerics.contains($0) }
-        return String(String.UnicodeScalarView(key.prefix(48)))
+        return String(String.UnicodeScalarView(key))
+    }
+
+    /// Whether `text`, read off the page where a link lands, starts on the end of the entry
+    /// above and goes on into `entry`.
+    static func text(_ text: String, runsInto entry: String) -> Bool {
+        let lead = leadKey(of: entry)
+        let shown = lettersAndDigits(of: text)
+        return lead.unicodeScalars.count >= 30 && !shown.hasPrefix(lead) && shown.contains(lead)
+    }
+
+    /// Whether `text` is `entry` cut off: it starts late, in the entry above, or stops before
+    /// the entry does. Another wording of the same reference is not.
+    static func text(_ text: String, cutsOff entry: String) -> Bool {
+        if self.text(text, runsInto: entry) { return true }
+        let shown = lettersAndDigits(of: text)
+        let whole = lettersAndDigits(of: entry)
+        return shown.count >= 30 && whole.count > shown.count && whole.hasPrefix(shown)
     }
 
     /// An entry as a catalog search takes it: its number gone, the length held.
