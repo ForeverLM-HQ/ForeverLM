@@ -7286,13 +7286,6 @@ ForeverLM follows [semantic versioning](https://semver.org) against its public s
 
 ## Unreleased
 
-- **Slides taken from a YouTube talk come with speaker notes.** When you put a talk's slides into a deck or on a canvas, each one starts with what the speaker said over it, under the talk's name and the time. Slides you took earlier get them too, where they had no notes. Notes you wrote are never changed, and meeting recordings are left out.
-- **An assistant can write the speaker notes of many slides at once,** and leave those that have notes as they are.
-- **Make a deck and fill it yourself.** **New Deck** in Slides makes an empty one. Right-click a slide, in a deck or on a canvas, for **Add to Deck**, or drag slides over from a deck in another pane or window.
-- **Show a deck full screen.** The **Full Screen** button over a deck puts its slides on the whole display; the arrow keys, Space and a click go on, and Esc ends it.
-- **Work on several slides at once.** ⌘-click or ⇧-click slides in a deck's list to move or remove them together.
-- **Copy, paste and duplicate slides.** ⌘C, ⌘X, ⌘V and ⌘D work in a deck, from one deck to another, and to and from a canvas. ⌘Z takes each of them back.
-- **Drag slides up and down a deck to reorder them.** In the list at the left of an open deck, drag a slide to where the blue line shows; the slides under it come along, and the list scrolls when you drag near its top or foot. Let go on the middle of another slide and it goes under that one. **⌘Z** takes a move back, also one made with Move Up or Move Down.
 - **On the iPhone and iPad, a deck with speaker notes opens with them showing** under the slide.
 - **The ForeverLM logo is on the opening screen of the iPhone and iPad app.** The screen shown while the app starts now names the logo itself instead of the app icon, which iOS may not draw there.
 - **On the iPhone, buttons stay visible under a red screen filter.** With the red Color Filter some people read with at night, blue and green buttons went black on a dark screen. The player's controls are now white on dark and black on light, the app's blue is a pale blue in Dark Mode, and main buttons carry dark text on it. Marks for done, warnings and recording changed shade the same way.
@@ -7336,6 +7329,22 @@ ForeverLM follows [semantic versioning](https://semver.org) against its public s
 - **Links in a page on the iPhone are the app's blue**, not the web's old default.
 - **iPhone Home follows the text size you set in iOS.** Its menu, suggestions and composer stayed one size under Larger Text.
 - **iPhone Home in dark mode shows its edges:** the menu slides out from under a visible sheet, and the composer and round buttons are raised from the black. The composer grows up to five lines for a long question; Return starts a new line.
+
+## 1.7.58 (build 458) — 2027-01-01
+
+**Highlights:**
+- **Put your slides in order by dragging them** in a deck's list, several at once if you like, with ⌘Z to take it back.
+- **Make a deck yourself** with New Deck, add slides from any deck or canvas, and copy, paste and duplicate them.
+- **Show a deck full screen.**
+- **Slides taken from a YouTube talk come with speaker notes:** what was said over each one.
+
+- **Slides taken from a YouTube talk come with speaker notes.** When you put a talk's slides into a deck or on a canvas, each one starts with what the speaker said over it, under the talk's name and the time. Slides you took earlier get them too, where they had no notes. Notes you wrote are never changed, and meeting recordings are left out.
+- **An assistant can write the speaker notes of many slides at once,** and leave those that have notes as they are.
+- **Make a deck and fill it yourself.** **New Deck** in Slides makes an empty one. Right-click a slide, in a deck or on a canvas, for **Add to Deck**, or drag slides over from a deck in another pane or window.
+- **Show a deck full screen.** The **Full Screen** button over a deck puts its slides on the whole display; the arrow keys, Space and a click go on, and Esc ends it.
+- **Work on several slides at once.** ⌘-click or ⇧-click slides in a deck's list to move or remove them together.
+- **Copy, paste and duplicate slides.** ⌘C, ⌘X, ⌘V and ⌘D work in a deck, from one deck to another, and to and from a canvas. ⌘Z takes each of them back.
+- **Drag slides up and down a deck to reorder them.** In the list at the left of an open deck, drag a slide to where the blue line shows; the slides under it come along, and the list scrolls when you drag near its top or foot. Let go on the middle of another slide and it goes under that one. **⌘Z** takes a move back, also one made with Move Up or Move Down.
 
 ## 1.7.57 (build 457) — 2027-01-01
 
