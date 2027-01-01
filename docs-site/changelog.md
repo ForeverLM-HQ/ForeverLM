@@ -6,8 +6,6 @@ ForeverLM follows [semantic versioning](https://semver.org) against its public s
 
 ## Unreleased
 
-- **Search the words on a canvas's slides.** The find field at the top right of a canvas (**⌘F**) found a slide by its title only. It now also searches everything printed on the slides, pictures of slides too, their speaker notes and the names of their sources, inside folded stacks as well. Each result shows the slide, the line with your words and the region it is in. Press **Return** to go to the first one and again for the next, or use the arrows in the field. Pictures are read on your Mac, once, the first time you open the canvas; the list says while some are still being read.
-- **View in Library shows only for papers you can read there.** On the page of a paper your library lists without its PDF, often because of a paywall, the button in Browser and the Reader now says **Add PDF** and lets you choose the file, or **Getting PDF…** while ForeverLM is still looking for it. Lists of cited papers say **PDF needed** there instead of **In library**.
 - **On the iPhone and iPad, a deck with speaker notes opens with them showing** under the slide.
 - **The ForeverLM logo is on the opening screen of the iPhone and iPad app.** The screen shown while the app starts now names the logo itself instead of the app icon, which iOS may not draw there.
 - **On the iPhone, buttons stay visible under a red screen filter.** With the red Color Filter some people read with at night, blue and green buttons went black on a dark screen. The player's controls are now white on dark and black on light, the app's blue is a pale blue in Dark Mode, and main buttons carry dark text on it. Marks for done, warnings and recording changed shade the same way.
@@ -51,6 +49,15 @@ ForeverLM follows [semantic versioning](https://semver.org) against its public s
 - **Links in a page on the iPhone are the app's blue**, not the web's old default.
 - **iPhone Home follows the text size you set in iOS.** Its menu, suggestions and composer stayed one size under Larger Text.
 - **iPhone Home in dark mode shows its edges:** the menu slides out from under a visible sheet, and the composer and round buttons are raised from the black. The composer grows up to five lines for a long question; Return starts a new line.
+
+## 1.7.61 (build 461) — 2027-01-01
+
+**Highlights:**
+- **Find a slide on a canvas by any word on it,** in pictures and speaker notes too. Press ⌘F, type, and press Return for the next one.
+- **View in Library shows only for papers you can read there.** For others the button says Add PDF.
+
+- **Search the words on a canvas's slides.** The find field at the top right of a canvas (**⌘F**) found a slide by its title only. It now also searches everything printed on the slides, pictures of slides too, their speaker notes and the names of their sources, inside folded stacks as well. Each result shows the slide, the line with your words and the region it is in. Press **Return** to go to the first one and again for the next, or use the arrows in the field. Pictures are read on your Mac, once, the first time you open the canvas; the list says while some are still being read.
+- **View in Library shows only for papers you can read there.** On the page of a paper your library lists without its PDF, often because of a paywall, the button in Browser and the Reader now says **Add PDF** and lets you choose the file, or **Getting PDF…** while ForeverLM is still looking for it. Lists of cited papers say **PDF needed** there instead of **In library**.
 
 ## 1.7.60 (build 460) — 2027-01-01
 
