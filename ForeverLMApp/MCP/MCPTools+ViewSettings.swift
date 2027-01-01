@@ -270,6 +270,11 @@ extension MCPDataStore {
                 key: Prefs.Discovery.substackDomains, kind: .stringList, absent: [String]()
             ),
             preferenceEntry(
+                id: "sources.substack_likes_profile", pane: "Sources sidebar › Substack tab menu", title: "Substack profile whose likes come in",
+                detail: "The handle of a public Substack profile, such as zaraholt. The Mac adds what that profile likes, from the last 30 days on and about once an hour while ForeverLM is used. Empty imports none. Substack offers no official way to read likes and its terms do not allow automatic reading, so set it only when the learner asks.",
+                key: Prefs.Discovery.substackLikesProfile, kind: .text, absent: ""
+            ),
+            preferenceEntry(
                 id: "sources.tab_bar_layout", pane: "Sources sidebar › tab bar (no pane)", title: "Source tab bar layout",
                 detail: "Compact keeps the source types in one narrow row; roomy shows them across two rows with larger icons.",
                 key: Prefs.Studio.sourceTabBarLayout, kind: .choice, absent: SourceTabBarLayout.compact.rawValue,

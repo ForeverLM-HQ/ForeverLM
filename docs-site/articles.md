@@ -45,7 +45,9 @@ Everything you save from Substack has a place of its own: **Substack** in the Li
 
 A newsletter on its own web address counts too. Your Mac looks at such a site once to see whether Substack runs it, and your other devices follow. Your AI assistant can correct the list of those sites (`sources.substack_domains`).
 
-To save a Note, add its link (`substack.com/@name/note/…`) as you would an article. ForeverLM keeps the Note's own words and its author, without the feed around it. Your Substack likes and subscriptions are not imported: Substack has no official way for an app to read them.
+To save a Note, add its link (`substack.com/@name/note/…`) as you would an article. ForeverLM keeps the Note's own words and its author, without the feed around it. Newsletters you subscribe to are not imported.
+
+**Your likes:** on the Mac, right-click the **Substack** tab and choose **Import My Likes…**, then type your profile's name. The articles and Notes your public profile likes come in, from the last 30 days on, and new likes follow about once an hour while you use ForeverLM. The same menu checks at once or stops it. This is off until you turn it on: Substack has no official way for an app to read likes and its terms don't allow automatic reading, so it can stop working at any time.
 
 ## Going Back to What You Saved
 

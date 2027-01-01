@@ -416,6 +416,9 @@ class StudioViewModel {
     @ObservationIgnored var learnsSubstackPublications = false
     @ObservationIgnored var substackLearningTask: Task<Void, Never>?
     @ObservationIgnored var isLearningSubstackPublications = false
+    /// Why the last look at the profile's likes failed, for the tab's menu.
+    var substackLikesFailure: String?
+    @ObservationIgnored var isSyncingSubstackLikes = false
     /// Sites that did not answer this launch; asked again on the next.
     @ObservationIgnored var substackDomainsWithoutAnswer: Set<String> = []
     /// Substack sources this launch has read the byline of again.

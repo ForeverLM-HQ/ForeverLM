@@ -56,10 +56,11 @@ struct LibraryDeckPage: View {
     @State private var draggedRoom: CGFloat?
     @State private var dragStart: CGFloat?
 
-    private static let listWidth: CGFloat = 232
+    private static let listWidth: CGFloat = 242
     /// Under this the slide needs the whole pane.
     private static let widthForList: CGFloat = 640
-    private static let foldWidth: CGFloat = 20
+    /// The column of the chevron and the slide's number, left of the thumbnail.
+    private static let foldWidth: CGFloat = 30
     /// Room for the open slide's ring, so a row scrolled to the edge shows it whole.
     private static let rowPadding: CGFloat = 5
     /// Deep in a book the picture still has most of the list's width.
@@ -569,7 +570,8 @@ struct LibraryDeckPage: View {
                 .foregroundStyle(isChosen ? .primary : .secondary)
                 .lineLimit(1)
                 .minimumScaleFactor(0.6)
-                .padding(.trailing, 4)
+                // Clear of the open slide's ring, which stands 5 points out.
+                .padding(.trailing, 8)
                 .frame(width: Self.foldWidth, alignment: .trailing)
                 .allowsHitTesting(false)
                 .accessibilityHidden(true)

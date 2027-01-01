@@ -111,4 +111,71 @@ extension StudioViewModel {
               let handle = URLComponents(string: article.url)?.path.split(separator: "/").first else { return false }
         return article.title.range(of: "(\(handle)):", options: .caseInsensitive) != nil
     }
+
+    // MARK: - Likes
+
+    /// The profile whose likes come in, or nil when none do.
+    var substackLikesProfile: String? {
+        Preferences.value(Prefs.Discovery.substackLikesProfile).flatMap(SubstackLikes.handle)
+    }
+
+    /// Names the profile whose likes come in and reads them now; nil stops it.
+    /// What already came in stays.
+    func setSubstackLikesProfile(_ typed: String?) async {
+        let handle = typed.flatMap(SubstackLikes.handle)
+        if typed != nil, handle == nil {
+            showToast("That is not a Substack profile. Use its name, such as @zaraholt.")
+            return
+        }
+        if handle != substackLikesProfile { Preferences.set(nil, for: Prefs.Discovery.substackLikesReadThrough) }
+        Preferences.set(handle, for: Prefs.Discovery.substackLikesProfile)
+        substackLikesFailure = nil
+        guard handle != nil else { return }
+        await syncSubstackLikes(showResult: true)
+    }
+
+    /// Adds what the profile has liked since the last look. A source removed
+    /// from the library stays removed (`insertSourceIfNew`).
+    func syncSubstackLikes(showResult: Bool = false) async {
+        guard let handle = substackLikesProfile, !isSyncingSubstackLikes else { return }
+        isSyncingSubstackLikes = true
+        defer { isSyncingSubstackLikes = false }
+        let since = Preferences.value(Prefs.Discovery.substackLikesReadThrough).map(Date.init(timeIntervalSince1970:))
+            ?? Date().addingTimeInterval(-SubstackLikes.firstImportWindow)
+        do {
+            let likes = try await SubstackLikes.fetch(handle: handle, since: since)
+            guard substackLikesProfile == handle else { return }
+            // Whatever has an article on Substack is a publication of Substack's.
+            let known = Set(Preferences.value(Prefs.Discovery.substackDomains) ?? [])
+            let hosts = Set(likes.compactMap { SubstackPublications.undecidedDomain(of: $0.address) })
+            if !hosts.subtracting(known).isEmpty {
+                let domains = known.union(hosts).sorted()
+                Preferences.set(domains, for: Prefs.Discovery.substackDomains)
+                applySubstackPublications(domains)
+            }
+            var added = 0
+            // Oldest first, so the newest like ends on top.
+            for like in likes.sorted(by: { $0.likedAt < $1.likedAt }) {
+                var article = StudioArticle(url: like.address, title: like.title, sourceType: .article, discoveryOrigin: .manual)
+                if try await storage.insertSourceIfNew(&article) {
+                    articles.insert(article, at: 0)
+                    added += 1
+                }
+                Preferences.set(like.likedAt.timeIntervalSince1970, for: Prefs.Discovery.substackLikesReadThrough)
+            }
+            substackLikesFailure = nil
+            logger.info("Substack likes: \(likes.count) new, \(added) added")
+            if added > 0 {
+                autoFetchUnfetchedSources()
+                syncCloudKitInBackground()
+            }
+            if showResult {
+                showToast(added == 0 ? "Your Substack likes are up to date" : "Added \(added) from your Substack likes")
+            }
+        } catch {
+            substackLikesFailure = error.localizedDescription
+            logger.error("Substack likes could not be read: \(error.localizedDescription, privacy: .public)")
+            if showResult { showToast("Couldn't read your Substack likes. \(error.localizedDescription)") }
+        }
+    }
 }
