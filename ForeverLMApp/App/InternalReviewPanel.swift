@@ -775,7 +775,7 @@ struct InternalReviewPanelContent: View {
             // A question typed beside a playing video pauses it at the moment
             // the learner is asking about.
             manager.videoPauser = { sourceID in
-                vm.requestReaderVideoPause(for: sourceID)
+                vm.requestReaderVideoPause(for: sourceID, in: vm.readerWindow(showing: sourceID, forChatIn: windowState))
             }
         }
         // A walkthrough written again, or an animation arriving behind the

@@ -229,7 +229,7 @@ extension StudioViewModel {
         #endif
         guard let siteID = artifacts.first(where: { $0.id == due.artifactID }).flatMap({ LinkedPage.localSiteID(fromURLString: $0.linkedURL) }),
               let url = SiteRecallFigures.recallURL(artifactID: siteID, page: due.page, figureIDs: due.figureIDs) else { return }
-        siteRecallRequest = SiteRecallRequest(artifactID: due.artifactID, url: url, kind: due.kind)
+        siteRecallRequest = SiteRecallRequest(artifactID: due.artifactID, url: url, kind: due.kind, windowID: (windowState ?? activeWindowState).id)
         revealArtifact(due.artifactID, in: windowState)
     }
 }

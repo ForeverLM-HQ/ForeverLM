@@ -31,9 +31,10 @@ extension StudioViewModel {
     /// Opens the mark's source in the Reader with the mark's card on it: the
     /// passage, the learner's note and the colors. Opening writes nothing.
     func openFollowUpMark(_ mark: FollowUpMark) async {
+        let window = activeWindowState
         await revealSourceInReader(mark.sourceID)
         await loadReaderHighlightsIfNeeded(for: mark.sourceID)
-        openReaderHighlight(highlightID: mark.id, sourceID: mark.sourceID)
+        openReaderHighlight(highlightID: mark.id, sourceID: mark.sourceID, windowNumber: window.windowNumber)
     }
 
     /// Followed up: the flag comes off and the mark leaves the list. Its

@@ -178,10 +178,10 @@ final class TranscriptSelectionCoordinator {
     var selectionChanged: (@MainActor (String) -> Void)?
     /// The reader pressed Highlight over this passage, whose frame on screen
     /// is where the card that follows the mark hangs.
-    var highlightRequested: (@MainActor (TranscriptParagraphSelection, _ markOnScreen: CGRect?) -> Void)?
+    var highlightRequested: (@MainActor (TranscriptParagraphSelection, _ markOnScreen: CGRect?, _ windowNumber: Int?) -> Void)?
     /// The reader clicked a painted highlight, whose frame on screen is where
     /// its card hangs.
-    var openHighlight: (@MainActor (String, _ markOnScreen: CGRect?) -> Void)?
+    var openHighlight: (@MainActor (String, _ markOnScreen: CGRect?, _ windowNumber: Int?) -> Void)?
     /// The reader pressed Side chat over this passage, whose frame on screen
     /// the popover hangs off, in the window it was selected in.
     var sideChatRequested: (@MainActor (_ passage: String, _ markOnScreen: CGRect?, _ windowNumber: Int?) -> Void)? {
@@ -213,7 +213,7 @@ final class TranscriptSelectionCoordinator {
             if let active = self.activeTextView {
                 active.setSelectedRange(NSRange(location: NSMaxRange(active.selectedRange()), length: 0))
             }
-            self.highlightRequested?(marked, markOnScreen)
+            self.highlightRequested?(marked, markOnScreen, self.activeTextView?.window?.windowNumber)
         }
     }
 

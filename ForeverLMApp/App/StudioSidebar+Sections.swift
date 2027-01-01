@@ -60,6 +60,7 @@ extension StudioSidebar {
     /// the change that created it.
     func revealRequestedSource(using proxy: ScrollViewProxy) async {
         guard let request = vm.sidebarRevealRequest,
+              vm.isRequestTarget(request.windowID, windowState),
               let article = vm.articlesById[request.sourceID] else { return }
 
         // The Papers tab keeps its needs-attention and paywalled sections collapsed,

@@ -4,6 +4,7 @@ import AppKit
 
 struct ReviewSessionsPanel: View {
     @Environment(StudioViewModel.self) private var vm
+    @Environment(StudioWindowState.self) private var windowState: StudioWindowState?
     @Environment(\.openURL) private var openURL
     let compact: Bool
     /// When set, only sessions for this Notebook are listed.
@@ -130,7 +131,7 @@ struct ReviewSessionsPanel: View {
                     .lineLimit(1)
                 Spacer()
                 Button {
-                    vm.reviewSessionFilter = nil
+                    vm.inWindow(windowState) { vm.reviewSessionFilter = nil }
                 } label: {
                     Image(systemName: "xmark.circle.fill")
                         .foregroundStyle(.secondary)
@@ -146,7 +147,7 @@ struct ReviewSessionsPanel: View {
     }
 
     private var reviewFilterLabel: String? {
-        switch vm.reviewSessionFilter {
+        switch vm.inWindow(windowState, { vm.reviewSessionFilter }) {
         case .source(let sourceId):
             return vm.articles.first(where: { $0.id == sourceId })?.title
         case .group(let groupName):
@@ -168,7 +169,7 @@ struct ReviewSessionsPanel: View {
             if let notebookGoal {
                 return vm.reviewSessionsForNotebook(notebookGoal, matching: searchText)
             }
-            return vm.filteredReviewSessionLinks(matching: searchText)
+            return vm.inWindow(windowState) { vm.filteredReviewSessionLinks(matching: searchText) }
         }()
         if sessions.isEmpty, notebookGoal != nil {
             // Inside a notebook column the header already carries "Start review",

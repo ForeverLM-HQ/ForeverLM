@@ -68,8 +68,8 @@ struct SlideDeckBrowser: View {
     /// Where the learner dragged the line under the slide, and how large they read the
     /// words below it (product owner, 2026-12-31: "i do need a way to make this text a bit
     /// larger", "or move it up and down").
-    @PreferenceStorage(Prefs.Readers.talkSlideFraction) private var slideFraction
-    @PreferenceStorage(Prefs.Readers.talkWordsScale) private var wordsScale
+    @WindowStorage(Prefs.Readers.talkSlideFraction) private var slideFraction
+    @WindowStorage(Prefs.Readers.talkWordsScale) private var wordsScale
     @State private var draggedHeight: CGFloat?
     @State private var dragStart: CGFloat?
     @FocusState private var keysFocused: Bool

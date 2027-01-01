@@ -405,6 +405,7 @@ private struct NotebookTaskColumn: View {
 
 struct NotebookTaskRow: View {
     @Environment(StudioViewModel.self) private var vm
+    @Environment(StudioWindowState.self) private var windowState: StudioWindowState?
     let task: NotebookTaskRecord
     let goal: LearningGoalRecord
     /// The board's own lists, offered beside the statuses in the card's menu.
@@ -563,7 +564,7 @@ struct NotebookTaskRow: View {
         }
         // A `foreverlm://card/<id>` link (a calendar session's notes) opens this card.
         .onChange(of: vm.pendingBoardCardID, initial: true) { _, id in
-            guard id == task.id else { return }
+            guard id == task.id, vm.isRequestTarget(vm.pendingBoardCardWindowID, windowState) else { return }
             vm.pendingBoardCardID = nil
             showsDetail = true
         }

@@ -46,6 +46,9 @@ final class ReaderClipTool: NSObject {
     private var scrollObserver: NSObjectProtocol?
     private var toggleObserver: NSObjectProtocol?
     private(set) var isOn = false
+    /// The Studio window the tool was turned on in, whose ⋯ menu says Stop
+    /// Clipping. Kept, because a PDF being taken down is in no window.
+    private var studioWindowID: UUID?
     /// On for one box only (⌥-drag): off again once the box is dragged out,
     /// saved or cleared.
     private var transient = false
@@ -111,6 +114,11 @@ final class ReaderClipTool: NSObject {
         if isOn { turnOff() } else { turnOn(transient: false) }
     }
 
+    private func currentStudioWindowID() -> UUID? {
+        guard let number = pdfView?.window?.windowNumber else { return nil }
+        return StudioWindowRegistry.shared.states.first { $0.windowNumber == number }?.id
+    }
+
     func turnOn(transient: Bool) {
         // A clip goes to the Canvas, so there is no clipping where the
         // Canvas does not show (`BetaFeatures`); ⌥-drag selects text there.
@@ -128,7 +136,8 @@ final class ReaderClipTool: NSObject {
         observeScrolling(in: pdfView)
         overlay.showHint(!transient)
         prefetchRegions()
-        vm?.readerClipToolChanged(isOn: true)
+        studioWindowID = currentStudioWindowID()
+        vm?.readerClipToolChanged(isOn: true, windowID: studioWindowID)
     }
 
     func turnOff() {
@@ -140,7 +149,7 @@ final class ReaderClipTool: NSObject {
         if let scrollObserver { NotificationCenter.default.removeObserver(scrollObserver) }
         scrollObserver = nil
         if let pdfView { pdfView.window?.makeFirstResponder(pdfView) }
-        vm?.readerClipToolChanged(isOn: false)
+        vm?.readerClipToolChanged(isOn: false, windowID: studioWindowID)
     }
 
     /// ⌥-drag on a page: the tool for this one box. Returns the view the

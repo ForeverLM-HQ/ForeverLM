@@ -662,6 +662,8 @@ extension StudioViewModel {
     func openMeetingArtifactInReader(_ artifact: MeetingArtifact) async -> Bool {
         guard let article = articlesById[artifact.sourceId],
               article.sourceType == .meeting else { return false }
+        // Named before anything is awaited: the click's own window.
+        let window = activeWindowState
 
         if artifact.kind == .recording {
             // The meeting reader owns the video pane, so the recording *is* the
@@ -699,7 +701,8 @@ extension StudioViewModel {
             kind: artifact.kind,
             subheading: anchors.subheading,
             anchorText: anchors.paragraph,
-            revision: meetingSectionReaderRevision
+            revision: meetingSectionReaderRevision,
+            windowID: window.id
         )
         return true
     }

@@ -12,6 +12,8 @@ struct SourceReaderWindow: View {
     /// This Reader window's own Levels, Linked References and Figure Legends
     /// panels: opening one here opens it in no other Reader.
     @State private var readerPanels = ReaderSidePanels()
+    /// Whether this window shows its highlights list beside the source.
+    @State private var notesListVisible = false
     @Environment(\.openWindow) private var openWindow
     @Environment(\.colorScheme) private var colorScheme
     /// Written here and read by every reader that would otherwise invert a page.
@@ -301,9 +303,9 @@ struct SourceReaderWindow: View {
                     ReaderFigureLegendsPanel(article: displayedArticle, state: readerPanels.figureLegends)
                 }
 
-                if vm.readerNotesListVisible {
+                if notesListVisible {
                     Divider()
-                    ReaderNotesList(sourceID: displayedArticle.id)
+                    ReaderNotesList(sourceID: displayedArticle.id, hide: { notesListVisible = false })
                 }
             }
         }
@@ -568,10 +570,10 @@ struct SourceReaderWindow: View {
             }
 
             Button {
-                vm.readerNotesListVisible.toggle()
+                notesListVisible.toggle()
             } label: {
                 Label(
-                    vm.readerNotesListVisible ? "Hide Highlights" : "Show Highlights",
+                    notesListVisible ? "Hide Highlights" : "Show Highlights",
                     systemImage: "highlighter"
                 )
             }

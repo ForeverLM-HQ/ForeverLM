@@ -249,7 +249,7 @@ final class TranscriptParagraphNSTextView: NSTextView, OwnSelectionBar {
         // with a selection is the coordinator's business, via the delegate.
         guard NSEvent.pressedMouseButtons == 0, selectedRange().length == 0 else { return }
         if let id = highlightID(at: point) {
-            coordinator?.openHighlight?(id, paintedMarkFrameOnScreen(id: id))
+            coordinator?.openHighlight?(id, paintedMarkFrameOnScreen(id: id), window?.windowNumber)
             return
         }
         // A click that only retired a selection is not a request to seek.

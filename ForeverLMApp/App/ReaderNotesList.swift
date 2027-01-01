@@ -14,6 +14,18 @@ extension Notification.Name {
 struct ReaderHighlightRevealRequest {
     let sourceID: String
     let highlightID: String
+    /// The window of the list the row was clicked in, whose reader alone
+    /// scrolls: the same source open in another window stays where it is.
+    var windowNumber: Int?
+
+    func reaches(windowNumber here: Int?) -> Bool {
+        guard let windowNumber, let here else { return true }
+        return windowNumber == here
+    }
+
+    @MainActor func reaches(_ window: NSWindow?) -> Bool {
+        reaches(windowNumber: window?.windowNumber)
+    }
 }
 
 /// The reader's per-source notes column.
@@ -25,6 +37,8 @@ struct ReaderNotesList: View {
     @Environment(\.uiZoomScale) private var uiZoomScale
 
     let sourceID: String
+    /// Puts the list away, in the window it is shown in.
+    let hide: () -> Void
 
     /// The color the list is narrowed to, by what it means (Remember, Follow
     /// up, …). Kept while the learner reads this source; another source starts
@@ -74,7 +88,7 @@ struct ReaderNotesList: View {
                 colorFilterMenu
             }
             Button {
-                vm.readerNotesListVisible = false
+                hide()
             } label: {
                 Image(systemName: "sidebar.right")
                     .foregroundStyle(.secondary)
@@ -272,7 +286,8 @@ private struct ReaderNoteRow: View {
                     Button {
                         vm.openReaderHighlight(
                             highlightID: highlight.id,
-                            sourceID: highlight.sourceID
+                            sourceID: highlight.sourceID,
+                            windowNumber: windowNumber
                         )
                     } label: {
                         Image(systemName: "pencil")
@@ -309,7 +324,8 @@ private struct ReaderNoteRow: View {
             Button(highlight.hasNote ? "Edit Comment" : "Add Comment") {
                 vm.openReaderHighlight(
                     highlightID: highlight.id,
-                    sourceID: highlight.sourceID
+                    sourceID: highlight.sourceID,
+                    windowNumber: windowNumber
                 )
             }
             Menu("Color") {
@@ -371,8 +387,15 @@ private struct ReaderNoteRow: View {
             name: .revealReaderHighlight,
             object: ReaderHighlightRevealRequest(
                 sourceID: highlight.sourceID,
-                highlightID: highlight.id
+                highlightID: highlight.id,
+                windowNumber: windowNumber
             )
         )
+    }
+
+    /// The window this row is in; a popped-out Reader, which is no Studio
+    /// window, is the key one while its list is used.
+    private var windowNumber: Int? {
+        windowState?.windowNumber ?? NSApp.keyWindow?.windowNumber
     }
 }

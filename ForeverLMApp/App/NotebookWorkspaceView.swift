@@ -406,7 +406,8 @@ struct NotebookWorkspaceView: View {
         // The journals banner asks for a notebook's sources: they are this
         // column, so it opens if it was folded.
         .onChange(of: vm.pendingNotebookSourcesRequestID, initial: true) { _, requested in
-            guard let requested, requested == workspace.notebookID else { return }
+            guard let requested, requested == workspace.notebookID,
+                  vm.isRequestTarget(vm.pendingNotebookSourcesWindowID, windowState) else { return }
             vm.pendingNotebookSourcesRequestID = nil
             setSourcesCollapsed(false)
         }

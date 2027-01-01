@@ -1615,6 +1615,14 @@ enum StudioLastSessionReconciliation {
     }
 }
 
+extension StudioWindowState {
+    /// The number of the `NSWindow` this state is drawn in: what a card or a
+    /// popover names its window by (`ReaderHighlightCard.windowNumber`).
+    @MainActor var windowNumber: Int? {
+        StudioWorkspaceWindowCoordinator.shared.window(for: self)?.windowNumber
+    }
+}
+
 @MainActor
 final class StudioWorkspaceWindowCoordinator {
     static let shared = StudioWorkspaceWindowCoordinator()
