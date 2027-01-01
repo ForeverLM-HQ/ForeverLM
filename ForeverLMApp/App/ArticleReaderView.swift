@@ -643,6 +643,8 @@ struct PaperReadingViewPane: View {
 
     @Environment(StudioViewModel.self) private var vm
     @Environment(\.readerOpensCitedSource) private var opensCitedSource
+    @Environment(StudioWindowState.self) private var windowState: StudioWindowState?
+    @Environment(\.studioPaneGroupID) private var paneGroupID
     @State private var rows: [Row] = []
     @State private var index: PaperReferenceIndex?
     @State private var shown: Shown?
@@ -712,6 +714,15 @@ struct PaperReadingViewPane: View {
                             } else {
                                 Task { await vm.selectReaderSource(sourceID) }
                             }
+                        },
+                        openAddedSource: { sourceID in
+                            self.shown = nil
+                            if let opensCitedSource {
+                                opensCitedSource(sourceID)
+                            } else {
+                                let window = windowState ?? vm.activeWindowState
+                                Task { await vm.openAddedSourceInNewTab(sourceID, inPane: paneGroupID, in: window) }
+                            }
                         }
                     )
                     .environment(vm)
@@ -776,6 +787,8 @@ private struct PaperReadingReferenceCard: View {
     let reference: PaperReference
     let number: Int
     let openSource: (String) -> Void
+    /// Opens the paper the card just added, beside the one being read.
+    let openAddedSource: (String) -> Void
 
     @Environment(StudioViewModel.self) private var vm
     @State private var status: ArtifactReferenceStatus?
@@ -858,7 +871,7 @@ private struct PaperReadingReferenceCard: View {
             let added = await vm.addReferenceToLibrary(href)
             isAdding = false
             status = added
-            if added.state == .inLibrary, let sourceID = added.sourceID { openSource(sourceID) }
+            if added.state == .inLibrary, let sourceID = added.sourceID { openAddedSource(sourceID) }
         }
     }
 }

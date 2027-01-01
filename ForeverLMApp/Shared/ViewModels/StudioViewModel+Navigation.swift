@@ -286,6 +286,38 @@ extension StudioViewModel {
         await loadContentOnOpen(of: article.id)
     }
 
+    /// Shows the source an Add to Library in a reader just added, in a tab of
+    /// its own: what was being read stays as it is (product owner, 2027-01-02:
+    /// "when i click add to library i don't want that to override the paper
+    /// i'm reading; show this in a new tab"). Every add that opens what it
+    /// added goes through here.
+    func openAddedSourceInNewTab(_ sourceID: String, inPane paneID: UUID?, in window: StudioWindowState) async {
+        // A review draws no tabs, and keeps what it is showing.
+        guard window.memoryReviewFocus == nil else {
+            showToast("Added to Library")
+            return
+        }
+        guard let article = await linkedSource(sourceID) else { return }
+        showAddedSourceTab(article.id, inPane: paneID, in: window)
+        await loadContentOnOpen(of: article.id)
+    }
+
+    /// The tab for `openAddedSourceInNewTab`. A pane holds one side reader, so
+    /// when that is what is being read, the tab opens in another pane, or in a
+    /// new one at the trailing edge.
+    func showAddedSourceTab(_ articleID: String, inPane paneID: UUID?, in window: StudioWindowState) {
+        let groups = window.centerTabGroups.groups
+        guard groups.first(where: { $0.id == paneID })?.activeTab == .secondaryReader else {
+            showInNewReaderTab(articleID, inPane: paneID, in: window)
+            return
+        }
+        if let other = groups.first(where: { !$0.openTabs.contains(.secondaryReader) }) {
+            showInNewReaderTab(articleID, inPane: other.id, in: window)
+        } else if let shown = receiveCenterTab(.secondaryReader, arriving: .edge(leading: false), in: window) {
+            window.sideReaderSources[shown] = articleID
+        }
+    }
+
     /// The pane's side reader, right after the tab in front, on `articleID`.
     /// Without a pane (the Reader in its own window) it goes where the
     /// window's Reader stands.

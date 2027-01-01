@@ -91,6 +91,8 @@ final class ReaderPDFReferencePreview {
     /// Opens a library source: the Reader's own navigation, or a window of its
     /// own when the PDF is in a Source Reader window.
     var openSource: ((String) -> Void)?
+    /// Opens the paper the card just added, beside the one being read.
+    var openAddedSource: ((String) -> Void)?
     /// A link was followed inside the document, with the way back to the very
     /// place it was clicked at.
     var linkFollowed: ((@escaping () -> Bool) -> Void)?
@@ -798,8 +800,8 @@ final class ReaderPDFReferencePreview {
     }
 
     /// "Open": the paper, adding it first when the library lacks it. The add
-    /// carries on if the card closes meanwhile, and opens the paper when it
-    /// lands.
+    /// carries on if the card closes meanwhile, and opens the paper in a new
+    /// tab when it lands.
     private func activate(_ item: ReaderReferenceEntryItem) {
         pin()
         switch item.library {
@@ -818,7 +820,7 @@ final class ReaderPDFReferencePreview {
                 if let sourceID = status.sourceID, status.state == .inLibrary {
                     item.library = .inLibrary(sourceID: sourceID)
                     self?.close()
-                    self?.openSource?(sourceID)
+                    self?.openAddedSource?(sourceID)
                 } else {
                     item.library = .failed(status.message ?? "The paper could not be added.")
                 }
