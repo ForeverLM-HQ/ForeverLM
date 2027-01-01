@@ -352,7 +352,13 @@ extension StudioViewModel {
     /// slides that are parts of a site or no longer here. The canvas is read,
     /// never changed, and need not be open.
     func deckEntries(fromCanvas canvasID: String, top: String? = nil) -> (entries: [LibraryDeck.Entry], leftOut: Int)? {
-        let layout = KnowledgeMapRows.layout(mapID: canvasID)
+        deckEntries(in: KnowledgeMapRows.layout(mapID: canvasID), top: top)
+    }
+
+    /// The slides among cards copied on a canvas, as a deck nests them.
+    func deckEntries(in layout: KnowledgeMapLayout) -> [LibraryDeck.Entry] { deckEntries(in: layout, top: nil)?.entries ?? [] }
+
+    private func deckEntries(in layout: KnowledgeMapLayout, top: String?) -> (entries: [LibraryDeck.Entry], leftOut: Int)? {
         let isSlide = { (ref: String) in ref.hasPrefix("slide:") || ref.hasPrefix("figure:") }
         var order = KnowledgeMapSlides.order(layout: layout, isKnown: { _ in true }, isSlide: isSlide) { ref in
             let spot = layout.placements[ref]

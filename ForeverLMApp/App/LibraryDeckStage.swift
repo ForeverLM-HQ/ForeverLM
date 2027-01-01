@@ -22,7 +22,10 @@ struct LibraryDeckStage: NSViewRepresentable {
     /// The slide's menu, as the page's own right-click builds it.
     let menu: () -> NSMenu?
     /// The slide, for a drag of it to another pane or window, and its picture.
-    let dragged: () -> (destination: StudioWindowDestination, picture: NSImage?)
+    let dragged: () -> (destination: StudioWindowDestination, picture: NSImage?)?
+    /// A click on nothing the slide uses itself. Given only where the slide is
+    /// on the whole display, whose black surround is no part of its look.
+    var onClick: (() -> Void)?
 
     static let handlerName = "deckStage"
 
@@ -91,6 +94,8 @@ struct LibraryDeckStage: NSViewRepresentable {
         configuration.userContentController.add(Relay(context.coordinator), name: Self.handlerName)
         let webView = WKWebView(frame: .zero, configuration: configuration)
         webView.setValue(false, forKey: "drawsBackground")
+        // That window is dark; the slide looks as it does in the app.
+        if onClick != nil { webView.appearance = NSApp.effectiveAppearance }
         webView.allowsMagnification = false
         webView.allowsBackForwardNavigationGestures = false
         webView.navigationDelegate = context.coordinator
@@ -132,7 +137,7 @@ struct LibraryDeckStage: NSViewRepresentable {
     final class Coordinator: NSObject, WKNavigationDelegate, WKUIDelegate {
         var parent: LibraryDeckStage
         weak var webView: WKWebView?
-        private(set) lazy var dragOut = SlideDragOut { [weak self] in self?.parent.dragged() }
+        private(set) lazy var dragOut = SlideDragOut({ [weak self] in self?.parent.dragged() }, clicked: { [weak self] in self?.parent.onClick?() })
         private var isReady = false
         private var shown: String?
 
@@ -159,6 +164,8 @@ struct LibraryDeckStage: NSViewRepresentable {
                 parent.onShown(drawn.isEmpty ? nil : drawn)
             } else if body["grab"] as? Bool == true {
                 dragOut.arm()
+            } else if body["beside"] as? Bool == true {
+                parent.onClick?()
             } else if let key = body["key"] as? String {
                 parent.onKey(key)
             } else if let at = body["menu"] as? [String: Any], let webView,
@@ -205,12 +212,17 @@ struct LibraryDeckStage: NSViewRepresentable {
 @MainActor
 final class SlideDragOut: NSObject, NSDraggingSource {
     private let dragged: () -> (destination: StudioWindowDestination, picture: NSImage?)?
+    /// Let go where it was pressed.
+    private let clicked: () -> Void
     private weak var view: NSView?
     private var monitor: Any?
     private var press: NSEvent?
     private var isArmed = false
 
-    init(_ dragged: @escaping () -> (destination: StudioWindowDestination, picture: NSImage?)?) { self.dragged = dragged }
+    init(_ dragged: @escaping () -> (destination: StudioWindowDestination, picture: NSImage?)?, clicked: @escaping () -> Void = {}) {
+        self.dragged = dragged
+        self.clicked = clicked
+    }
 
     func watch(_ view: NSView) {
         stop()
@@ -257,8 +269,10 @@ final class SlideDragOut: NSObject, NSDraggingSource {
             view.beginDraggingSession(with: [item], event: press, source: self)
             return true
         default:
+            let isClick = isArmed && press != nil
             press = nil
             isArmed = false
+            if isClick { clicked() }
             return false
         }
     }

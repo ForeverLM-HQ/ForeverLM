@@ -415,6 +415,11 @@ the bigger picture; a slide can be in a deck and on a canvas at once, and it is
 the same slide in both. A deck named after a book in your library shows that
 book's cover; any other shows its first slide.
 
+**New Deck** makes an empty one. To put slides in it, right-click a slide in any
+deck or on a canvas and choose **Add to Deck ▸**, drag slides over from a deck
+open in another pane or window, or copy and paste them. They stay where they
+came from too. The slides under a slide come along.
+
 Open a deck to see its slides small on the left and one large beside them. What
 moves or can be clicked on a slide works there. The arrow keys, **Page Up** and
 **Page Down**, **Home** and **End** go through the whole deck, and the arrow
@@ -422,8 +427,18 @@ beside a small slide shows or hides the slides under it. Drag a small slide to
 move it: between two others, or onto one to put it under that one, with
 everything under it. Right-click for the same moves and **Add to Canvas**.
 
-Press **Delete** to take the open slide out of the deck, or right-click ▸
-**Remove from Deck**. **⌘Z** puts it back where it was. Slides under it stay in
+The **Full Screen** button at the top shows the deck on the whole display. The
+arrow keys, **Space** and a click on an empty part of the slide go on, and
+**Esc** ends it.
+
+**⌘-click** chooses more slides, **⇧-click** all up to that one, and **⌘A** the
+whole deck; then move, copy or remove them together. **⌘C**, **⌘X** and **⌘V**
+copy, cut and paste slides, in one deck, from one to another, and to and from a
+canvas. In another deck it is the same slide; pasted where it already is, it is
+a new one you can change by itself. **⌘D** duplicates.
+
+Press **Delete** to take the open or chosen slides out of the deck, or
+right-click ▸ **Remove from Deck**. **⌘Z** puts them back where they were. Slides under it stay in
 the deck and move up a level, and the slide itself stays in your library and on
 the canvases it is on.
 

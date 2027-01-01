@@ -26,6 +26,9 @@ struct LibraryDeckPage: View {
     var paneTabIsInFront = true
 
     @State private var shownID: String?
+    /// Chosen with ⌘ or ⇧, the slide shown among them: see `chosen`.
+    @State private var selected: Set<String> = []
+    @State private var fullScreen = SlideFullScreen()
     /// The slide a quiz in a chat opened, whose notes would give it away.
     @State private var quizzedID: String?
     @State private var opened: Set<String> = []
@@ -73,10 +76,7 @@ struct LibraryDeckPage: View {
             header(rows, index: index)
             if deck.isTrashed { trashBanner }
             if rows.isEmpty {
-                Text("No slides in this deck yet.")
-                    .font(.callout)
-                    .foregroundStyle(.secondary)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                emptyDeck
             } else {
                 GeometryReader { space in
                     HStack(spacing: 0) {
@@ -113,6 +113,8 @@ struct LibraryDeckPage: View {
         .onKeyPress(.end) { key(rows.count, in: rows) }
         // Never for a deck kept behind another tab.
         .onDeleteCommand(perform: deleteCommand(rows))
+        .modifier(editKeys(rows))
+        .onDisappear { fullScreen.close() }
         .onAppear {
             let asked = takeAskedSlide()
             shownID = asked?.slideID ?? Self.leftAt[deck.id] ?? resumedSlide(in: rows) ?? rows.first?.id
@@ -232,6 +234,10 @@ struct LibraryDeckPage: View {
             }
             if rows.indices.contains(index), !rows[index].slide.isCard, !deck.isOneSlide, !deck.isTrashed { explainMenu(rows[index]) }
             if rows.contains(where: \.slide.isCard) { reviewMenu(rows) }
+            if !rows.isEmpty {
+                StudioChromeIconButton(systemImage: "rectangle.inset.filled", label: "Full Screen") { present(rows, from: index) }
+                    .accessibilityIdentifier("space.deck.fullScreen")
+            }
             if !rows.isEmpty, !deck.isOneSlide {
                 StudioChromeIconButton(systemImage: "chevron.up", label: "Previous Slide") { step(-1, in: rows) }
                     .disabled(index == 0)
@@ -354,12 +360,47 @@ struct LibraryDeckPage: View {
 
     // MARK: The list
 
+    /// A deck just made: where its slides come from.
+    private var emptyDeck: some View {
+        VStack(spacing: StudioDesign.Spacing.small) {
+            Text("No slides in this deck yet.")
+            if canRemoveSlides {
+                Text("Drag slides here from another deck, paste ones you copied, or right-click a slide and choose Add to Deck.")
+                    .font(.callout)
+                    .multilineTextAlignment(.center)
+                    .frame(maxWidth: 340)
+            }
+        }
+        .foregroundStyle(.secondary)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .contentShape(Rectangle())
+        .background(endTarget)
+        .overlay {
+            if dropAt != nil {
+                RoundedRectangle(cornerRadius: 10, style: .continuous)
+                    .strokeBorder(Color.accentColor, lineWidth: 2)
+                    .padding(StudioDesign.Spacing.medium)
+                    .allowsHitTesting(false)
+            }
+        }
+        .contextMenu {
+            if canRemoveSlides {
+                Button("Paste", systemImage: "doc.on.clipboard") { paste() }
+                    .disabled(!LibraryDeckCopied.canPaste)
+            }
+        }
+    }
+
+    private var endTarget: some View {
+        LibraryDeckDropTarget(deckID: deck.id, rowID: nil, isAllowed: canRemoveSlides && paneTabIsInFront, drop: $dropAt, move: take)
+    }
+
     private func list(_ rows: [LibraryDeckRow], shown: String) -> some View {
-        ScrollViewReader { proxy in
+        let picked = chosen(in: rows)
+        return ScrollViewReader { proxy in
             ScrollView {
                 LazyVStack(spacing: 0) {
                     let visible = LibraryDeckRow.visible(rows, opened: opened)
-                    let firstUnder = LibraryDeckRow.firstUnder(visible)
                     ForEach(visible) { row in
                         VStack(alignment: .leading, spacing: 0) {
                             if let name = row.name {
@@ -371,15 +412,21 @@ struct LibraryDeckPage: View {
                                     .padding(.top, StudioDesign.Spacing.small)
                                     .accessibilityAddTraits(.isHeader)
                             }
-                            listRow(row, isShown: row.id == shown, firstUnder: firstUnder[row.id])
+                            listRow(row, chosen: picked, visible: visible)
                         }
+                        .background(LibraryDeckDropTarget(
+                            deckID: deck.id, rowID: row.id, height: Self.rowHeight(level: row.level),
+                            isAllowed: canRemoveSlides && paneTabIsInFront, drop: $dropAt, move: take
+                        ))
                         .id(row.id)
                     }
                 }
+                .overlay { LibraryDeckDropMark(place: dropAt.flatMap { $0.rowID == nil ? $0.place : nil }) }
                 .padding(.vertical, StudioDesign.Spacing.small)
                 .padding(.trailing, StudioDesign.Spacing.small)
                 .background(LibraryDeckDragScroll())
             }
+            .background(endTarget)
             .onAppear { proxy.scrollTo(shown, anchor: .center) }
             .onChange(of: shown) { _, shown in
                 withAnimation(reduceMotion ? nil : .easeOut(duration: 0.2)) { proxy.scrollTo(shown) }
@@ -388,8 +435,9 @@ struct LibraryDeckPage: View {
         .accessibilityIdentifier("space.deck.list")
     }
 
-    private func listRow(_ row: LibraryDeckRow, isShown: Bool, firstUnder: String?) -> some View {
-        HStack(spacing: 0) {
+    private func listRow(_ row: LibraryDeckRow, chosen: Set<String>, visible: [LibraryDeckRow]) -> some View {
+        let isChosen = chosen.contains(row.id)
+        return HStack(spacing: 0) {
             Button {
                 if !opened.insert(row.id).inserted { opened.remove(row.id) }
             } label: {
@@ -407,23 +455,19 @@ struct LibraryDeckPage: View {
             .accessibilityHidden(!row.holdsSlides)
             // A tap, not a Button: a Button can keep the press the drag needs.
             LibraryDeckThumb(slide: row.slide)
-                .slideThumbMark(isCurrent: isShown)
+                .slideThumbMark(isCurrent: isChosen)
                 .contentShape(Rectangle())
-                .onTapGesture { show(row.id) }
+                .onTapGesture { click(row.id, in: visible) }
                 .accessibilityElement()
                 .accessibilityLabel(row.slide.title)
-                .accessibilityAddTraits(isShown ? [.isButton, .isSelected] : .isButton)
+                .accessibilityAddTraits(isChosen ? [.isButton, .isSelected] : .isButton)
                 .accessibilityAction { show(row.id) }
-            .contextMenu { slideMenu(row.id) }
+            .contextMenu { slideMenu(row.id, of: chosen) }
         }
         .padding(.leading, Self.indent(level: row.level))
         .padding(.vertical, Self.rowPadding)
         .overlay { LibraryDeckDropMark(place: dropAt?.rowID == row.id ? dropAt?.place : nil) }
-        .onDrag { LibraryDeckDrag.provider(row.id, ofDeck: deck.id, with: deck.block(of: row.id).map(\.slideID)) }
-        .onDrop(of: [.deckSlide], delegate: LibraryDeckDropDelegate(
-            deckID: deck.id, rowID: row.id, firstUnder: firstUnder,
-            isAllowed: !deck.isTrashed, height: Self.rowHeight(level: row.level), drop: $dropAt, move: { move($0, to: $1) }
-        ))
+        .onDrag { LibraryDeckDrag.provider(row.id, ofDeck: deck.id, with: deck.block(ofAll: isChosen ? chosen : [row.id])) }
     }
 
     // MARK: The slide
@@ -490,7 +534,10 @@ struct LibraryDeckPage: View {
                     LibraryDeckPictures.logger.info("SLIDE_PAGE_DRAWN after=\(String(describing: ContinuousClock.now - asked), privacy: .public)")
                 },
                 menu: { stageMenu(row.id) },
-                dragged: { (.slide(row.id, deckID: deck.id), LibraryDeckPictures.now(row.slide)) }
+                dragged: {
+                    LibraryDeckDrag.begin(deck.block(of: row.id), ofDeck: deck.id)
+                    return (.slide(row.id, deckID: deck.id), LibraryDeckPictures.now(row.slide))
+                }
             )
             // Its picture at once, until its own page is drawn over there.
             if !isLive(row) {
@@ -538,10 +585,13 @@ struct LibraryDeckPage: View {
         return NSHostingMenu(rootView: slideMenu(slideID).environment(vm).environment(windowState))
     }
 
-    private func slideMenu(_ slideID: String) -> some View {
-        LibraryDeckSlideMenu(
-            deck: deck, slideID: slideID, isCard: vm.conceptSlidesByID[slideID] != nil,
-            move: { move(slideID, $0) }, remove: { remove(slideID) }, openTalk: openTalk,
+    /// The menu of a slide, or of all that are chosen when it is one of them.
+    private func slideMenu(_ slideID: String, of chosen: Set<String> = []) -> some View {
+        let ids = chosen.contains(slideID) ? chosen : [slideID]
+        return LibraryDeckSlideMenu(
+            deck: deck, slideID: slideID, chosen: ids,
+            copy: { copy(ids) }, cut: { cut(ids) }, paste: { paste(after: slideID) }, duplicate: { duplicate(ids) },
+            move: { move(slideID, $0) }, remove: { remove(ids) }, openTalk: openTalk,
             linkTalk: { linkingTalk = SlideTalkAsk(id: slideID, name: vm.slidesByID[slideID]?.title ?? vm.conceptSlidesByID[slideID]?.title ?? Slide.kindName) }
         )
     }
@@ -568,6 +618,7 @@ struct LibraryDeckPage: View {
 
     private func show(_ slideID: String) {
         shownID = slideID
+        selected = []
         keysFocused = true
     }
 
@@ -583,6 +634,7 @@ struct LibraryDeckPage: View {
         let next = rows[min(max(index + by, 0), rows.count - 1)].id
         openAncestors(of: next, in: rows)
         shownID = next
+        selected = []
         return .handled
     }
 
@@ -595,65 +647,178 @@ struct LibraryDeckPage: View {
         }
     }
 
+    // MARK: Several slides
+
+    /// The slides an act is for: those picked with ⌘ and ⇧ while the one shown
+    /// is among them, else that one.
+    private func chosen(in rows: [LibraryDeckRow]) -> Set<String> {
+        guard let shown = rows.first(where: { $0.id == shownID })?.id ?? rows.first?.id else { return [] }
+        return selected.contains(shown) ? selected.intersection(rows.map(\.id)) : [shown]
+    }
+
+    /// A click shows a slide; with ⌘ it joins the chosen ones or leaves them,
+    /// with ⇧ all from the one shown to it are chosen, as in any list.
+    private func click(_ slideID: String, in visible: [LibraryDeckRow]) {
+        let flags = NSApp.currentEvent?.modifierFlags ?? NSEvent.modifierFlags
+        let shown = shownID ?? visible.first?.id
+        if flags.contains(.shift), let from = visible.firstIndex(where: { $0.id == shown }),
+           let to = visible.firstIndex(where: { $0.id == slideID }) {
+            selected = Set(visible[min(from, to)...max(from, to)].map(\.id))
+            keysFocused = true
+        } else if flags.contains(.command), let shown {
+            var next = selected.contains(shown) ? selected : [shown]
+            if next.remove(slideID) == nil {
+                next.insert(slideID)
+            } else if slideID == shown {
+                // The one shown left: another of them is shown.
+                guard let other = visible.first(where: { next.contains($0.id) })?.id else { return }
+                shownID = other
+            }
+            selected = next
+            keysFocused = true
+        } else {
+            show(slideID)
+        }
+    }
+
+    /// Copy works wherever the deck can be read, the rest where it can be changed.
+    private func editKeys(_ rows: [LibraryDeckRow]) -> LibraryDeckEditKeys {
+        var keys = LibraryDeckEditKeys()
+        if paneTabIsShown, !rows.isEmpty { keys.copy = { copy(chosen(in: rows)) } }
+        guard canEdit else { return keys }
+        keys.paste = { paste() }
+        guard !rows.isEmpty else { return keys }
+        keys.cut = { cut(chosen(in: rows)) }
+        keys.selectAll = { selected = Set(rows.map(\.id)) }
+        if !notesFocused { keys.duplicate = { duplicate(chosen(in: rows)) } }
+        return keys
+    }
+
+    private func copy(_ ids: Set<String>) { vm.copySlides(deck.block(ofAll: ids)) }
+
+    /// With what is under them, as they are pasted.
+    private func cut(_ ids: Set<String>) {
+        copy(ids)
+        let all = Set(deck.block(ofAll: ids).map(\.slideID))
+        let shown = shownID
+        leave(all)
+        vm.editDeck(deck.id, all.count == 1 ? "Cut Slide" : "Cut Slides", showing: shown, undo: undoManager, in: windowState) {
+            $0.remove(all, withUnder: true)
+        }
+    }
+
+    /// Right below `slideID`, else the last of the chosen slides: first under
+    /// it when its slides are listed there, as a drop at its foot is.
+    private func paste(after slideID: String? = nil) {
+        let copied = vm.copiedDeckEntries()
+        guard !copied.isEmpty else { return }
+        let rows = LibraryDeckRow.rows(vm.slides(ofDeck: deck)), ids = chosen(in: rows)
+        guard let last = slideID ?? rows.last(where: { ids.contains($0.id) })?.id else { return put(copied, at: .end, named: "Paste") }
+        let isOpen = opened.contains(last) && rows.contains { $0.id == last && $0.holdsSlides }
+        put(copied, at: isOpen ? deck.top(under: last) : .after(last), named: "Paste")
+    }
+
+    private func duplicate(_ ids: Set<String>) {
+        let block = deck.block(ofAll: ids)
+        guard let last = block.last(where: { $0.level == 0 }) else { return }
+        put(block, at: .after(last.slideID), named: "Duplicate")
+    }
+
+    private func put(_ slides: [LibraryDeck.Entry], at place: LibraryDeck.Place, named name: String) {
+        vm.task(in: windowState) {
+            guard let first = await vm.pasteSlides(slides, intoDeck: deck.id, at: place, named: name, undo: undoManager, in: windowState) else { return }
+            openAncestors(of: first, in: currentRows)
+            show(first)
+        }
+    }
+
+    /// The rows as the deck is stored now, after a change this view has not been drawn for yet.
+    private var currentRows: [LibraryDeckRow] { LibraryDeckRow.rows(vm.slides(ofDeck: vm.libraryDecks.deck(deck.id) ?? deck)) }
+
+    /// On the whole display, from the slide shown.
+    private func present(_ rows: [LibraryDeckRow], from index: Int) {
+        let slides = rows.map(\.slide), ids = rows.map(\.id)
+        fullScreen.show(count: slides.count, index: index, onStep: { at in
+            openAncestors(of: ids[at], in: rows)
+            shownID = ids[at]
+            selected = []
+        }, content: { _ in
+            LibraryDeckPresentation(show: fullScreen, slides: slides) { url in
+                fullScreen.close()
+                SlideLinkOpening.open(url, beside: .artifacts, vm: vm, in: windowState ?? vm.activeWindowState)
+            }
+        })
+    }
+
     private var canRemoveSlides: Bool { !deck.isTrashed && !deck.isOneSlide }
+    /// By a key: never for a deck kept behind another tab.
+    private var canEdit: Bool { canRemoveSlides && paneTabIsShown }
 
     private func deleteCommand(_ rows: [LibraryDeckRow]) -> (() -> Void)? {
-        guard canRemoveSlides, paneTabIsShown else { return nil }
+        guard canEdit else { return nil }
         return { removeByKey(rows) }
     }
 
-    /// Delete takes the open slide out (product owner, 2026-12-31: "let me hit
+    /// Delete takes the chosen slides out (product owner, 2026-12-31: "let me hit
     /// backspace on a slide to delete it"), one for each press: held down it
     /// would empty the deck.
     private func removeByKey(_ rows: [LibraryDeckRow]) {
         if let event = NSApp.currentEvent, event.type == .keyDown, event.isARepeat { return }
         guard !notesFocused, !rows.isEmpty else { return }
-        remove(rows.first { $0.id == shownID }?.id ?? rows[0].id)
+        remove(chosen(in: rows))
     }
 
-    /// Out of the deck, with ⌘Z to put it back. What was under it stays, a
-    /// level up, and so does the slide itself, in the library and on canvases.
-    private func remove(_ slideID: String) {
-        let rows = LibraryDeckRow.rows(vm.slides(ofDeck: deck))
-        if shownID == slideID, let at = rows.firstIndex(where: { $0.id == slideID }) {
-            shownID = (rows.indices.contains(at + 1) ? rows[at + 1] : rows.indices.contains(at - 1) ? rows[at - 1] : nil)?.id
-            openAncestors(of: shownID, in: rows)
+    /// Out of the deck, with ⌘Z to put them back. What was under one stays, a
+    /// level up, and so do the slides themselves, in the library and on canvases.
+    private func remove(_ ids: Set<String>) {
+        let shown = shownID
+        leave(ids)
+        if ids.count == 1, let only = ids.first {
+            vm.removeSlide(only, fromDeck: deck.id, undo: undoManager, in: windowState)
+        } else {
+            vm.editDeck(deck.id, "Remove Slides", showing: shown, undo: undoManager, in: windowState) { $0.remove(ids) }
         }
-        vm.removeSlide(slideID, fromDeck: deck.id, undo: undoManager, in: windowState)
+    }
+
+    /// Shows the slide after those about to go, when the one shown is among them.
+    private func leave(_ ids: Set<String>) {
+        selected = []
+        let rows = LibraryDeckRow.rows(vm.slides(ofDeck: deck))
+        guard let at = rows.firstIndex(where: { $0.id == shownID }), ids.contains(rows[at].id) else { return }
+        shownID = (rows[at...].first { !ids.contains($0.id) } ?? rows[..<at].last { !ids.contains($0.id) })?.id
+        openAncestors(of: shownID, in: rows)
     }
 
     private func move(_ slideID: String, _ step: LibraryDeck.Step) {
-        vm.moveSlide(slideID, inDeck: deck.id, undo: undoManager, in: windowState) { if let moved = $0.moved(slideID, step) { $0 = moved } }
-        openAncestors(of: slideID, in: LibraryDeckRow.rows(vm.slides(ofDeck: vm.libraryDecks.deck(deck.id) ?? deck)))
+        vm.editDeck(deck.id, "Move Slide", showing: slideID, undo: undoManager, in: windowState) { if let moved = $0.moved(slideID, step) { $0 = moved } }
+        openAncestors(of: slideID, in: currentRows)
     }
 
-    /// A slide dropped in the list, with everything under it.
-    private func move(_ slideID: String, to place: LibraryDeck.Place) {
-        vm.moveSlide(slideID, inDeck: deck.id, undo: undoManager, in: windowState) { $0.insert($0.block(of: slideID), at: place) }
-        openAncestors(of: slideID, in: LibraryDeckRow.rows(vm.slides(ofDeck: vm.libraryDecks.deck(deck.id) ?? deck)))
+    /// Slides let go in the list: moved there when they are this deck's, else
+    /// added, each with everything under it.
+    private func take(_ slides: LibraryDeckDrag.Slides, at drop: LibraryDeckDrop) {
+        dropAt = nil
+        let isOwn = slides.deckID == deck.id
+        let moving = Set(slides.entries.map(\.slideID))
+        let place: LibraryDeck.Place
+        switch (drop.rowID, drop.place) {
+        case (nil, _): place = .end
+        case (let id?, .before): place = .before(id)
+        case (let id?, .under): place = .under(id)
+        // At the foot of a slide whose own are listed below it: the first of those.
+        case (let id?, .after):
+            let isOpen = opened.contains(id) && (deck.index(of: id).map { deck.span(at: $0).count > 1 } ?? false)
+            place = isOpen ? deck.top(under: id, besides: moving) : .after(id)
+        }
+        let name = isOwn ? (slides.entries.filter { $0.level == 0 }.count == 1 ? "Move Slide" : "Move Slides") : "Add Slides"
+        guard let first = slides.entries.first?.slideID,
+              vm.editDeck(deck.id, name, showing: isOwn ? first : nil, undo: undoManager, in: windowState, { $0.insert(slides.entries, at: place) }) else { return }
+        openAncestors(of: first, in: currentRows)
+        if !isOwn { show(first) }
     }
 }
 
 extension StudioViewModel {
-    /// Moves a slide, with everything under it, within its deck; `undo` takes it
-    /// back to where it stood, and shows it in `window`.
-    func moveSlide(
-        _ slideID: String, inDeck deckID: String, undo: UndoManager?, in window: StudioWindowState?,
-        _ change: (inout LibraryDeck) -> Void
-    ) {
-        refreshLibraryDecksFromRows()
-        guard let before = libraryDecks.deck(deckID), let home = before.home(of: slideID),
-              let after = updateLibraryDeck(deckID, change), after.entries != before.entries else { return }
-        undo?.registerUndo(withTarget: self) { [weak undo, weak window] vm in
-            MainActor.assumeIsolated {
-                // Registers the way forward again, for ⇧⌘Z.
-                vm.moveSlide(slideID, inDeck: deckID, undo: undo, in: window) { $0.insert($0.block(of: slideID), at: home) }
-                if let window { vm.showSlide(slideID, inDeck: deckID, in: window) }
-            }
-        }
-        undo?.setActionName("Move Slide")
-    }
-
     /// Takes a slide out of a deck; `undo` puts it back, and shows it in `window`.
     func removeSlide(_ slideID: String, fromDeck deckID: String, undo: UndoManager?, in window: StudioWindowState?) {
         refreshLibraryDecksFromRows()
@@ -673,40 +838,80 @@ extension StudioViewModel {
     }
 }
 
+/// The Edit menu's commands and ⌘D for the slides of a deck; one left nil is off.
+private struct LibraryDeckEditKeys: ViewModifier {
+    var copy: (() -> Void)?
+    var cut: (() -> Void)?
+    var paste: (() -> Void)?
+    var selectAll: (() -> Void)?
+    var duplicate: (() -> Void)?
+
+    func body(content: Content) -> some View {
+        content
+            .onCommand(#selector(NSText.copy(_:)), perform: copy)
+            .onCommand(#selector(NSText.cut(_:)), perform: cut)
+            .onCommand(#selector(NSText.paste(_:)), perform: paste)
+            .onCommand(#selector(NSText.selectAll(_:)), perform: selectAll)
+            .onKeyPress(keys: ["d"]) { press in
+                guard press.modifiers == .command, let duplicate else { return .ignored }
+                duplicate()
+                return .handled
+            }
+    }
+}
+
 /// A slide's menu in its deck. A view of its own, so a row scrolled into sight
 /// does not work out what its menu would say.
 private struct LibraryDeckSlideMenu: View {
     @Environment(StudioViewModel.self) private var vm
     let deck: LibraryDeck
     let slideID: String
-    let isCard: Bool
+    /// It alone, or all that are chosen.
+    let chosen: Set<String>
+    let copy: () -> Void
+    let cut: () -> Void
+    let paste: () -> Void
+    let duplicate: () -> Void
     let move: (LibraryDeck.Step) -> Void
     let remove: () -> Void
     let openTalk: (URL) -> Void
     let linkTalk: () -> Void
 
     var body: some View {
-        KnowledgeMapAddToCanvasMenu(refs: [isCard ? KnowledgeMap.ItemRef(kind: .doc, id: slideID).description : KnowledgeMap.slideRef(slideID)])
-        if !deck.isTrashed {
+        let changes = !deck.isTrashed && !deck.isOneSlide
+        if changes { Button("Cut", systemImage: "scissors", action: cut) }
+        Button("Copy", systemImage: "doc.on.doc", action: copy)
+        if changes {
+            Button("Paste", systemImage: "doc.on.clipboard", action: paste)
+                .disabled(!LibraryDeckCopied.canPaste)
+            Button("Duplicate", systemImage: "plus.square.on.square", action: duplicate)
+        }
+        Divider()
+        // With the slides under each; on a canvas, only the slides themselves.
+        AddToDeckMenu(entries: deck.block(ofAll: chosen), deckID: deck.id)
+        KnowledgeMapAddToCanvasMenu(refs: deck.slideIDs.filter(chosen.contains).compactMap { (vm.slidesByID[$0] ?? vm.conceptSlidesByID[$0])?.ref })
+        if chosen.count == 1, !deck.isTrashed {
             Divider()
             SlideTalkMenuItems(id: slideID, open: openTalk, link: linkTalk)
             Divider()
             // With the slides under it, as on a canvas.
             SlideExportMenu { vm.exportLibraryDeck(deck, from: slideID, as: $0) }
         }
-        if !deck.isTrashed, !deck.isOneSlide {
+        if changes {
+            if chosen.count == 1 {
+                Divider()
+                Button("Move Up", systemImage: "arrow.up") { move(.up) }
+                    .disabled(!deck.canMove(slideID, .up))
+                Button("Move Down", systemImage: "arrow.down") { move(.down) }
+                    .disabled(!deck.canMove(slideID, .down))
+                Button("Put Under the Slide Above", systemImage: "increase.indent") { move(.deeper) }
+                    .disabled(!deck.canMove(slideID, .deeper))
+                Button("Move Out a Level", systemImage: "decrease.indent") { move(.out) }
+                    .disabled(!deck.canMove(slideID, .out))
+            }
             Divider()
-            Button("Move Up", systemImage: "arrow.up") { move(.up) }
-                .disabled(!deck.canMove(slideID, .up))
-            Button("Move Down", systemImage: "arrow.down") { move(.down) }
-                .disabled(!deck.canMove(slideID, .down))
-            Button("Put Under the Slide Above", systemImage: "increase.indent") { move(.deeper) }
-                .disabled(!deck.canMove(slideID, .deeper))
-            Button("Move Out a Level", systemImage: "decrease.indent") { move(.out) }
-                .disabled(!deck.canMove(slideID, .out))
-            Divider()
-            // The slide stays in the library, and on the canvases it is on.
-            Button("Remove from Deck", systemImage: "minus.circle", action: remove)
+            // The slides stay in the library, and on the canvases they are on.
+            Button(chosen.count == 1 ? "Remove from Deck" : "Remove \(chosen.count) Slides from Deck", systemImage: "minus.circle", action: remove)
         }
     }
 }
@@ -824,10 +1029,6 @@ struct LibraryDeckRow: Identifiable, Equatable {
         }
     }
 
-    /// For each slide whose slides are listed right below it, the first of them.
-    static func firstUnder(_ visible: [LibraryDeckRow]) -> [String: String] {
-        zip(visible, visible.dropFirst()).reduce(into: [:]) { if $1.1.level > $1.0.level { $0[$1.0.id] = $1.1.id } }
-    }
 }
 
 /// The page of the slide shown, once it was read.
@@ -959,8 +1160,9 @@ enum LibraryDeckPictures {
 
 /// A slide's picture where its page will be drawn (deck-stage.html): as large
 /// as fits, in the middle, with the same corners.
-private struct LibraryDeckStagePicture: View {
+struct LibraryDeckStagePicture: View {
     let slide: Slide
+    var behind = Color(nsColor: .textBackgroundColor)
     /// The large picture, once read, and the slide it is of.
     @State private var read: (key: LibraryDeckCard.Key, image: NSImage)?
 
@@ -972,7 +1174,7 @@ private struct LibraryDeckStagePicture: View {
                 let scale = min(space.size.width / image.size.width, space.size.height / image.size.height)
                 let width = image.size.width * scale
                 // Over the slide before, which is still up.
-                Color(nsColor: .textBackgroundColor)
+                behind
                 Image(nsImage: image)
                     .resizable()
                     .interpolation(.high)
@@ -1105,24 +1307,40 @@ private struct LibraryDeckBookCover<Other: View>: View {
 
 struct LibraryDeckDrop: Equatable {
     enum Place { case before, under, after }
-    let rowID: String
+    /// Nil for the end of the deck.
+    let rowID: String?
     let place: Place
 }
 
 @MainActor
 enum LibraryDeckDrag {
-    /// The slide being dragged, which a row reads before the drop is made.
-    static var slideID: String?
-    /// The deck it is dragged in: only that deck's list moves it.
-    static var deckID: String?
-    /// It and the slides under it, which move with it: none is a place for it.
-    private(set) static var moving: Set<String> = []
+    /// Slides on their way, each with what is under it, and the deck they are from.
+    struct Slides: Equatable {
+        let entries: [LibraryDeck.Entry]
+        let deckID: String
+    }
 
-    static func provider(_ slideID: String, ofDeck deckID: String, with moving: [String] = []) -> NSItemProvider {
-        self.slideID = slideID
-        self.deckID = deckID
-        self.moving = Set(moving).union([slideID])
+    /// The ones picked up last, which a row reads before the drop is made.
+    private static var picked: Slides?
+
+    /// Slides are picked up, in a deck's list or off its stage.
+    static func begin(_ entries: [LibraryDeck.Entry], ofDeck deckID: String) {
+        picked = Slides(entries: entries, deckID: deckID)
         LibraryDeckDragScroll.follow()
+    }
+
+    /// The slides a drag carries; nil for any other drag.
+    static func slides(on pasteboard: NSPasteboard) -> Slides? {
+        if let picked, pasteboard.availableType(from: [.init(UTType.deckSlide.identifier)]) != nil { return picked }
+        guard case .slide(let id, let deckID)? = StudioItemDragPayload.destination(on: pasteboard, takesContent: false) else { return nil }
+        let slideID = id.lowercased()
+        if let picked, picked.deckID == deckID, picked.entries.contains(where: { $0.slideID == slideID }) { return picked }
+        return Slides(entries: [.init(slideID)], deckID: deckID)
+    }
+
+    /// The drag of `slideID`, picked up in the list with the rest of `entries`.
+    static func provider(_ slideID: String, ofDeck deckID: String, with entries: [LibraryDeck.Entry] = []) -> NSItemProvider {
+        begin(entries.isEmpty ? [.init(slideID)] : entries, ofDeck: deckID)
         let provider = NSItemProvider()
         provider.registerDataRepresentation(forTypeIdentifier: UTType.deckSlide.identifier, visibility: .ownProcess) { completion in
             completion(Data(slideID.utf8), nil)
@@ -1156,43 +1374,59 @@ private struct LibraryDeckDropMark: View {
     }
 }
 
-private struct LibraryDeckDropDelegate: DropDelegate {
+/// Where slides can be let go in a deck's list: behind a row, or behind the
+/// whole list, for its end.
+private struct LibraryDeckDropTarget: NSViewRepresentable {
     let deckID: String
-    let rowID: String
-    /// The first of its slides when they are listed right below it: a drop at
-    /// its foot goes before that one.
-    let firstUnder: String?
+    /// Nil for the end of the deck.
+    let rowID: String?
+    /// The height of the row's picture, at the foot of what this is behind: a
+    /// name may stand over it.
+    var height: CGFloat = 0
     let isAllowed: Bool
-    let height: CGFloat
     @Binding var drop: LibraryDeckDrop?
-    let move: (String, LibraryDeck.Place) -> Void
+    let move: (LibraryDeckDrag.Slides, LibraryDeckDrop) -> Void
 
-    func validateDrop(info: DropInfo) -> Bool {
-        isAllowed && LibraryDeckDrag.deckID == deckID && !LibraryDeckDrag.moving.contains(rowID) && info.hasItemsConforming(to: [.deckSlide])
+    func makeNSView(context: Context) -> StudioPaneInnerDropView {
+        let view = StudioPaneInnerDropView()
+        update(view, context: context)
+        return view
     }
 
-    func dropUpdated(info: DropInfo) -> DropProposal? {
-        let at = info.location.y / max(height, 1)
-        // Mostly between slides, as a drag in a list is for; its middle puts it under this one.
-        let place: LibraryDeckDrop.Place = at < 0.36 ? .before : at > 0.64 ? .after : .under
-        let next = LibraryDeckDrop(rowID: rowID, place: place)
-        if drop != next { drop = next }
-        return DropProposal(operation: .move)
-    }
+    func updateNSView(_ view: StudioPaneInnerDropView, context: Context) { update(view, context: context) }
 
-    func dropExited(info: DropInfo) {
-        if drop?.rowID == rowID { drop = nil }
-    }
-
-    func performDrop(info: DropInfo) -> Bool {
-        defer { drop = nil; LibraryDeckDrag.slideID = nil }
-        guard let slideID = LibraryDeckDrag.slideID, slideID != rowID, let place = drop?.place else { return false }
-        switch place {
-        case .before: move(slideID, .before(rowID))
-        case .under: move(slideID, .under(rowID))
-        case .after: move(slideID, firstUnder.map { .before($0) } ?? .after(rowID))
+    private func update(_ view: StudioPaneInnerDropView, context: Context) {
+        StudioKeptPaneTabs.apply(isShown: context.environment.studioPaneTabIsShown, to: view)
+        view.isActive = isAllowed
+        view.hover = { [weak view] sender, y in
+            guard let slides = LibraryDeckDrag.slides(on: sender.draggingPasteboard) else { return nil }
+            let isOwn = slides.deckID == deckID
+            guard let place = spot(at: y, in: view?.bounds.height ?? 0),
+                  !(isOwn && rowID.map { id in slides.entries.contains { $0.slideID == id } } == true) else {
+                if drop != nil { drop = nil }
+                return []
+            }
+            if drop != place { drop = place }
+            // Out of another deck it is added: it stays there too.
+            let mask = sender.draggingSourceOperationMask
+            let wanted: [NSDragOperation] = isOwn ? [.move, .copy] : [.copy, .move]
+            return wanted.first { mask.contains($0) } ?? .generic
         }
-        return true
+        view.leave = { if drop?.rowID == rowID { drop = nil } }
+        view.drop = { [weak view] sender, y in
+            guard let slides = LibraryDeckDrag.slides(on: sender.draggingPasteboard),
+                  let place = spot(at: y, in: view?.bounds.height ?? 0) else { return false }
+            StudioDragVisibility.shared.endSoon()
+            move(slides, place)
+            return true
+        }
+    }
+
+    private func spot(at y: CGFloat, in whole: CGFloat) -> LibraryDeckDrop? {
+        guard let rowID else { return LibraryDeckDrop(rowID: nil, place: .after) }
+        let at = (y - (whole - height)) / max(height, 1)
+        // Mostly between slides, as a drag in a list is for; its middle puts it under this one.
+        return LibraryDeckDrop(rowID: rowID, place: at < 0.36 ? .before : at > 0.64 ? .after : .under)
     }
 }
 
