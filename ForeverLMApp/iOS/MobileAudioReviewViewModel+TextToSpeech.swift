@@ -538,6 +538,9 @@ extension MobileAudioReviewViewModel {
             switch generation {
             case .failedAfterRetries, .networkUnavailable:
                 return true
+            case .rejected(_, let statusCode, _):
+                // Busy, or too slow this once: no verdict on the text.
+                return CloudArticleTTS.isRetryable(statusCode)
             default:
                 return false
             }
@@ -575,8 +578,10 @@ extension MobileAudioReviewViewModel {
             pendingTextToSpeechResumes[sourceID] = nil
             return false
         }
-        guard automaticTextToSpeechResumeCounts[sourceID, default: 0]
-                < Self.maximumAutomaticTextToSpeechResumes else {
+        let allowedResumes = isAudiobookChapterInHand(sourceID: sourceID)
+            ? Self.audiobookResumeDelays.count
+            : Self.maximumAutomaticTextToSpeechResumes
+        guard automaticTextToSpeechResumeCounts[sourceID, default: 0] < allowedResumes else {
             pendingTextToSpeechResumes[sourceID] = nil
             return false
         }
@@ -595,9 +600,10 @@ extension MobileAudioReviewViewModel {
     /// handover all end on their own, and an attempt spent before then is one
     /// the listener does not get back. When the app is suspended first, coming
     /// back to it calls this again.
-    func resumeTextToSpeechWhenConnected() {
+    func resumeTextToSpeechWhenConnected(after delay: TimeInterval = 0) {
         guard canGenerateNow else { return }
         Task { @MainActor [weak self] in
+            if delay > 0 { try? await Task.sleep(for: .seconds(delay)) }
             while !(await NetworkPathAvailability.shared.waitForPath(timeout: Self.resumeNetworkWait)) {
                 guard let self, self.canGenerateNow else { return }
             }

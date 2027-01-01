@@ -6,6 +6,7 @@ ForeverLM follows [semantic versioning](https://semver.org) against its public s
 
 ## Unreleased
 
+- **Audiobooks on the iPhone no longer stop with "Task Failed".** iOS ends a background task whose progress stands still for about half a minute, and one part of a chapter can take that long. The progress now keeps moving while a part is being made. When the speech service is busy or the connection drops, the book waits and tries again by itself, each time after a longer wait. A chapter the voice can't read, such as notes or references, no longer stops the chapters after it. If iOS closes the app, the book goes on from its finished parts the next time ForeverLM opens, or overnight while the phone charges on Wi-Fi.
 - **Slides take the place of Concepts everywhere.** What were sets of cards are decks under **Slides**, on the Mac, the iPhone and the iPad, with their order, their deeper slides and their review dates. Links to an old set or card open the slide it became. Prof's morning and the daily review take their slides from your decks. An assistant that is asked for a set of cards makes a deck.
 - **A book shows its audio icon as soon as one chapter has audio,** on the Mac, iPhone and iPad. It used to wait for every chapter, so an index or a notes chapter without audio kept it off a book you could listen to.
 - **The ForeverLM logo is on the opening screen of the iPhone and iPad app.** The screen shown while the app starts now names the logo itself instead of the app icon, which iOS may not draw there.

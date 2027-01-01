@@ -135,8 +135,10 @@ enum OpenAIRealtimeNarration {
     /// 2026-11-26), so a stray reading is first read again as it is, and a
     /// section that strays twice is read in halves, split at the sentence
     /// nearest the middle, each half read the same way and their audio joined
-    /// in order (raw PCM at one rate joins as it is). Every reading is
-    /// checked; nothing unchecked is ever played.
+    /// in order (raw PCM at one rate joins as it is). A smallest piece that
+    /// still strays plays its closest reading when that follows most of the
+    /// text (`isCloseEnough`). Every reading is checked; nothing unchecked is
+    /// ever played.
     static func faithfulAudio(
         model: String,
         voice: String,
@@ -144,16 +146,27 @@ enum OpenAIRealtimeNarration {
         apiKey: String,
         depth: Int = 0
     ) async throws -> Data {
+        var closest: (audio: Data, fidelity: Fidelity)?
         for _ in 0..<2 {
             let result = try await narrate(model: model, voice: voice, text: text, apiKey: apiKey)
             record(result.usage, model: model)
-            guard isFaithful(fidelity(text: text, transcript: result.transcript)) else { continue }
+            let heard = fidelity(text: text, transcript: result.transcript)
+            guard isFaithful(heard) else {
+                if !result.audio.isEmpty, heard.covered > (closest?.fidelity.covered ?? 0) {
+                    closest = (result.audio, heard)
+                }
+                continue
+            }
             guard !result.audio.isEmpty else {
                 throw Failure(status: 502, code: "upstream_error", message: "OpenAI sent no audio for this section.")
             }
             return result.audio
         }
         guard depth < maxSplitDepth, let halves = CloudArticleTTS.split(text) else {
+            // As small as it gets. Notes and references are full of
+            // abbreviations and addresses that are never said as they are
+            // spelled, and one such passage used to end its whole chapter.
+            if let closest, isCloseEnough(closest.fidelity) { return closest.audio }
             throw Failure(
                 status: 422,
                 code: notVerbatimCode,
@@ -441,6 +454,12 @@ enum OpenAIRealtimeNarration {
     static func isFaithful(_ fidelity: Fidelity) -> Bool {
         let short = fidelity.sourceWords < 20
         return fidelity.covered >= (short ? 0.7 : 0.85) && fidelity.added <= (short ? 0.4 : 0.2)
+    }
+
+    /// The looser bar for the smallest piece of a section that kept straying:
+    /// room for "pp." said as "pages", none for a summary or a skipped half.
+    static func isCloseEnough(_ fidelity: Fidelity) -> Bool {
+        fidelity.covered >= 0.65 && fidelity.added <= 0.4
     }
 }
 

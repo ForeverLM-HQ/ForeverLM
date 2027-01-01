@@ -353,6 +353,25 @@ struct MobileAudiobookPlan: Identifiable, Equatable {
     }
 }
 
+/// A book whose audio was still being made, kept on the phone so that the book
+/// goes on after iOS has closed the app.
+struct MobileUnfinishedAudiobook: Codable, Equatable {
+    let bookID: String
+    /// The model its price was agreed for. On another one it is not resumed.
+    let modelID: String
+
+    static func load() -> [MobileUnfinishedAudiobook] {
+        Preferences.value(Prefs.Mobile.unfinishedAudiobooks)
+            .flatMap { try? JSONDecoder().decode([MobileUnfinishedAudiobook].self, from: $0) } ?? []
+    }
+
+    static func save(_ books: [MobileUnfinishedAudiobook]) {
+        var data: Data?
+        if !books.isEmpty { data = try? JSONEncoder().encode(books) }
+        Preferences.set(data, for: Prefs.Mobile.unfinishedAudiobooks)
+    }
+}
+
 /// A whole book's audio being generated, chapter after chapter.
 struct MobileAudiobookGeneration: Equatable {
     let runID: UUID
@@ -371,6 +390,8 @@ struct MobileAudiobookGeneration: Equatable {
     var isHidden = false
     /// Chapters this run could not narrate, left for the report at its end.
     var setAsideChapterIDs: [String] = []
+    /// The speech model the book was priced and started on.
+    var modelID = ""
 
     var fractionCompleted: Double {
         fractionCompleted(chapter: nil)
@@ -443,8 +464,8 @@ struct MobileAudiobookGeneration: Equatable {
     var statusLabel: String {
         var parts = ["\(readyChapters) of \(totalChapters) \(totalChapters == 1 ? "chapter" : "chapters")"]
         if isWaitingToResume {
-            // On screen the network is the only thing left to wait for.
-            parts.insert("Waiting for a connection", at: 0)
+            // For a network, or for a speech service that is busy.
+            parts.insert("Waiting to try again", at: 0)
         } else if let currentChapterTitle,
                   currentChapterTitle.caseInsensitiveCompare(title) != .orderedSame {
             parts.append(currentChapterTitle)
