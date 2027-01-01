@@ -437,7 +437,7 @@ struct SettingsAutomaticUpdatesToggle: View {
                 .labelsHidden()
                 .accessibilityIdentifier("settings.general.automaticUpdates")
         }
-        .help("Installs new versions and restarts ForeverLM while you're away from your Mac. When off, click Update to install them.")
+        .help("Installs new versions and restarts ForeverLM while you're away or busy in another app. When off, click Update to install them.")
     }
 }
 
