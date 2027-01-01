@@ -557,10 +557,22 @@ struct LibraryDeckPage: View {
                 .contentShape(Rectangle())
                 .onTapGesture { click(row.id, in: visible) }
                 .accessibilityElement()
-                .accessibilityLabel(row.slide.title)
+                .accessibilityLabel("Slide \(row.number), \(row.slide.title)")
                 .accessibilityAddTraits(isChosen ? [.isButton, .isSelected] : .isButton)
                 .accessibilityAction { show(row.id) }
             .contextMenu { slideMenu(row.id, of: chosen) }
+        }
+        // At the top of the thumbnail, over the chevron's column.
+        .overlay(alignment: .topLeading) {
+            Text("\(row.number)")
+                .font(.system(size: 10, weight: isChosen ? .semibold : .regular).monospacedDigit())
+                .foregroundStyle(isChosen ? .primary : .secondary)
+                .lineLimit(1)
+                .minimumScaleFactor(0.6)
+                .padding(.trailing, 4)
+                .frame(width: Self.foldWidth, alignment: .trailing)
+                .allowsHitTesting(false)
+                .accessibilityHidden(true)
         }
         .padding(.leading, Self.indent(level: indent))
         .padding(.vertical, Self.rowPadding)
@@ -1131,12 +1143,15 @@ struct LibraryDeckRow: Identifiable, Equatable {
     let slide: Slide
     let level: Int
     let holdsSlides: Bool
+    /// Its place in the whole deck, from 1, the slides of folded sections counted.
+    let number: Int
 
     static func rows(_ slides: [(slide: Slide, level: Int)]) -> [LibraryDeckRow] {
         slides.enumerated().map { offset, entry in
             LibraryDeckRow(
                 id: entry.slide.id.lowercased(), slide: entry.slide, level: entry.level,
-                holdsSlides: offset + 1 < slides.count && slides[offset + 1].level > entry.level
+                holdsSlides: offset + 1 < slides.count && slides[offset + 1].level > entry.level,
+                number: offset + 1
             )
         }
     }
