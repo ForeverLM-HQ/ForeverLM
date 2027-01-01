@@ -15,6 +15,10 @@ extension Prefs {
         /// the library (`SubstackPublications`). Learned on the Mac; the iPhone
         /// reads it to list the same articles under Substack.
         static let substackDomains = AccountKey<[String]?>("sources.substackDomains")
+        /// The Substack profile whose public likes come in; none until someone
+        /// names it (`SubstackLikes`).
+        static let substackLikesProfile = AccountKey<String?>("sources.substackLikesProfile")
+        static let substackLikesReadThrough = DeviceKey<Double?>("sources.substackLikes.readThrough", reason: "how far this Mac has read the profile's likes; another Mac finds the same sources already there")
         static let substackDomainsLastRead = DeviceKey<[String]?>("sources.substackDomains.lastRead", reason: "what the iPhone last read of sources.substackDomains, so the lists are right before iCloud answers")
         static let substackOtherDomains = DeviceKey<[String]?>("sources.substackOtherDomains", reason: "the sites this Mac asked that are not Substack's, so each is asked once; another Mac asking again costs one page")
         /// Whether a model reads the references the free pass left without a link
@@ -55,6 +59,8 @@ extension Prefs {
             applePodcastDiscoveryScope.erased,
             youtubeFallbackShows.erased,
             substackDomains.erased,
+            substackLikesProfile.erased,
+            substackLikesReadThrough.erased,
             substackDomainsLastRead.erased,
             substackOtherDomains.erased,
             paperReferenceModelReading.erased,

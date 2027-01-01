@@ -89,6 +89,8 @@ struct StudioSidebar: View, Equatable {
     /// The source type whose hidden shows, groups and sources hang in a
     /// popover from its tab, opened by the tab's Show Hidden menu item.
     @State var hiddenItemsPopoverTab: StudioSidebarTab?
+    @State var showSubstackLikesAlert = false
+    @State var substackLikesProfileText = ""
     /// The source an open is under way for, so a click and the row's own
     /// gesture answering the same press start one open, not two.
     @State var pendingSidebarOpenSourceID: String?

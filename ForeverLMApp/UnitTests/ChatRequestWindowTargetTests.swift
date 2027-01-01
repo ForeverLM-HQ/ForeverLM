@@ -69,7 +69,7 @@ struct EventPluginSyncTests {
         let sixMinutesAgo = Dictionary(
             uniqueKeysWithValues: Plugin.allCases.map { ($0, now.addingTimeInterval(-6 * 60)) }
         )
-        #expect(due(nil, sixMinutesAgo, now: now) == Set(Plugin.allCases))
+        #expect(due(nil, sixMinutesAgo, now: now) == Set(Plugin.allCases).subtracting([.substackLikes]))
     }
 
     @Test("An activation followed by opening the X tab is one X sync, not two")

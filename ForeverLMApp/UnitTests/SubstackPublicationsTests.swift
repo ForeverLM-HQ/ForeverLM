@@ -44,4 +44,29 @@ struct SubstackPublicationsTests {
         #expect(note.archiveHTML.contains("<a href=\"https://example.org/a\">https://example.org/a</a>."))
         #expect(!note.archiveHTML.contains("The feed around it"))
     }
+
+    private static let page = #"""
+    {"items":[
+      {"context":{"type":"note_like","timestamp":"2026-05-03T10:00:00.500Z"},"comment":{"id":42,"type":"feed","handle":"zaraholt","body":"A short thought"}},
+      {"context":{"type":"post_like","timestamp":"2026-05-02T10:00:00.000Z"},"post":{"canonical_url":"https://example.org/p/a-post","title":"A Post"}},
+      {"context":{"type":"post_like","timestamp":"2026-04-01T10:00:00.000Z"},"post":{"canonical_url":"https://example.org/p/old","title":"Old"}}
+    ],"nextCursor":"more"}
+    """#
+
+    @Test("Likes stop at the last one read, and name articles and short posts")
+    func likes() async throws {
+        let since = try #require(ISO8601DateFormatter().date(from: "2026-05-01T00:00:00Z"))
+        let likes = try await SubstackLikes.fetch(handle: "zaraholt", since: since) { url in
+            (Data((url.path.hasSuffix("public_profile") ? #"{"id":7}"# : Self.page).utf8), 200)
+        }
+        #expect(likes.map(\.address) == ["https://substack.com/@zaraholt/note/c-42", "https://example.org/p/a-post"])
+        #expect(likes.map(\.title) == ["@zaraholt: A short thought", "A Post"])
+    }
+
+    @Test("A page that no longer reads as likes is an error, not an empty list")
+    func changedLikes() {
+        #expect(throws: SubstackLikes.Failure.changed) { try SubstackLikes.parse(Data(#"{"items":[{"kind":"x"}]}"#.utf8)) }
+        #expect(SubstackLikes.handle(from: "https://substack.com/@ZaraHolt/likes") == "zaraholt")
+        #expect(SubstackLikes.handle(from: "zara holt") == nil)
+    }
 }

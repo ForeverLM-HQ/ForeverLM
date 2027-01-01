@@ -1855,6 +1855,18 @@
       "synced": false
     },
     {
+      "name": "sources.substackLikes.readThrough",
+      "reason": "how far this Mac has read the profile's likes; another Mac finds the same sources already there",
+      "scope": "device",
+      "synced": false
+    },
+    {
+      "name": "sources.substackLikesProfile",
+      "scope": "account",
+      "synced": true,
+      "traits": []
+    },
+    {
       "name": "sources.substackOtherDomains",
       "reason": "the sites this Mac asked that are not Substack's, so each is asked once; another Mac asking again costs one page",
       "scope": "device",
