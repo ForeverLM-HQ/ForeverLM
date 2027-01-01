@@ -102,6 +102,8 @@ struct KnowledgeMapAddResults: View {
     @Environment(StudioWindowState.self) private var windowState: StudioWindowState?
 
     let listing: KnowledgeMapAddSearch.Listing
+    /// What was typed, so a slide's row can show where it says it.
+    let query: String
     /// The index into `listing.rows` ↵ takes.
     let highlighted: Int
     /// `knowledgeMap.addBox` or `knowledgeMap.find`: what the rows' ids start with.
@@ -123,7 +125,7 @@ struct KnowledgeMapAddResults: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 2) {
                     if listing.nothingMatched {
-                        Text("Nothing in your library is called that")
+                        Text("Nothing found here or in your library")
                             .zoomedSystemFont(size: 11.5)
                             .foregroundStyle(.secondary)
                             .padding(.horizontal, 8)
@@ -144,6 +146,16 @@ struct KnowledgeMapAddResults: View {
                             resultRow(row, isHighlighted: rows.firstIndex(of: row) == highlighted)
                                 .id(row.id)
                         }
+                    }
+                    if !query.isEmpty, map.unreadSlides > 0 {
+                        Text(map.unreadSlides == 1
+                            ? "Still reading the words on 1 slide"
+                            : "Still reading the words on \(map.unreadSlides) slides")
+                            .zoomedSystemFont(size: 11)
+                            .foregroundStyle(.secondary)
+                            .padding(.horizontal, 8)
+                            .padding(.vertical, 6)
+                            .textSelection(.disabled)
                     }
                 }
                 .padding(6)
@@ -182,6 +194,10 @@ struct KnowledgeMapAddResults: View {
     @ViewBuilder
     private func content(of row: KnowledgeMapAddSearch.Row) -> some View {
         switch row {
+        case .show(let ref) where map.nodesByRef[ref]?.slide == true:
+            if let node = map.nodesByRef[ref] {
+                KnowledgeMapSlideRowLabel(node: node, map: map, query: query)
+            }
         case .place(let ref), .show(let ref):
             if let node = map.nodesByRef[ref] {
                 KnowledgeMapCardRowLabel(node: node, map: map)
@@ -243,12 +259,14 @@ struct KnowledgeMapFindDropdown: View {
     static let width: CGFloat = 340
 
     let listing: KnowledgeMapAddSearch.Listing
+    let query: String
     let highlighted: Int
     let onTake: (KnowledgeMapAddSearch.Row) -> Void
 
     var body: some View {
         KnowledgeMapAddResults(
             listing: listing,
+            query: query,
             highlighted: highlighted,
             identifierPrefix: "knowledgeMap.find",
             maximumHeight: KnowledgeMapAddBox.resultsMaximumHeight,
@@ -377,6 +395,7 @@ struct KnowledgeMapAddBox: View {
                     Divider().opacity(0.5)
                     KnowledgeMapAddResults(
                         listing: listing,
+                        query: query,
                         highlighted: highlighted,
                         identifierPrefix: "knowledgeMap.addBox",
                         maximumHeight: Self.resultsMaximumHeight,

@@ -413,12 +413,27 @@ final class KnowledgeMapModel {
 
     /// What the add box and the find field search, lower-cased once per change
     /// of the cards rather than on every keystroke.
-    @ObservationIgnored private var cachedAddSearchIndex: (revision: Int, index: KnowledgeMapAddSearch.Index)?
+    @ObservationIgnored private var cachedAddSearchIndex: (revision: Int, words: Int, index: KnowledgeMapAddSearch.Index)?
+
+    /// What is printed on the slides of this canvas and said over them, by ref
+    /// (`StudioViewModel.readSlideWordsSoon`), and how many pictures of slides
+    /// are still to be read.
+    @ObservationIgnored private(set) var slideWords: [String: KnowledgeMapSlideWords] = [:]
+    private(set) var slideWordsRevision = 0
+    private(set) var unreadSlides = 0
+    @ObservationIgnored var slideWordsTask: Task<Void, Never>?
+
+    func setSlideWords(_ words: [String: KnowledgeMapSlideWords], unread: Int) {
+        if unreadSlides != unread { unreadSlides = unread }
+        guard slideWords != words else { return }
+        slideWords = words
+        slideWordsRevision &+= 1
+    }
 
     var addSearchIndex: KnowledgeMapAddSearch.Index {
-        if let cached = cachedAddSearchIndex, cached.revision == contentRevision { return cached.index }
-        let index = KnowledgeMapAddSearch.Index(content: content)
-        cachedAddSearchIndex = (contentRevision, index)
+        if let cached = cachedAddSearchIndex, cached.revision == contentRevision, cached.words == slideWordsRevision { return cached.index }
+        let index = KnowledgeMapAddSearch.Index(content: content, slides: slideWords)
+        cachedAddSearchIndex = (contentRevision, slideWordsRevision, index)
         return index
     }
 
@@ -2374,6 +2389,15 @@ final class KnowledgeMapModel {
     /// The region a placed card sits in: the smallest one holding its centre.
     func regionID(containing ref: String) -> String? {
         standing.home(of: ref)
+    }
+
+    /// The name of the nearest region with one around a placed card: for a
+    /// slide under another, the region its stack stands in.
+    func namedRegion(around ref: String) -> String? {
+        guard let id = regionID(containing: ref) else { return nil }
+        return ([id] + Array(layout.regionPath(of: id, standing).reversed())).lazy
+            .compactMap { self.layout.regions[$0]?.name.trimmingCharacters(in: .whitespacesAndNewlines) }
+            .first { !$0.isEmpty }
     }
 }
 

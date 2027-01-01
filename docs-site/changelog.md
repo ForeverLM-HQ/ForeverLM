@@ -6,6 +6,7 @@ ForeverLM follows [semantic versioning](https://semver.org) against its public s
 
 ## Unreleased
 
+- **Search the words on a canvas's slides.** The find field at the top right of a canvas (**⌘F**) found a slide by its title only. It now also searches everything printed on the slides, pictures of slides too, their speaker notes and the names of their sources, inside folded stacks as well. Each result shows the slide, the line with your words and the region it is in. Press **Return** to go to the first one and again for the next, or use the arrows in the field. Pictures are read on your Mac, once, the first time you open the canvas; the list says while some are still being read.
 - **On the iPhone and iPad, a deck with speaker notes opens with them showing** under the slide.
 - **The ForeverLM logo is on the opening screen of the iPhone and iPad app.** The screen shown while the app starts now names the logo itself instead of the app icon, which iOS may not draw there.
 - **On the iPhone, buttons stay visible under a red screen filter.** With the red Color Filter some people read with at night, blue and green buttons went black on a dark screen. The player's controls are now white on dark and black on light, the app's blue is a pale blue in Dark Mode, and main buttons carry dark text on it. Marks for done, warnings and recording changed shade the same way.
