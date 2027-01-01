@@ -1037,6 +1037,9 @@ extension StudioViewModel {
         if SubstackPublications.isNote(url) { return nil }
         switch SourceService.notTheArticle(pageText: text) {
         case .httpError?: return "a \"not found\" page"
+        // An episode or a subscribers' post on Substack is kept as the little
+        // its page shows (`SubstackPreview`).
+        case .some where SubstackPublications.isSubstackAddress(url): return nil
         case .some: return "too short to be an article"
         case nil: return nil
         }

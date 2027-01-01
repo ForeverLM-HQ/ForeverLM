@@ -2941,7 +2941,7 @@ Everything you save from Substack has a place of its own: **Substack** in the Li
 
 A newsletter on its own web address counts too. Your Mac looks at such a site once to see whether Substack runs it, and your other devices follow. Your AI assistant can correct the list of those sites (`sources.substack_domains`).
 
-To save a Note, add its link (`substack.com/@name/note/…`) as you would an article. ForeverLM keeps the Note's own words and its author, without the feed around it. Newsletters you subscribe to are not imported.
+To save a Note, add its link (`substack.com/@name/note/…`) as you would an article. ForeverLM keeps the Note's own words and its author, without the feed around it. A podcast episode, a video or a post for paying subscribers often has little or no text of its own: ForeverLM keeps its title, its summary and the words the page shows, and says when the rest is for paid subscribers. If you subscribe, sign in to Substack in ForeverLM and choose **Refresh from Website** for the full text. Newsletters you subscribe to are not imported.
 
 **Your likes:** on the Mac, right-click the **Substack** tab and choose **Import My Likes…**, then type your profile's name. The articles and Notes your public profile likes come in, from the last 30 days on, and new likes follow about once an hour while you use ForeverLM. The same menu checks at once or stops it. This is off until you turn it on: Substack has no official way for an app to read likes and its terms don't allow automatic reading, so it can stop working at any time.
 
@@ -7313,6 +7313,8 @@ ForeverLM follows [semantic versioning](https://semver.org) against its public s
 
 ## Unreleased
 
+- **Substack episodes and subscriber-only posts no longer show an error.** A podcast episode or paid post with almost no public text said "The page had no article text to read" in red. It is now kept with its title, its summary and the words its page shows, and a line saying the rest is for paid subscribers. The ones already in your library are read again by themselves.
+- **Short Substack posts saved before 1.7.64 lose the feed around them.** Their title and author were corrected, but the old text stayed because the post itself is shorter. One you highlighted keeps its text.
 - **Back still works after an update or a restart.** The arrow in the Reader goes back to the paper you came from, and the arrows at the top of the window to the places before, where they used to have forgotten both. Back from a link you followed inside a PDF is kept too.
 - **Hide the text on any Library tab and keep its icon.** Right-click **Podcasts**, **Recent** or any other tab and choose **Hide Podcasts Text**; the name still shows when you point at it. The same menu brings it back.
 - **Your Substack likes can come in by themselves.** On the Mac, right-click the **Substack** tab, choose **Import My Likes…** and type your profile's name: the articles and Notes it likes are added, from the last 30 days on, and new ones about once an hour while you use ForeverLM. It is off until you turn it on. Substack has no official way to do this and its terms don't allow automatic reading, so it can stop working.

@@ -158,6 +158,20 @@ extension StudioViewModel {
         return .replace
     }
 
+    /// Whether a capture is a short Substack post read from the page's own
+    /// record (`SubstackNote`), which names it `@handle: …` where the feed page
+    /// is named `Name (@handle): …`, and the saved text is that feed page.
+    nonisolated static func isSubstackNoteOverItsFeed(pageTitle: String?, url: String, savedText: String?) -> Bool {
+        SubstackPublications.isNote(url) && pageTitle?.hasPrefix("@") == true
+            && holdsSubstackFeed(savedText ?? "")
+    }
+
+    /// Whether nobody has marked this source. Marks that could not be read
+    /// count as there.
+    func hasNoMarks(_ sourceID: String) async -> Bool {
+        (try? await storage.sourceHighlights(sourceID: sourceID))?.isEmpty == true
+    }
+
     /// The Refresh from Website menu item and its
     /// `foreverlm://source/<id>?action=refresh-from-website` link.
     func refreshArticleFromWebsite(_ articleId: String) async {
@@ -226,6 +240,13 @@ extension StudioViewModel {
             await sourceService.discardStagedArticleRefresh(capture)
             return .failed(.savedCopy, reason: error.localizedDescription)
         }
+        // The one capture that may be shorter: a short Substack post, over the
+        // feed page it was once saved with. A mark keeps the saved text.
+        let replacesFeed = Self.isSubstackNoteOverItsFeed(
+            pageTitle: capture.article.pageTitle, url: initial.url, savedText: saved.text
+        )
+        let mayShorten: Bool
+        if replacesFeed { mayShorten = await hasNoMarks(articleId) } else { mayShorten = false }
         switch Self.articleWebsiteRefreshDecision(
             saved: saved,
             refreshedRaw: prepared.raw,
@@ -234,6 +255,8 @@ extension StudioViewModel {
         case .unchanged:
             await sourceService.discardStagedArticleRefresh(capture)
             return .unchanged(words: prepared.wordCount)
+        case .shorterThanSavedCopy where mayShorten:
+            break
         case .shorterThanSavedCopy(let savedWords, let refreshedWords):
             await sourceService.discardStagedArticleRefresh(capture)
             return .keptSavedCopy(savedWords: savedWords, fetchedWords: refreshedWords)

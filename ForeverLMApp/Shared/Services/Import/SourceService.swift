@@ -1298,10 +1298,24 @@ actor SourceService {
         )
 
         let plainText = extractTextFromHTML(readableHTML)
-        guard !plainText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
-            throw SourceError.insufficientContent
+        if let refusal = Self.notTheArticle(pageText: plainText) {
+            guard let preview = Self.substackPreview(refusal, pageText: plainText, html: decodedHTML, url: cacheKey) else {
+                throw refusal
+            }
+            let document = preview.archiveHTML
+            let localPath = writeArchive
+                ? await archiveHTMLToDisk(rawHTML: document, sourceId: sourceId, baseURL: url)
+                : nil
+            let previewText = extractTextFromHTML(document)
+            cache[cacheKey] = previewText
+            return ArchivedArticle(
+                plainText: previewText,
+                localHTMLPath: localPath,
+                pageTitle: preview.title,
+                pageAuthor: preview.authorName,
+                titleEvidence: pageMetadata?.titleEvidence
+            )
         }
-        if let refusal = Self.notTheArticle(pageText: plainText) { throw refusal }
 
         // Best-effort archival: clean HTML, download images, save to disk
         let localPath = writeArchive
@@ -1500,10 +1514,12 @@ actor SourceService {
         // A page that now answers with a consent wall or an error shell would
         // otherwise replace a good archive with nothing.
         let pageText = extractTextFromHTML(readableHTML)
-        guard !pageText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
-            throw SourceError.insufficientContent
+        if let refusal = Self.notTheArticle(pageText: pageText) {
+            guard let preview = Self.substackPreview(refusal, pageText: pageText, html: decodedHTML, url: urlString) else {
+                throw refusal
+            }
+            return await archiveHTMLToDisk(rawHTML: preview.archiveHTML, sourceId: sourceId, baseURL: url)
         }
-        if let refusal = Self.notTheArticle(pageText: pageText) { throw refusal }
         if SourceDiscovery.isSecurityVerificationContent(text: pageText, title: pageMetadata?.title ?? "", url: url.absoluteString) {
             throw SourceError.accessDenied
         }
@@ -1659,6 +1675,15 @@ actor SourceService {
         if words.count < minimumArticleWordCount { return isErrorPage(text) ? .httpError(404) : .insufficientContent }
         if words.count < 120, isErrorPage(text) { return .httpError(404) }
         return nil
+    }
+
+    /// A Substack post refused only for having too few words, as the page shows
+    /// it: an episode, or a post for paying subscribers. Nil for anything else.
+    nonisolated static func substackPreview(
+        _ refusal: SourceError, pageText: String, html: String, url: String
+    ) -> SubstackPreview? {
+        guard refusal == .insufficientContent, !SubstackAppLink.isReaderShell(pageText) else { return nil }
+        return SubstackPreview.parse(html: html, url: url)
     }
 
     /// Whether the opening of a short page is a "not found" page: "404",

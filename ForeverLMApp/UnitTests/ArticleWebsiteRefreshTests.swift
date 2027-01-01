@@ -222,11 +222,12 @@ private func makeRefreshViewModel() -> (StudioViewModel, URL) {
 @MainActor
 private func seedReadyArticle(
     text: String,
+    url: String? = nil,
     paywalledWithError: Bool = false,
     in vm: StudioViewModel
 ) async throws -> StudioArticle {
     var article = StudioArticle(
-        url: "https://example.com/essays/\(UUID().uuidString)",
+        url: url ?? "https://example.com/essays/\(UUID().uuidString)",
         title: "The Essay",
         sourceType: .article
     )
@@ -304,6 +305,39 @@ struct ArticleWebsiteRefreshRunTests {
         #expect(outcome == .keptSavedCopy(savedWords: 40, fetchedWords: 10))
         #expect(try await vm.storage.savedArticleCopy(article.id) == before)
         #expect(vm.articles.first?.content == saved)
+    }
+
+    @Test("A short Substack post replaces the feed page it was saved with, and nothing else longer")
+    func substackNoteReplacesItsFeed() async throws {
+        let (vm, root) = makeRefreshViewModel()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let note = "https://substack.com/@zaraholt/note/c-"
+        let feed = "Start your Substack\nLearn more\n#### Great discussions\n" + words(40)
+        let work = standInWork(page: words(10), pageTitle: "@zaraholt: word1", calls: StepCalls())
+
+        let saved = try await seedReadyArticle(text: feed, url: note + "1", in: vm)
+        guard case .refreshed = await vm.refreshArticleFromWebsiteOutcome(saved.id, work: work) else {
+            Issue.record("The feed page was kept"); return
+        }
+        #expect(try await vm.storage.savedArticleCopy(saved.id).text == words(10))
+
+        // A longer text that is not the feed, one the learner marked, and the
+        // feed's words in an article that is no short post are all kept.
+        let other = try await seedReadyArticle(text: words(40), url: note + "2", in: vm)
+        let marked = try await seedReadyArticle(text: feed, url: note + "3", in: vm)
+        try await vm.storage.saveSourceHighlight(SourceHighlight(
+            id: UUID().uuidString, sourceID: marked.id, quote: "word3", note: "", color: .yellow,
+            anchor: ReaderTextAnchor(exact: "word3"),
+            createdAt: Date(), updatedAt: Date()
+        ))
+        let article = try await seedReadyArticle(text: feed, in: vm)
+        for kept in [other, marked, article] {
+            let before = try await vm.storage.savedArticleCopy(kept.id)
+            guard case .keptSavedCopy = await vm.refreshArticleFromWebsiteOutcome(kept.id, work: work) else {
+                Issue.record("\(kept.url) was shortened"); continue
+            }
+            #expect(try await vm.storage.savedArticleCopy(kept.id) == before)
+        }
     }
 
     @Test("A failed cleanup leaves the saved article's text and state as they were")
