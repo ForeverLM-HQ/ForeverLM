@@ -223,21 +223,8 @@ enum TeachBack {
     /// A book's pages that are not its content: the list never offers
     /// "Index" or "Copyright Page" to explain.
     static func isFrontOrBackMatter(_ title: String) -> Bool {
-        let plain = title
-            .trimmingCharacters(in: .whitespacesAndNewlines)
-            .lowercased()
-            .trimmingCharacters(in: CharacterSet(charactersIn: ".:"))
-        return frontAndBackMatter.contains(plain)
+        BookMatter.isFrontOrBackMatter(title)
     }
-
-    private static let frontAndBackMatter: Set<String> = [
-        "index", "contents", "table of contents", "copyright", "copyright page",
-        "dedication", "bibliography", "references", "notes", "endnotes",
-        "glossary", "acknowledgements", "acknowledgments", "list of illustrations",
-        "list of figures", "list of tables", "title page", "half title",
-        "cover", "about the author", "also by", "further reading", "permissions",
-        "credits", "praise", "epigraph", "abbreviations",
-    ]
 
     /// How long, as the list says it: "40 min", "4 h 17 min".
     static func recentDuration(minutes: Int) -> String {

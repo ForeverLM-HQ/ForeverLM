@@ -404,9 +404,11 @@ struct StudioListeningSessionHost: View {
         }
         let chapters = vm.bookChapterArticlesInOrder(for: group)
         guard speech.consumeFinishedListening(articleID: sourceID),
-              let index = chapters.firstIndex(where: { $0.id == sourceID }),
-              index + 1 < chapters.endIndex else { return }
-        let next = chapters[index + 1]
+              let index = chapters.firstIndex(where: { $0.id == sourceID }) else { return }
+        // Into the audiobook's next chapter, never into the notes or the
+        // index, which would be made and paid for.
+        let audiobook = Set(ArticleSpeechContent.audiobookChapters(chapters).map(\.id))
+        guard let next = chapters[(index + 1)...].first(where: { audiobook.contains($0.id) }) else { return }
         let followsVisibleReader = vm.selectedArticleId == sourceID
         Task {
             if followsVisibleReader {

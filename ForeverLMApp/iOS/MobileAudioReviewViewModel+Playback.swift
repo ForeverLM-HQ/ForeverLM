@@ -300,7 +300,10 @@ extension MobileAudioReviewViewModel {
         let chapters = bookChapters(bookID: parentGroup)
         guard let index = chapters.firstIndex(where: { $0.id == sourceID }),
               chapters.indices.contains(index + 1) else { return nil }
-        return chapters[index + 1]
+        // Listening runs on into the audiobook's next chapter, never into the
+        // notes or the index, which would be made and paid for.
+        let audiobook = Set(audiobookChapters(bookID: parentGroup).map(\.id))
+        return chapters[(index + 1)...].first { audiobook.contains($0.id) }
     }
 
     func prepareNextBookChapter(after sourceID: String) async {

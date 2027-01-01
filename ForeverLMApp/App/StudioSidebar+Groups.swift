@@ -169,8 +169,8 @@ extension StudioSidebar {
                 }
             } else if sidebar.sidebarTab == .books {
                 BookAudiobookBadge(
-                    chapterIDs: vm.bookChapterArticlesInOrder(for: groupName)
-                        .filter(ArticleSpeechContent.canAttemptRead)
+                    chapterIDs: ArticleSpeechContent
+                        .audiobookChapters(vm.bookChapterArticlesInOrder(for: groupName))
                         .map(\.id),
                     isRowHovered: countRevealed
                 )
@@ -358,8 +358,8 @@ extension StudioSidebar {
             }
             // The row's play button, which shows under the pointer.
             Button {
-                let chapters = vm.bookChapterArticlesInOrder(for: groupName)
-                    .filter(ArticleSpeechContent.canAttemptRead)
+                let chapters = ArticleSpeechContent
+                    .audiobookChapters(vm.bookChapterArticlesInOrder(for: groupName))
                     .map(\.id)
                 Task { await BookListeningButton.listen(to: chapters, vm: vm) }
             } label: {

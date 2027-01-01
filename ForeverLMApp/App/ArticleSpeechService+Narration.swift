@@ -281,8 +281,8 @@ extension ArticleSpeechService {
         guard article.sourceType == .book,
               let groupID = article.parentGroup,
               let scope = bookScopeProvider?(groupID) else { return nil }
-        let others = scope.chapters
-            .filter { $0.id != article.id && ArticleSpeechContent.canAttemptRead($0) }
+        let others = ArticleSpeechContent.audiobookChapters(scope.chapters)
+            .filter { $0.id != article.id }
         guard !others.isEmpty else { return nil }
         let chapterIDs = others.map(\.id)
         let wordCounts = Dictionary(
