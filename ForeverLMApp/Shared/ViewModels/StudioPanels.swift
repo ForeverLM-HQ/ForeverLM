@@ -243,7 +243,7 @@ struct StudioCenterTabGroups: Equatable {
         /// and the tests that check a layout against a freshly built expected
         /// value. An identity inside `==` would make two identical arrangements
         /// compare unequal and defeat all three.
-        let id = UUID()
+        fileprivate(set) var id = UUID()
         var tabs: [StudioCenterTab]
         var activeTab: StudioCenterTab {
             // What a pane stops showing stays one of its tabs: opening
@@ -577,6 +577,11 @@ struct StudioCenterTabGroups: Equatable {
     /// back what they showed too (`StudioWindowContent.layout`).
     var restartRepresentation: [String] { representation(leavingOut: StudioCenterTab.tabsNotRestarted) }
 
+    /// The panes `restartRepresentation` holds: one with nothing to open again is left out.
+    var restartedGroups: [Group] {
+        groups.filter { !$0.tabs.allSatisfy(StudioCenterTab.tabsNotRestarted.contains) }
+    }
+
     private func representation(leavingOut left: Set<StudioCenterTab>) -> [String] {
         groups.compactMap { group in
             // A dragged comparison chat is transient. Persisting its slot
@@ -593,6 +598,14 @@ struct StudioCenterTabGroups: Equatable {
                 }
                 .joined(separator: "|")
         }
+    }
+
+    /// The same panes under the identities `ids`, in order, when there is one for each.
+    func identified(by ids: [UUID]) -> StudioCenterTabGroups {
+        guard ids.count == groups.count else { return self }
+        var layout = self
+        for (index, id) in ids.enumerated() { layout.groups[index].id = id }
+        return layout
     }
 
     /// What a saved layout called the Notebooks home before it went.
@@ -634,7 +647,7 @@ struct StudioCenterTabGroups: Equatable {
 /// chosen to save it. It is presentation state, not a library record: keeping
 /// it out of `StudioViewModel.articles` prevents a click from masquerading as
 /// persistence or appearing in Sources before the explicit Add action succeeds.
-struct StudioExternalReaderPage: Equatable, Identifiable {
+struct StudioExternalReaderPage: Codable, Equatable, Identifiable {
     let url: URL
     let title: String
 
@@ -1300,7 +1313,7 @@ final class StudioWindowState: Identifiable {
     private static let viewMarkLimit = 200
 
     func noteViewMark(_ key: String, _ value: String?) {
-        if viewMarks.count >= Self.viewMarkLimit, viewMarks[key] == nil { viewMarks.removeAll() }
+        if value != nil, viewMarks.count >= Self.viewMarkLimit, viewMarks[key] == nil { viewMarks.removeAll() }
         viewMarks[key] = value
     }
 
@@ -1368,6 +1381,12 @@ final class StudioWindowState: Identifiable {
     /// What each side reader showed before, for its own ‹.
     private(set) var sideReaderBackSources: [UUID: [String]] = [:]
 
+    /// A side reader after a restart: its source, and those behind it.
+    func resumeSideReader(inPane pane: UUID, source: String?, back: [String]) {
+        sideReaderSources[pane] = source
+        sideReaderBackSources[pane] = source == nil || back.isEmpty ? nil : back
+    }
+
     /// A side reader's ‹: the source it showed before, or false for none.
     @discardableResult
     func navigateSideReaderBack(inPane pane: UUID, where isAvailable: (String) -> Bool) -> Bool {
@@ -1433,6 +1452,9 @@ final class StudioWindowState: Identifiable {
     /// applied at once, the chat is requested from the window's session
     /// store, and the doc waits in `pendingArtifactID` for the Docs canvas.
     var pendingResumeContent: StudioWindowContent?
+    /// The same, from then until all of it is back: what a quit in between
+    /// records again.
+    @ObservationIgnored var resumingContent: StudioWindowContent?
     /// The doc the Docs canvas selects when it next appears, from a resume.
     var pendingArtifactID: String?
     /// The course whose page this window's Courses pane shows; nil shows every
@@ -1687,6 +1709,9 @@ final class StudioWindowState: Identifiable {
     /// else a new one, on the slide it showed. Adds no step.
     private func returnToReaderVisit(_ visit: ReaderVisit) {
         let left = keptReaderPanels.first { $0.shareKey == visit.shareKey }
+        if left == nil, readerPanel.shareKey != visit.shareKey {
+            for view in ["pdf", "pdfsteps", "video"] { returnToMark("\(view):\(visit.sourceID)") }
+        }
         isNavigatingReaderHistory = true
         showInReader(visit.sourceID, shareKey: visit.shareKey)
         isNavigatingReaderHistory = false
@@ -1753,8 +1778,8 @@ final class StudioWindowState: Identifiable {
     private static let readerHistoryLimit = 50
 
     /// The places behind and ahead of the one this window shows, for the ‹ ›
-    /// beside the traffic lights. Not part of `Snapshot`: a relaunch starts
-    /// every window with none, as the Reader's history does.
+    /// beside the traffic lights. Not part of `Snapshot`, which describes a
+    /// layout: a restart puts them back from `StudioWindowHistory`.
     private(set) var placeHistory = StudioWindowPlaceHistory()
     /// The place the window last settled on: where the next move leaves
     /// from. Nil until it first settles.
@@ -1792,6 +1817,8 @@ final class StudioWindowState: Identifiable {
         guard memoryReviewFocus == nil else { return }
         let now = currentPlace
         defer { self.settledPlace = now }
+        // A restart putting its view back piece by piece is no move.
+        guard resumingContent == nil else { return }
         guard let previous = settledPlace, previous.identity != now.identity else { return }
         placeHistory.record(leaving: previous)
     }
@@ -1834,6 +1861,101 @@ final class StudioWindowState: Identifiable {
             returningArtifactID = artifactID
         }
         settledPlace = place
+    }
+
+    // MARK: The way back, over a restart
+
+    /// What ‹ and › lead to, for a restart; nil when they lead nowhere.
+    var historyForRestart: StudioWindowHistory? {
+        guard !readerBackVisits.isEmpty || readerCover != nil || placeHistory.canGoBack || placeHistory.canGoForward else { return nil }
+        var history = StudioWindowHistory()
+        var known: [String: Int] = [:]
+        func number(_ visit: ReaderVisit) -> Int {
+            // Reading on through a book keeps the visit and changes its source.
+            let key = "\(visit.id)|\(visit.sourceID)"
+            if let number = known[key] { return number }
+            let slide = slidesOfReaderVisits[visit.id].flatMap { $0.sourceID == visit.sourceID ? $0 : nil }
+            history.visits.append(.init(id: visit.id, sourceID: visit.sourceID, shareKey: visit.shareKey, slide: slide))
+            known[key] = history.visits.count - 1
+            return history.visits.count - 1
+        }
+        func kept(_ place: StudioWindowPlace) -> StudioWindowHistory.Place? {
+            let panes = place.centerTabGroups.restartedGroups
+            guard !panes.isEmpty else { return nil }
+            return .init(
+                panes: panes.map(\.id),
+                layout: place.centerTabGroups.restartRepresentation,
+                notebook: place.notebook,
+                spaceDestinationKey: place.spaceDestinationKey,
+                coursePageID: place.coursePageID,
+                readerArticleID: place.readerArticleID,
+                chatSessionID: place.chatSessionID,
+                openArtifactID: place.openArtifactID,
+                pluginPage: place.pluginsLocation.pluginPage?.rawValue,
+                canvasID: place.canvasID,
+                spaceVisitID: place.spaceVisitID,
+                readerVisit: place.readerVisit.map(number),
+                readerBackVisits: place.readerBackVisits.map(number)
+            )
+        }
+        history.panes = centerTabGroups.restartedGroups.map(\.id)
+        history.readerVisitID = readerPanel.visitID
+        history.readerBackVisits = readerBackVisits.map(number)
+        if let cover = readerCover {
+            history.cover = .init(pane: cover.groupID, tab: cover.tab, backDepth: cover.backDepth)
+        }
+        history.back = placeHistory.back.compactMap(kept)
+        history.forward = placeHistory.forward.compactMap(kept)
+        return history
+    }
+
+    /// The Reader's own way back, once it shows the source it showed: the
+    /// sources before it, and the pane it covered.
+    func resumeReaderHistory(_ history: StudioWindowHistory) {
+        if let id = history.readerVisitID { readerPanel.visitID = id }
+        for visit in history.visits {
+            if let slide = visit.slide { slidesOfReaderVisits[visit.id] = slide }
+        }
+        readerBackVisits = history.readerBackVisits.compactMap(history.visit)
+        if let cover = history.cover {
+            let pane = panesNow(of: history)[cover.pane]
+            if let group = centerTabGroups.groups.first(where: { $0.id == pane }), group.activeTab == .reader {
+                readerCover = ReaderCover(groupID: group.id, tab: cover.tab, backDepth: cover.backDepth)
+            }
+        }
+    }
+
+    /// The window's ‹ and ›, once the view itself is back.
+    func finishResume(_ history: StudioWindowHistory?) {
+        resumingContent = nil
+        settledPlace = currentPlace
+        guard let history else { return }
+        let panes = panesNow(of: history)
+        func place(_ kept: StudioWindowHistory.Place) -> StudioWindowPlace? {
+            guard let layout = StudioCenterTabGroups.fromPersisted(kept.layout, leavingOut: StudioCenterTab.tabsNotRestarted) else { return nil }
+            return StudioWindowPlace(
+                centerTabGroups: layout.identified(by: kept.panes.map { panes[$0] ?? $0 }),
+                notebook: kept.notebook,
+                spaceDestinationKey: kept.spaceDestinationKey,
+                coursePageID: kept.coursePageID,
+                readerArticleID: kept.readerArticleID,
+                chatSessionID: kept.chatSessionID,
+                openArtifactID: kept.openArtifactID,
+                pluginsLocation: kept.pluginPage.flatMap(PluginPage.init(rawValue:)).map { PluginsPlaceLocation.plugin($0) } ?? .directory,
+                canvasID: kept.canvasID,
+                spaceVisitID: kept.spaceVisitID,
+                readerVisit: kept.readerVisit.flatMap(history.visit),
+                readerBackVisits: kept.readerBackVisits.compactMap(history.visit)
+            )
+        }
+        placeHistory = StudioWindowPlaceHistory(back: history.back.compactMap(place), forward: history.forward.compactMap(place))
+    }
+
+    /// The panes of the last run by their identity then, as the panes they are now.
+    private func panesNow(of history: StudioWindowHistory) -> [UUID: UUID] {
+        let now = centerTabGroups.groups.map(\.id)
+        guard now.count == history.panes.count else { return [:] }
+        return Dictionary(zip(history.panes, now), uniquingKeysWith: { first, _ in first })
     }
 
     init(id: UUID = UUID(), snapshot: Snapshot? = nil) {
@@ -2127,6 +2249,11 @@ struct StudioWindowPlaceHistory: Equatable {
     private(set) var forward: [StudioWindowPlace] = []
     static let limit = 50
 
+    init(back: [StudioWindowPlace] = [], forward: [StudioWindowPlace] = []) {
+        self.back = back
+        self.forward = forward
+    }
+
     var canGoBack: Bool { !back.isEmpty }
     var canGoForward: Bool { !forward.isEmpty }
 
@@ -2159,6 +2286,56 @@ struct StudioWindowPlaceHistory: Equatable {
     }
 }
 
+/// A window's ways back as a restart keeps them (product owner, 2027-01-01,
+/// on ‹ after an update: "that is not saved", "which paper it came from").
+struct StudioWindowHistory: Codable, Equatable {
+    struct Visit: Codable, Equatable {
+        var id: UUID
+        var sourceID: String
+        var shareKey: String
+        /// The slide it was left at.
+        var slide: SlideDeckRequest?
+    }
+    /// The pane the Reader covered (`StudioWindowState.ReaderCover`).
+    struct Cover: Codable, Equatable {
+        var pane: UUID
+        var tab: StudioCenterTab
+        var backDepth: Int
+    }
+    /// A `StudioWindowPlace`, its visits by their number in `visits`.
+    struct Place: Codable, Equatable {
+        var panes: [UUID]
+        var layout: [String]
+        var notebook: NotebookWorkspace?
+        var spaceDestinationKey: String
+        var coursePageID: String?
+        var readerArticleID: String?
+        var chatSessionID: String?
+        var openArtifactID: String?
+        var pluginPage: String?
+        var canvasID: String?
+        var spaceVisitID: UUID
+        var readerVisit: Int?
+        var readerBackVisits: [Int]
+    }
+
+    /// Every stay in the Reader named below, once.
+    var visits: [Visit] = []
+    /// The panes on screen, in order: a restart gives them new identities.
+    var panes: [UUID] = []
+    var readerVisitID: UUID?
+    var readerBackVisits: [Int] = []
+    var cover: Cover?
+    var back: [Place] = []
+    var forward: [Place] = []
+
+    func visit(_ number: Int) -> StudioWindowState.ReaderVisit? {
+        guard visits.indices.contains(number) else { return nil }
+        let visit = visits[number]
+        return .init(id: visit.id, sourceID: visit.sourceID, shareKey: visit.shareKey)
+    }
+}
+
 struct StudioWindowContent: Codable, Equatable {
     var readerSourceID: String?
     var chatSessionID: String?
@@ -2180,6 +2357,18 @@ struct StudioWindowContent: Codable, Equatable {
     var fullScreenPane: Int? = nil
     /// `StudioWindowState.marksForRestart`.
     var marks: [String: String]? = nil
+    /// The web page the Reader shows over its source.
+    var readerPage: StudioExternalReaderPage? = nil
+    /// Where ‹ and › lead, in the window, its Reader and its Canvas.
+    var history: StudioWindowHistory? = nil
+    var canvasHistory: CanvasHistory? = nil
+
+    struct CanvasHistory: Codable, Equatable {
+        var stack: [String]
+        var index: Int
+        /// The part of each that showed when it was left.
+        var views: [Canvas]
+    }
 
     /// A canvas and the part of it on screen, in its own coordinates.
     struct Canvas: Codable, Equatable {
@@ -2188,10 +2377,29 @@ struct StudioWindowContent: Codable, Equatable {
         var y: Double
         var width: Double
         var height: Double
+
+        init(id: String, view: KnowledgeMapViewport) {
+            // A number that is none would fail the whole record.
+            let numbers = [view.center.x, view.center.y, view.span.w, view.span.h].map { $0.isFinite ? $0 : 0 }
+            self.id = id
+            x = numbers[0]
+            y = numbers[1]
+            width = numbers[2]
+            height = numbers[3]
+        }
+
+        var view: KnowledgeMapViewport {
+            var view = KnowledgeMapViewport()
+            view.center = (x, y)
+            view.span = (width, height)
+            return view
+        }
     }
 
     struct SidePane: Codable, Equatable {
         var sourceID: String?
+        /// The sources behind it, for its own ‹.
+        var back: [String]? = nil
         var chatSessionID: String?
         var page: URL?
     }

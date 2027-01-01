@@ -7,8 +7,8 @@ import Observation
 // opened. A window here keeps the canvases it opened in a stack with a place
 // in it: opening one pushes it (and drops what was ahead), Back and Forward
 // move along the stack without pushing. One lives on each `StudioWindowState`,
-// beside the window's own Canvas model, never stored: a relaunch starts every
-// window with no history.
+// beside the window's own Canvas model; a restart puts it back
+// (`StudioWindowContent.canvasHistory`).
 
 /// Which way ⌘[ (back) or ⌘] (forward) walks.
 enum KnowledgeMapHistoryDirection: String, Equatable, Sendable {
@@ -83,6 +83,19 @@ final class KnowledgeMapCanvasHistory {
         }
         stack = kept
         index = kept.isEmpty ? -1 : max(0, min(place, kept.count - 1))
+    }
+
+    /// As it stands, for a restart; nil with nowhere to go.
+    var kept: StudioWindowContent.CanvasHistory? {
+        guard hasHistory else { return nil }
+        return .init(stack: stack, index: index, views: Set(stack).sorted().compactMap { id in views[id].map { .init(id: id, view: $0) } })
+    }
+
+    func resume(_ kept: StudioWindowContent.CanvasHistory) {
+        guard kept.stack.indices.contains(kept.index) else { return }
+        stack = kept.stack
+        index = kept.index
+        for canvas in kept.views { views[canvas.id] = canvas.view }
     }
 
     private func push(_ id: String) {

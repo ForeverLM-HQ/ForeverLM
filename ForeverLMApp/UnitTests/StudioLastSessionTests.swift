@@ -273,6 +273,44 @@ struct StudioLastSessionTests {
         #expect(state.readerBackVisits.isEmpty)
     }
 
+    @Test("the way back survives a restart: the paper before, and the places before")
+    func wayBackSurvivesARestart() throws {
+        let state = StudioWindowState()
+        state.centerTabGroups = try #require(StudioCenterTabGroups.fromPersisted(["chat*|reader"]))
+        state.notePlaceSettled()
+        state.centerTabGroups.groups[0].activeTab = .reader
+        state.showInReader("first", shareKey: "first")
+        state.notePlaceSettled()
+        state.showInReader("second", shareKey: "second")
+        state.notePlaceSettled()
+        let content = try JSONDecoder().decode(
+            StudioWindowContent.self, from: JSONEncoder().encode(StudioWorkspaceWindowCoordinator.content(of: state))
+        )
+        let history = try #require(content.history)
+
+        let next = StudioWindowState()
+        next.centerTabGroups = try #require(StudioCenterTabGroups.fromPersisted(state.centerTabGroups.restartRepresentation))
+        next.resumingContent = content
+        // Quit again before it was all back: nothing is lost.
+        #expect(StudioWorkspaceWindowCoordinator.content(of: next) == content)
+        next.notePlaceSettled()
+        next.showInReader("second", shareKey: "second")
+        next.notePlaceSettled()
+        #expect(!next.canGoBackInPlaces)
+        next.resumeReaderHistory(history)
+        next.finishResume(history)
+        #expect(next.readerBackStack == ["first"])
+        #expect(next.readerCover?.tab == .chat)
+        #expect(next.placeHistory.back.count == 2)
+        #expect(next.placeHistory.back.last?.centerTabGroups.groups.map(\.id) == next.centerTabGroups.groups.map(\.id))
+
+        let place = try #require(next.goBackInPlaces())
+        next.returnToReader(of: place)
+        #expect(next.readerArticleID == "first")
+        #expect(next.readerBackStack.isEmpty)
+        #expect(next.goForwardInPlaces()?.readerArticleID == "second")
+    }
+
     @Test("scrolling on through a book's chapters adds no step to Back")
     func readingOnIsNoStep() {
         let state = StudioWindowState()
