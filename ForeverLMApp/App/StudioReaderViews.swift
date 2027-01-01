@@ -665,6 +665,7 @@ extension StudioSidebarTab {
         case .podcasts: return 42
         case .videos: return 31
         case .xPosts: return 18
+        case .substack: return 46
         }
     }
 }

@@ -334,7 +334,7 @@ extension StudioViewModel {
         // does an audio overview's carrier: it is reached from its notebook.
         guard !GeneratedExplainer.isSpokenScriptURL(article.url) else { return false }
         switch sidebarTab {
-        case .articles: return article.sourceType == .article || article.sourceType == .manual || article.sourceType == .unclassified
+        case .articles, .substack: return StudioSidebarTab.knowledgeTab(for: article) == sidebarTab
         case .papers:   return article.sourceType == .paper
         case .books:
             guard article.sourceType == .book else { return false }

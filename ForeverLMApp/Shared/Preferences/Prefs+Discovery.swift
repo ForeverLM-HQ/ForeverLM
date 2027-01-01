@@ -11,6 +11,12 @@ extension Prefs {
         static let youtubeLikedTranscriptFormattingEnabled = AccountKey<Bool?>("youtube.likedTranscriptFormattingEnabled")
         static let applePodcastDiscoveryScope = AccountKey<String?>("studio.applePodcastDiscoveryScope")
         static let youtubeFallbackShows = AccountKey<[String]?>("podcasts.youtubeFallbackShows")
+        /// The Substack publications on domains of their own that hold an article of
+        /// the library (`SubstackPublications`). Learned on the Mac; the iPhone
+        /// reads it to list the same articles under Substack.
+        static let substackDomains = AccountKey<[String]?>("sources.substackDomains")
+        static let substackDomainsLastRead = DeviceKey<[String]?>("sources.substackDomains.lastRead", reason: "what the iPhone last read of sources.substackDomains, so the lists are right before iCloud answers")
+        static let substackOtherDomains = DeviceKey<[String]?>("sources.substackOtherDomains", reason: "the sites this Mac asked that are not Substack's, so each is asked once; another Mac asking again costs one page")
         /// Whether a model reads the references the free pass left without a link
         /// when a paper is added (`PaperReferenceModelReading`). A spending
         /// decision, so it follows the account.
@@ -48,6 +54,9 @@ extension Prefs {
             youtubeLikedTranscriptFormattingEnabled.erased,
             applePodcastDiscoveryScope.erased,
             youtubeFallbackShows.erased,
+            substackDomains.erased,
+            substackDomainsLastRead.erased,
+            substackOtherDomains.erased,
             paperReferenceModelReading.erased,
             blockedPodcastShows.erased,
             followedPodcastShows.erased,

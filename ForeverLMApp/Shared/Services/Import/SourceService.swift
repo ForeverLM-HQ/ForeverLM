@@ -124,6 +124,9 @@ actor SourceService {
                 throw SourceError.decodingFailed
             }
             
+            if SubstackPublications.isNote(urlString), let note = SubstackNote.parse(html: html, url: urlString) {
+                return extractTextFromHTML(note.archiveHTML)
+            }
             let text = extractTextFromHTML(html)
             
             // If extracted text is very short, the page likely requires JS rendering
@@ -1262,6 +1265,21 @@ actor SourceService {
         writeArchive: Bool = true
     ) async throws -> ArchivedArticle {
         let decodedHTML = rawHTML.repairingUTF8Mojibake()
+        // A short post on Substack is kept as the post, not as the feed around it.
+        if SubstackPublications.isNote(cacheKey), let note = SubstackNote.parse(html: decodedHTML, url: cacheKey) {
+            let document = note.archiveHTML
+            let localPath = writeArchive
+                ? await archiveHTMLToDisk(rawHTML: document, sourceId: sourceId, baseURL: url)
+                : nil
+            let plainText = extractTextFromHTML(document)
+            cache[cacheKey] = plainText
+            return ArchivedArticle(
+                plainText: plainText,
+                localHTMLPath: localPath,
+                pageTitle: note.sourceTitle,
+                pageAuthor: note.authorName
+            )
+        }
         let pageMetadata = PaperService.extractWebArticleMetadata(from: decodedHTML)
 
         // Decide once, here, which parts of the page are the article. Both the
@@ -1469,6 +1487,9 @@ actor SourceService {
         guard let rawHTML = try await fetchPageHTML(url: url) else { throw SourceError.fetchFailed }
 
         let decodedHTML = rawHTML.repairingUTF8Mojibake()
+        if SubstackPublications.isNote(urlString), let note = SubstackNote.parse(html: decodedHTML, url: urlString) {
+            return await archiveHTMLToDisk(rawHTML: note.archiveHTML, sourceId: sourceId, baseURL: url)
+        }
         let pageMetadata = PaperService.extractWebArticleMetadata(from: decodedHTML)
         let readableHTML = await ArticleChromeFilter.filteringSiteChrome(
             in: decodedHTML,

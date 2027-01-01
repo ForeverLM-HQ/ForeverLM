@@ -1181,6 +1181,7 @@ enum MobileSourceTypeStyle {
         case "meeting": return "MeetingsIcon"
         case "podcast": return "ApplePodcastsIcon"
         case "video": return "YouTubeIcon"
+        case "substack": return "SubstackIcon"
         default: return nil
         }
     }
@@ -1194,6 +1195,7 @@ enum MobileSourceTypeStyle {
         case "meeting": return "person.2.wave.2"
         case "video": return "play.rectangle"
         case xPost: return "bubble.left"
+        case "substack": return "bookmark.fill"
         default: return "doc.richtext"
         }
     }
@@ -1207,6 +1209,7 @@ enum MobileSourceTypeStyle {
         case "meeting": return .tealText
         case "video": return .stopRed
         case xPost: return .primary
+        case "substack": return .orange
         default: return .accentColor
         }
     }
@@ -1366,7 +1369,7 @@ struct MobileSourceRowThumbnail: View {
 
     private func iconFallback(size: CGSize) -> some View {
         MobileSourceIconTile(
-            sourceType: source.sourceType,
+            sourceType: source.listType,
             tint: isActive ? Color.accentColor : nil,
             size: size
         )
@@ -1735,7 +1738,7 @@ struct MobileSourceTypeScreen: View {
     }
 
     private var typedSources: [MobileCloudSource] {
-        browsableSources.filter { $0.sourceType == selection.sourceType }
+        browsableSources.filter { $0.listType == selection.sourceType }
     }
 }
 
@@ -2565,7 +2568,7 @@ struct MobileBrowserSourceRow: View {
         case .titleOnly:
             return nil
         case .citation, .citationUnderTypeHeading:
-            var parts = subtitleStyle == .citation ? [MobileSourceTypeGrouping.singularLabel(for: source.sourceType)] : []
+            var parts = subtitleStyle == .citation ? [MobileSourceTypeGrouping.singularLabel(for: source.listType)] : []
             if let subtitle = source.citationSubtitle, !subtitle.isEmpty {
                 parts.insert(subtitle, at: 0)
             }

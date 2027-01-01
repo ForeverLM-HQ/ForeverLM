@@ -670,6 +670,21 @@ extension MobileAudioReviewViewModel {
         await refreshMemorySnapshot()
     }
 
+    /// Re-reads which publications on their own domain are Substack's, as the
+    /// Mac found them, and lists the library again when they changed. A failed
+    /// read keeps what was read last.
+    private func refreshSubstackPublications() async {
+        do {
+            let domains = try await MobileModelPreferenceStore.shared.valueOrDefault(for: Prefs.Discovery.substackDomains)
+            Preferences.set(domains, for: Prefs.Discovery.substackDomainsLastRead)
+            if SubstackPublications.setKnownDomains(domains ?? []), !allSources.isEmpty {
+                publishCatalogSources(allSources)
+            }
+        } catch {
+            Self.logger.info("Reading the Substack publications failed: \(error.localizedDescription, privacy: .public)")
+        }
+    }
+
     /// One synced whole number's read: nil when the learner never set it, a
     /// failure when iCloud did not answer.
     private nonisolated static func syncedIntRead(_ key: AccountKey<Int?>) async -> Result<Int?, Error> {
@@ -695,6 +710,9 @@ extension MobileAudioReviewViewModel {
         // one slow or wedged CloudDocs hide a fully synced library behind the
         // spinner indefinitely. The manifest pass runs alongside the CloudKit
         // walk, see below.
+        if SubstackPublications.knownDomains.isEmpty {
+            SubstackPublications.setKnownDomains(Preferences.value(Prefs.Discovery.substackDomainsLastRead) ?? [])
+        }
         let checkpointSources = await sourceCatalog.currentSources()
         if !checkpointSources.isEmpty {
             notebooks = await sourceCatalog.currentNotebooks()
@@ -712,6 +730,7 @@ extension MobileAudioReviewViewModel {
         // their read waits on CloudKit, so it runs beside the load rather
         // than ahead of it.
         Task { [weak self] in await self?.refreshMemoryReviewPreferences() }
+        Task { [weak self] in await self?.refreshSubstackPublications() }
 
         // The manifest pass rides alongside the CloudKit sync, never ahead of
         // it. It walks the shared iCloud audio tree — hundreds of narrations,

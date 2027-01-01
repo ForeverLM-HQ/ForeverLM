@@ -39,6 +39,14 @@ If your saved articles live in Readwise Reader, Instapaper, Raindrop, Pocket, Om
 
 ForeverLM reads any CSV with a link column, any bookmarks HTML file (the format browsers export), JSON exports whose records carry a link, and plain lists of links. Each link becomes an article with its title, the date you saved it, and whether you had archived it; the full text is then fetched in the background, one article at a time. Links already in your library are not added twice, and items a reader only showed you from a feed, which you never saved, are left out. It is a one-time copy: nothing keeps syncing with the other app afterwards, and it is never changed.
 
+## Substack
+
+Everything you save from Substack has a place of its own: **Substack** in the Library on the Mac, iPhone and iPad, beside X. Articles and short posts (Notes) are both there, newest first. The tab appears once your library holds something from Substack, and what you save later goes there by itself, however it came in.
+
+A newsletter on its own web address counts too. Your Mac looks at such a site once to see whether Substack runs it, and your other devices follow. Your AI assistant can correct the list of those sites (`sources.substack_domains`).
+
+To save a Note, add its link (`substack.com/@name/note/…`) as you would an article. ForeverLM keeps the Note's own words and its author, without the feed around it. Your Substack likes and subscriptions are not imported: Substack has no official way for an app to read them.
+
 ## Going Back to What You Saved
 
 **To Read** is the one list of what you saved and have not finished, newest first, under **Today**, **Yesterday**, **This Week** and **Earlier**. It holds web pages, papers and X posts you saved one at a time, from every browser's reading list, the share sheet, a bookmark import or a link you added. Podcasts, YouTube, books, courses and meetings are not in it: they arrive by the dozen and have their own tabs.

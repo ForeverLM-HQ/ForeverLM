@@ -119,6 +119,23 @@ enum SubstackAppLink {
         return words < SourceService.scriptRenderedPageWordThreshold
     }
 
+    /// A page as Substack shows it to anyone: no cookies go along. Nil when it
+    /// could not be read.
+    static func signedOutPageHTML(_ url: URL) async -> String? {
+        var request = URLRequest(url: url, timeoutInterval: 20)
+        request.httpShouldHandleCookies = false
+        request.setValue(SharedWebKit.desktopSafariUserAgent, forHTTPHeaderField: "User-Agent")
+        do {
+            try await OutboundAddressPolicy.check(url)
+            let (page, response) = try await signedOutSession.data(for: request)
+            guard (response as? HTTPURLResponse)?.statusCode == 200 else { return nil }
+            return String(decoding: page, as: UTF8.self)
+        } catch {
+            logger.info("Could not read a page to see whether it is Substack's: \(error.localizedDescription, privacy: .public)")
+            return nil
+        }
+    }
+
     private static let signedOutSession: URLSession = {
         let configuration = URLSessionConfiguration.ephemeral
         configuration.httpCookieStorage = nil

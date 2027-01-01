@@ -1843,6 +1843,24 @@
       "synced": false
     },
     {
+      "name": "sources.substackDomains",
+      "scope": "account",
+      "synced": true,
+      "traits": []
+    },
+    {
+      "name": "sources.substackDomains.lastRead",
+      "reason": "what the iPhone last read of sources.substackDomains, so the lists are right before iCloud answers",
+      "scope": "device",
+      "synced": false
+    },
+    {
+      "name": "sources.substackOtherDomains",
+      "reason": "the sites this Mac asked that are not Substack's, so each is asked once; another Mac asking again costs one page",
+      "scope": "device",
+      "synced": false
+    },
+    {
       "name": "space.boardLens",
       "reason": "which lens this Mac's Board shows",
       "scope": "device",

@@ -377,6 +377,7 @@ extension StudioViewModel {
         if youtubeFallbackShows != podcastYouTubeFallbackShows {
             podcastYouTubeFallbackShows = youtubeFallbackShows
         }
+        applySubstackPublications(Preferences.value(Prefs.Discovery.substackDomains) ?? [])
         let meetingFolderImages = Self.meetingFolderImageURLsFromDefaults()
         if meetingFolderImages != meetingFolderImageURLs {
             meetingFolderImageURLs = meetingFolderImages
