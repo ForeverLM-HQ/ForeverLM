@@ -470,6 +470,7 @@ struct InlineTextReaderView: NSViewRepresentable {
                 // Where the passage is, read before the selection collapses:
                 // the card hangs below it.
                 let markOnScreen = self.callout.selectionOnScreen()
+                let windowNumber = textView.window?.windowNumber
                 self.callout.hide()
                 // Collapse to the end of the passage: the mark itself is the
                 // feedback now, and the anchor is already computed.
@@ -479,7 +480,8 @@ struct InlineTextReaderView: NSViewRepresentable {
                     quote: anchored.quote,
                     anchor: anchored.anchor,
                     pdfAnchor: nil,
-                    markOnScreen: markOnScreen
+                    markOnScreen: markOnScreen,
+                    windowNumber: windowNumber
                 ) }
             }
             // The side chat hangs off the passage, which stays selected, as
@@ -549,6 +551,7 @@ struct InlineTextReaderView: NSViewRepresentable {
                   let vm = noteViewModel,
                   let request = notification.object as? ReaderHighlightRevealRequest,
                   request.sourceID == parent.sourceID,
+                  request.reaches(textView.window),
                   let highlight = vm.highlight(
                     id: request.highlightID,
                     sourceID: request.sourceID
@@ -570,7 +573,8 @@ struct InlineTextReaderView: NSViewRepresentable {
             vm.openReaderHighlight(
                 highlightID: hit.id,
                 sourceID: parent.sourceID,
-                markOnScreen: ReaderTextViewHighlightSupport.frameOnScreen(of: hit, in: textView)
+                markOnScreen: ReaderTextViewHighlightSupport.frameOnScreen(of: hit, in: textView),
+                windowNumber: textView.window?.windowNumber
             )
         }
 
@@ -1764,6 +1768,7 @@ struct InlineEPUBReaderView: NSViewRepresentable {
             guard let webView = noteWebView,
                   let request = notification.object as? ReaderHighlightRevealRequest,
                   request.sourceID == parent.sourceID || parent.book?.contains(sourceID: request.sourceID) == true,
+                  request.reaches(webView.window),
                   let highlight = noteViewModel?.highlight(
                     id: request.highlightID,
                     sourceID: request.sourceID
@@ -2007,7 +2012,8 @@ struct InlineEPUBReaderView: NSViewRepresentable {
                         self.noteViewModel?.updateActiveReaderSelection(
                             sourceID: owner,
                             text: text,
-                            images: images
+                            images: images,
+                            in: self.passageTracker.readerWindow
                         )
                     }
                     debounceTask = Task { @MainActor in
@@ -2024,7 +2030,8 @@ struct InlineEPUBReaderView: NSViewRepresentable {
                         self.noteViewModel?.updateActiveReaderSelection(
                             sourceID: owner,
                             text: text,
-                            images: images
+                            images: images,
+                            in: self.passageTracker.readerWindow
                         )
                         self.parent.selectedText = text
                         ReaderSelectionCallout.requestChat()
@@ -2055,7 +2062,8 @@ struct InlineEPUBReaderView: NSViewRepresentable {
                             anchor: payload.anchor,
                             pdfAnchor: nil,
                             imageAnchors: payload.imageAnchors,
-                            markOnScreen: ReaderWebViewportRect.onScreen(payload.viewportRect, in: webView)
+                            markOnScreen: ReaderWebViewportRect.onScreen(payload.viewportRect, in: webView),
+                            windowNumber: webView?.window?.windowNumber
                         )
                     }
                 case .openNote(let highlightID, let viewportRect):
@@ -2067,7 +2075,8 @@ struct InlineEPUBReaderView: NSViewRepresentable {
                         self.noteViewModel?.openReaderHighlight(
                             highlightID: highlightID,
                             sourceID: owner,
-                            markOnScreen: ReaderWebViewportRect.onScreen(viewportRect, in: webView)
+                            markOnScreen: ReaderWebViewportRect.onScreen(viewportRect, in: webView),
+                            windowNumber: webView?.window?.windowNumber
                         )
                     }
                 }

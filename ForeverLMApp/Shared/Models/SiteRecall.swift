@@ -376,6 +376,8 @@ struct SiteRecallRequest: Equatable, Sendable {
     let artifactID: String
     let url: URL
     var kind = SiteRecallDue.Kind.page
+    /// The Studio window it opens in, whose page alone takes it.
+    var windowID: UUID? = nil
     let token = UUID()
 }
 

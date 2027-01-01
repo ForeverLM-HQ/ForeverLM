@@ -372,7 +372,7 @@ enum StudioWindowDestination: Equatable {
             case .browser: vm.openBrowserInReader()
             case .video(let sourceID):
                 vm.openVideosInReader()
-                vm.explainerVideoRevealRequest = ExplainerVideoRevealRequest(sourceID: sourceID)
+                vm.explainerVideoRevealRequest = ExplainerVideoRevealRequest(sourceID: sourceID, windowID: target.id)
             // The Space's landing page, as the rail's Spaces row opens it.
             case .artifacts: vm.showSpaceAll(in: target)
             case .goals: vm.openGoalsInReader()
@@ -828,7 +828,8 @@ extension StudioSidebar {
                 vm.openVideosInReader()
                 vm.explainerVideoComposeRequest = ExplainerVideoComposeRequest(
                     concept: GeneratedExplainerVideo.concept(forSourceTitled: vm.displayTitle(for: article)),
-                    sourceID: article.id
+                    sourceID: article.id,
+                    windowID: vm.activeWindowState.id
                 )
             } label: {
                 Label("Generate Explainer Video…", systemImage: "film")

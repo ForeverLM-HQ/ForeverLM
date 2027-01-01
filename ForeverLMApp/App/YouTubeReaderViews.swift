@@ -486,7 +486,8 @@ struct YouTubeVideoReaderView: View {
         .onChange(of: vm.readerVideoPauseRequest) { _, request in
             // The chat beside the player asked: the learner began typing a
             // question about this video, so it holds the moment they stopped at.
-            guard let request, request.sourceID == article.id else { return }
+            guard let request, request.sourceID == article.id,
+                  ReaderRequestWindow.reaches(request.windowID, readerIn: windowState.id) else { return }
             vm.readerVideoPauseRequest = nil
             guard isPlayerPaused != true else { return }
             pauseRequest = YouTubePauseRequest()

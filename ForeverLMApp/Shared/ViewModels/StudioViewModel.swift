@@ -520,10 +520,9 @@ class StudioViewModel {
     /// the reader uses this revision to distinguish that explicit request from
     /// an unrelated view update and return from an in-article link to the
     /// source's original document.
-    var readerNavigationRevisionsBySourceID: [String: UInt] = [:]
-
-    func readerNavigationRevision(for sourceID: String) -> UInt {
-        readerNavigationRevisionsBySourceID[sourceID] ?? 0
+    /// Counted per window (`StudioWindowState.readerNavigationRevisions`).
+    func readerNavigationRevision(for sourceID: String, in window: StudioWindowState? = nil) -> UInt {
+        (window ?? activeWindowState).readerNavigationRevisions[sourceID] ?? 0
     }
     /// Section of a meeting session's document the reader should scroll to, set
     /// by a click on one of the session's Transcript/Notes/Chat rows and
@@ -1271,7 +1270,11 @@ class StudioViewModel {
     var boardCardMinutes: [String: Int] = [:]
     /// A card a `foreverlm://card/<id>` link asked to open; its row opens its
     /// detail and clears it.
-    var pendingBoardCardID: String?
+    var pendingBoardCardID: String? {
+        didSet { if pendingBoardCardID != nil { pendingBoardCardWindowID = activeWindowState.id } }
+    }
+    /// The window that opens it: the one it was asked for in.
+    @ObservationIgnored var pendingBoardCardWindowID: UUID?
     /// What other members have assigned to this account, in every team
     /// (docs/family-design.md), for the Today panel's Assigned section.
     var assignedToMe: [AssignedTask] = []
@@ -1362,7 +1365,11 @@ class StudioViewModel {
     var learningGoalLinkedSourceIds: Set<String> = []
     var learningGoalEligibleSourceIds: Set<String> = []
     /// When non-nil, the Review Sessions panel only shows sessions linked to this filter.
-    var reviewSessionFilter: ReviewSessionFilter?
+    /// What the previous-chats list of the window in scope is narrowed to.
+    var reviewSessionFilter: ReviewSessionFilter? {
+        get { activeWindowState.reviewSessionFilter }
+        set { activeWindowState.reviewSessionFilter = newValue }
+    }
     /// Session ID requested by another panel to resume in the Chat window.
     var reviewChatResumeSessionID: String? {
         didSet { if reviewChatResumeSessionID != nil { stampChatRequestTargetWindow() } }
@@ -1538,10 +1545,9 @@ class StudioViewModel {
     var pendingChatCanvasCards: KnowledgeMapChatCards? {
         didSet { if pendingChatCanvasCards != nil { stampChatRequestTargetWindow() } }
     }
-    /// The current reader text selection, if any. Read imperatively by the ⇧⌘K
-    /// handler; no view observes it, so it stays observation-ignored to avoid
-    /// invalidating views on every selection change.
-    @ObservationIgnored var activeReaderSelection: ReaderChatSelection?
+    /// The reader text selection of the window in scope, if any. Read
+    /// imperatively by the ⇧⌘K handler; no view observes it.
+    var activeReaderSelection: ReaderChatSelection? { activeWindowState.activeReaderSelection }
     /// The passage highlighted on a Page, which a chat beside that Page shows
     /// as its quote (`PageSelectionQuote`). Observed only by the chat panel's
     /// small mirror view, so a moving highlight never re-renders the pane.
@@ -1558,12 +1564,6 @@ class StudioViewModel {
         let next = LivePageSelection(artifactID: artifactID, text: trimmed)
         if livePageSelection != next { livePageSelection = next }
     }
-    /// The pictures each web reader last reported inside its selection, by
-    /// source ID. Readers report their words through a text binding that
-    /// predates pictures and re-reports on every change; keeping the pictures
-    /// here lets that text-only report keep them rather than clear them.
-    /// Observed: the reader's context menu and Chat pill read it.
-    var readerSelectionImages: [String: [ReaderSelectionImage]] = [:]
 
     /// Highlights and notes for every source the reader has opened this
     /// session, keyed by source ID. Loaded lazily when a source opens; readers
@@ -1575,22 +1575,18 @@ class StudioViewModel {
     /// in the Reader; `followUpMarksLoaded` is false until the first read.
     var followUpMarkStore: [FollowUpMark] = []
     var followUpMarksLoaded = false
-    /// Whether the Reader's Clip tool is on in a PDF, so the ⋯ menu's item
-    /// reads Stop Clipping (`ReaderClipTool`).
-    var readerClipToolIsOn = false
     /// Moves when a clip is saved, changed or removed here, so the Canvas
     /// reads its cards again (`knowledgeMapContentSignature`).
     var knowledgeMapClipRevision = 0
     /// The mark whose card is open, if any. Set by a reader when the Highlight
     /// pill marks a passage or an existing mark is clicked, and by the notes
-    /// list when a row is opened for editing.
+    /// list when a row is opened for editing. It shows only in the window it
+    /// names (`ReaderHighlightCard.windowNumber`).
     var readerHighlightCard: ReaderHighlightCard?
-    /// The side chat open over words selected in the Reader, if any. Set by
-    /// the selection bar's Side chat; only the popover's X, or the next side
-    /// chat, takes it down.
-    var readerSideChat: ReaderSideChat?
-    /// Whether the reader is showing its notes list alongside the source.
-    var readerNotesListVisible = false
+    /// The side chats open over words selected in a Reader, at most one a
+    /// window. Set by the selection bar's Side chat; only the popover's X, or
+    /// the next side chat in the same window, takes one down.
+    var readerSideChats: [ReaderSideChat] = []
     /// Walk Through was pressed on a source: the chat pane beside the Reader
     /// takes the request and plays the source's walkthrough
     /// (walkthrough-design.md, "the panel becomes a chat"). Stamped like every
@@ -2055,7 +2051,11 @@ class StudioViewModel {
     /// A Notebook whose source pool should open next, set by the journals
     /// banner and consumed by the notebook workspace once it shows that
     /// notebook, which unfolds its Sources column. Nil otherwise.
-    var pendingNotebookSourcesRequestID: String?
+    var pendingNotebookSourcesRequestID: String? {
+        didSet { if pendingNotebookSourcesRequestID != nil { pendingNotebookSourcesWindowID = activeWindowState.id } }
+    }
+    /// The window whose Sources column unfolds: the one it was asked for in.
+    @ObservationIgnored var pendingNotebookSourcesWindowID: UUID?
 
     /// Each active Notebook's approved sources, named as the Sources list names
     /// them (`canonicalSourceID`): what the sidebar's notebook marks read.
@@ -2175,7 +2175,11 @@ class StudioViewModel {
     @ObservationIgnored var toastDismissTask: Task<Void, Never>?
 
     /// Debug alert for download diagnostics
-    var showDebugAlert = false
+    var showDebugAlert = false {
+        didSet { if showDebugAlert { debugAlertWindowID = activeWindowState.id } }
+    }
+    /// The window that shows it: the one in use when the download failed.
+    @ObservationIgnored var debugAlertWindowID: UUID?
     var debugAlertMessage = ""
 
     // MARK: - Domain Routing Rules (persisted)

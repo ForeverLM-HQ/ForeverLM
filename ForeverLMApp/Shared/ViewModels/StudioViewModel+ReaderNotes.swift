@@ -24,11 +24,15 @@ struct ReaderHighlightCard: Identifiable, Equatable {
     /// words it is about. Nil when nothing on screen is the mark (a card
     /// opened from the notes list), and the card hangs off the pointer.
     var markOnScreen: CGRect? = nil
+    /// The window the mark was made or clicked in (`NSWindow.windowNumber`):
+    /// the same source open in another window shows no card. Nil when it is
+    /// not known, which any reader of the source answers.
+    var windowNumber: Int? = nil
 }
 
 /// A side chat over words selected in the Reader: the popover a reply's side
 /// chat is (`ReviewChatSideChatPopover`), hung off a passage in a source instead. It
-/// stays until its X is clicked, and the next one replaces it.
+/// stays until its X is clicked, and the next one in its window replaces it.
 struct ReaderSideChat: Identifiable {
     let sourceID: String
     /// The passage's frame in screen coordinates, when the reader could say
@@ -99,6 +103,7 @@ extension StudioViewModel {
         pdfAnchor: ReaderPDFAnchor?,
         imageAnchors: [ReaderImageAnchor] = [],
         markOnScreen: CGRect? = nil,
+        windowNumber: Int? = nil,
         color: SourceHighlightColor = .default,
         opensCard: Bool = true
     ) async {
@@ -132,7 +137,8 @@ extension StudioViewModel {
                 highlightID: highlight.id,
                 focusesComment: false,
                 retiresUntouched: true,
-                markOnScreen: markOnScreen
+                markOnScreen: markOnScreen,
+                windowNumber: windowNumber
             )
         }
 
@@ -267,18 +273,24 @@ extension StudioViewModel {
     ///
     /// `markOnScreen` is the clicked mark's frame in screen coordinates; the
     /// card hangs below it. The notes list has no mark on screen to give.
-    func openReaderHighlight(highlightID: String, sourceID: String, markOnScreen: CGRect? = nil) {
+    /// `windowNumber` is the window it was asked for in, which alone shows it.
+    func openReaderHighlight(highlightID: String, sourceID: String, markOnScreen: CGRect? = nil, windowNumber: Int?) {
         guard let highlight = highlight(id: highlightID, sourceID: sourceID) else { return }
         readerHighlightCard = ReaderHighlightCard(
             sourceID: sourceID,
             highlightID: highlight.id,
             focusesComment: true,
             retiresUntouched: false,
-            markOnScreen: markOnScreen
+            markOnScreen: markOnScreen,
+            windowNumber: windowNumber
         )
     }
 
-    func dismissReaderHighlightCard() {
+    /// Closes the open card. With `windowNumber`, only one that belongs to
+    /// that window: a Reader moving on in one window leaves the card being
+    /// written in another open.
+    func dismissReaderHighlightCard(in windowNumber: Int? = nil) {
+        if let windowNumber, let owner = readerHighlightCard?.windowNumber, owner != windowNumber { return }
         readerHighlightCard = nil
     }
 
@@ -291,7 +303,7 @@ extension StudioViewModel {
     /// model is spent until a question is typed; the source's text is read
     /// meanwhile, and the first answer waits for it rather than going without.
     ///
-    /// A side chat already open closes first, and the new one opens on the
+    /// A side chat already open in the same window closes first, and the new one opens on the
     /// next turn, as a reply's does: one popover closing while another opens
     /// in the same update can leave neither open.
     func openReaderSideChat(sourceID: String, passage: String, markOnScreen: CGRect?, windowNumber: Int?) {
@@ -300,10 +312,8 @@ extension StudioViewModel {
             showToast("Select text in the reader first")
             return
         }
-        let replacesOpen = readerSideChat.map { open in
-            closeReaderSideChat(open)
-            return true
-        } ?? false
+        let replaced = readerSideChats.filter { $0.windowNumber == windowNumber }
+        replaced.forEach(closeReaderSideChat)
         let article = articlesById[sourceID]
         let storage = storage
         let sourceTextLoad = article.map { article in
@@ -321,19 +331,19 @@ extension StudioViewModel {
                 sourceTextLoad: sourceTextLoad
             )
         )
-        if replacesOpen {
-            DispatchQueue.main.async { [weak self] in self?.readerSideChat = sideChat }
+        if replaced.isEmpty {
+            readerSideChats.append(sideChat)
         } else {
-            readerSideChat = sideChat
+            DispatchQueue.main.async { [weak self] in self?.readerSideChats.append(sideChat) }
         }
     }
 
     /// The popover closed, by its X or by another taking its place. An answer
     /// still being written stops; the exchange is gone with it.
     func closeReaderSideChat(_ sideChat: ReaderSideChat) {
-        guard readerSideChat?.id == sideChat.id else { return }
+        guard readerSideChats.contains(where: { $0.id == sideChat.id }) else { return }
         sideChat.model.cancel()
-        readerSideChat = nil
+        readerSideChats.removeAll { $0.id == sideChat.id }
     }
 
     /// The side chat leaves for a new chat beside the Reader, with this

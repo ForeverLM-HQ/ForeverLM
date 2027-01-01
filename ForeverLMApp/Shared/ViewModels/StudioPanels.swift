@@ -1143,6 +1143,25 @@ final class StudioWindowState: Identifiable {
     /// Presentation, absent from `Snapshot`.
     var cardWriting: CardWritingSession?
     var isDockedReaderImmersive = false
+    /// Whether this window's Reader shows its highlights list beside the source.
+    var readerNotesListVisible = false
+    /// Whether the Clip tool is on in a PDF of this window, so its ⋯ menu's
+    /// item reads Stop Clipping (`ReaderClipTool`).
+    var readerClipToolIsOn = false
+    /// The source or group this window's previous-chats list is narrowed to.
+    var reviewSessionFilter: ReviewSessionFilter?
+    /// Navigation requests by source, counted in this window alone: a source
+    /// row clicked again here starts this Reader over, and leaves the same
+    /// source open in another window where it was.
+    var readerNavigationRevisions: [String: UInt] = [:]
+    /// The text selected in this window's Reader, if any: what ⇧⌘K pressed
+    /// here asks about. Read imperatively, so not observed.
+    @ObservationIgnored var activeReaderSelection: ReaderChatSelection?
+    /// The pictures each web reader in this window last reported inside its
+    /// selection, by source ID. Readers report their words through a text
+    /// binding that re-reports on every change; keeping the pictures here
+    /// lets that text-only report keep them rather than clear them.
+    @ObservationIgnored var readerSelectionImages: [String: [ReaderSelectionImage]] = [:]
     /// Whether this window's chat is showing in its own pop-out window. The
     /// rail highlights the chat's row while the chat is on screen somewhere,
     /// and the pop-out shows it even when the docked Chat tab is hidden

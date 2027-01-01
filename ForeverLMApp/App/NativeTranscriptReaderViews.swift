@@ -542,6 +542,7 @@ struct NativeTranscriptReaderView: View {
 
     @Environment(\.colorScheme) private var systemColorScheme
     @Environment(StudioViewModel.self) private var vm
+    @Environment(StudioWindowState.self) private var windowState: StudioWindowState?
     /// One selection and one Chat/Highlight bar across every paragraph view.
     @State private var selection = TranscriptSelectionCoordinator()
     /// Saved highlights resolved against the transcript, by segment index.
@@ -775,7 +776,8 @@ struct NativeTranscriptReaderView: View {
                 }
                 .onReceive(NotificationCenter.default.publisher(for: .revealReaderHighlight)) { notification in
                     guard let request = notification.object as? ReaderHighlightRevealRequest,
-                          request.sourceID == article.id else { return }
+                          request.sourceID == article.id,
+                          request.reaches(windowNumber: windowState?.windowNumber) else { return }
                     revealHighlight(id: request.highlightID, scrollProxy: proxy)
                 }
                 .task(id: highlightsFingerprint) {
@@ -1210,7 +1212,7 @@ struct NativeTranscriptReaderView: View {
         selection.selectionChanged = { text in
             selectedText = text
         }
-        selection.highlightRequested = { paragraphSelection, markOnScreen in
+        selection.highlightRequested = { paragraphSelection, markOnScreen, windowNumber in
             Task { @MainActor in
                 // The anchor is measured against the joined transcript, which
                 // for a long meeting is a few hundred kilobytes — off-main.
@@ -1223,12 +1225,15 @@ struct NativeTranscriptReaderView: View {
                     quote: anchored.quote,
                     anchor: anchored.anchor,
                     pdfAnchor: nil,
-                    markOnScreen: markOnScreen
+                    markOnScreen: markOnScreen,
+                    windowNumber: windowNumber
                 )
             }
         }
-        selection.openHighlight = { highlightID, markOnScreen in
-            vm.openReaderHighlight(highlightID: highlightID, sourceID: sourceID, markOnScreen: markOnScreen)
+        selection.openHighlight = { highlightID, markOnScreen, windowNumber in
+            vm.openReaderHighlight(
+                highlightID: highlightID, sourceID: sourceID, markOnScreen: markOnScreen, windowNumber: windowNumber
+            )
         }
         selection.sideChatRequested = { passage, markOnScreen, windowNumber in
             vm.openReaderSideChat(

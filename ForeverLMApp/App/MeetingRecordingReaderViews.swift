@@ -335,7 +335,8 @@ struct MeetingRecordingReaderView: View {
         }
         // Asked to pause, it holds the moment it stands at.
         .onChange(of: vm.readerVideoPauseRequest) { _, request in
-            guard let request, request.sourceID == article.id else { return }
+            guard let request, request.sourceID == article.id,
+                  ReaderRequestWindow.reaches(request.windowID, readerIn: windowState?.id) else { return }
             vm.readerVideoPauseRequest = nil
             guard media.supportsTimeSync, let time = playhead.time else { return }
             seekRequest = YouTubeSeekRequest(seconds: time, plays: false)

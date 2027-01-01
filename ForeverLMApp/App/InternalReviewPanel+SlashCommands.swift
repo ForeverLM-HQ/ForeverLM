@@ -386,7 +386,8 @@ extension InternalReviewPanelContent {
                 concept: concept.isEmpty
                     ? source.map { GeneratedExplainerVideo.concept(forSourceTitled: vm.displayTitle(for: $0)) }
                     : concept,
-                sourceID: source?.id
+                sourceID: source?.id,
+                windowID: vm.activeWindowState.id
             )
 
         case .tutor:

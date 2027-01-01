@@ -247,6 +247,39 @@ struct CrossWindowStudioDropTests {
         #expect(window.centerTabGroups.groups.map(\.activeTab) == [.library, .chat])
     }
 
+    @Test("A mark's card, a selection, a re-opened source and the highlights list stay in the window they were made in")
+    func readerStateStaysInItsWindow() async {
+        let vm = makeViewModel()
+        let paper = makeArticle(url: "/tmp/energy-paper.pdf", title: "Energy and aging", sourceType: .paper)
+        vm.articles = [paper]
+        let left = StudioWindowState()
+        let right = StudioWindowState()
+
+        // The card: another window's Reader moving on leaves it open.
+        vm.readerHighlightCard = ReaderHighlightCard(
+            sourceID: paper.id, highlightID: "mark", focusesComment: false, retiresUntouched: true, windowNumber: 1
+        )
+        vm.dismissReaderHighlightCard(in: 2)
+        #expect(vm.readerHighlightCard != nil)
+        vm.dismissReaderHighlightCard(in: 1)
+        #expect(vm.readerHighlightCard == nil)
+
+        vm.updateActiveReaderSelection(sourceID: paper.id, text: "costly stress responses", in: left)
+        #expect(vm.inWindow(left) { vm.activeReaderSelection?.text } == "costly stress responses")
+        #expect(vm.inWindow(right) { vm.activeReaderSelection } == nil)
+        vm.clearActiveReaderSelection(forSourceID: paper.id, in: right)
+        #expect(left.activeReaderSelection != nil)
+
+        // Clicking the open source's row again starts that window's Reader
+        // over, not the same source's in the other.
+        await vm.selectArticle(paper.id, in: left)
+        #expect(vm.readerNavigationRevision(for: paper.id, in: left) == 1)
+        #expect(vm.readerNavigationRevision(for: paper.id, in: right) == 0)
+
+        left.readerNotesListVisible = true
+        #expect(!right.readerNotesListVisible)
+    }
+
     @Test("A source drop changes the destination Reader only")
     func sourceDropUsesDestinationReader() async {
         let source = StudioWindowState()

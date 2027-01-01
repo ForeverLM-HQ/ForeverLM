@@ -37,9 +37,9 @@ final class ExplainerVideoGenerationCoordinator: ObservableObject {
     /// pane moved to another group — keeps the sheet the learner is typing in.
     @Published var composeDraft: ExplainerVideoComposeDraft?
 
-    /// Opens the composer with these fields filled in.
-    func compose(concept: String? = nil, sourceID: String? = nil) {
-        composeDraft = ExplainerVideoComposeDraft(concept: concept ?? "", sourceID: sourceID)
+    /// Opens the composer in `window` with these fields filled in.
+    func compose(concept: String? = nil, sourceID: String? = nil, in window: StudioWindowState) {
+        composeDraft = ExplainerVideoComposeDraft(concept: concept ?? "", sourceID: sourceID, windowID: window.id)
     }
     private var tasks: [String: Task<Void, Never>] = [:]
 
@@ -168,7 +168,7 @@ final class ExplainerVideoGenerationCoordinator: ObservableObject {
         }
         await vm.refreshAfterCloudKitRemoteChange(affectedEntities: refreshed, requiresFullRefresh: false)
         vm.openVideosInReader()
-        vm.explainerVideoRevealRequest = ExplainerVideoRevealRequest(sourceID: result.video.id)
+        vm.explainerVideoRevealRequest = ExplainerVideoRevealRequest(sourceID: result.video.id, windowID: vm.activeWindowState.id)
         vm.showToast("Video ready: \(result.video.title) (\(seconds) s)")
     }
 

@@ -379,6 +379,14 @@ struct StudioView: View {
         }
     }
 
+    /// The failed download's log, in one window alone.
+    private var showsDebugAlert: Binding<Bool> {
+        Binding(
+            get: { vm.showDebugAlert && vm.isRequestTarget(vm.debugAlertWindowID, windowState) },
+            set: { if !$0 { vm.showDebugAlert = false } }
+        )
+    }
+
     /// The Reader tab's surface. While the reader is popped out into its own
     /// window the tab stays, but shows a placeholder instead of rendering the
     /// same source twice.
@@ -600,7 +608,7 @@ struct StudioView: View {
             .reportOptionsSheet()
             .directionTakeSheet()
             .mnemonicReadingSheet()
-            .alert("PDF Download Debug Log", isPresented: Bindable(vm).showDebugAlert) {
+            .alert("PDF Download Debug Log", isPresented: showsDebugAlert) {
                 Button("Copy to Clipboard") {
                     NSPasteboard.general.clearContents()
                     NSPasteboard.general.setString(vm.debugAlertMessage, forType: .string)

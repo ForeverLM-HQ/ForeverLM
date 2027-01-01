@@ -8,8 +8,10 @@ import PDFKit
 /// (docs/knowledge-map-design.md, "Clips").
 @MainActor
 extension StudioViewModel {
-    func readerClipToolChanged(isOn: Bool) {
-        readerClipToolIsOn = isOn
+    /// The Clip tool went on or off in a PDF of the Studio window `windowID`.
+    func readerClipToolChanged(isOn: Bool, windowID: UUID?) {
+        let window = StudioWindowRegistry.shared.states.first { $0.id == windowID } ?? activeWindowState
+        window.readerClipToolIsOn = isOn
     }
 
     /// Saves a clip as a mark on its source, the instant it is made, as a

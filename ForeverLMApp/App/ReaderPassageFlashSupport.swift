@@ -595,6 +595,11 @@ final class ReaderPassageTargetTracker {
     /// another window is not this reader's (`ReaderRequestWindow`).
     var readerWindowID: UUID?
 
+    /// That window, while it is open.
+    @MainActor var readerWindow: StudioWindowState? {
+        readerWindowID.flatMap { id in StudioWindowRegistry.shared.states.first { $0.id == id } }
+    }
+
     /// Created in a coordinator's stored-property initialiser, which is not on
     /// any actor; everything it does afterwards is.
     nonisolated init() {}

@@ -461,7 +461,7 @@ extension StudioViewModel {
         let playhead = window.videoPlayheadsOnScreen[article.id]
         var facts: [String: Any] = ["did": step.action.rawValue, "id": article.id, "title": displayTitle(for: article)]
         if step.action == .pause {
-            requestReaderVideoPause(for: article.id)
+            requestReaderVideoPause(for: article.id, in: window)
             if let playhead { facts["at"] = YouTubeTranscriptTime.display(playhead.seconds) }
         } else {
             guard let seconds = step.seconds ?? slideSeconds ?? playhead?.seconds else {

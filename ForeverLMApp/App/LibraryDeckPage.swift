@@ -50,7 +50,7 @@ struct LibraryDeckPage: View {
     @FocusState private var notesFocused: Bool
     /// The notes' share of the page, as the learner dragged the line over them;
     /// 0 is the usual size. Dragged as the room over them, as a talk's is.
-    @PreferenceStorage(Prefs.Readers.slideNotesFraction) private var notesFraction
+    @WindowStorage(Prefs.Readers.slideNotesFraction) private var notesFraction
     @State private var draggedRoom: CGFloat?
     @State private var dragStart: CGFloat?
 
