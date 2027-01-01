@@ -747,7 +747,8 @@ extension MobileAudioReviewViewModel {
             bookID: plan.bookID,
             title: plan.title,
             readyChapters: coverage.ready,
-            totalChapters: coverage.total
+            totalChapters: coverage.total,
+            modelID: (try? CloudArticleTTS.currentSelection())?.model ?? ""
         )
         for chapterID in plan.chapterIDs { automaticTextToSpeechResumeCounts[chapterID] = nil }
         audiobookGenerations.append(run)
@@ -766,9 +767,13 @@ extension MobileAudioReviewViewModel {
     /// the Mac narrated meanwhile, or one a Listen is already making, is not
     /// made twice.
     private func generateAudiobookChapters(runID: UUID) async {
-        var failuresInARow = 0
+        // Two chapters in a row that fail on the account or the network end
+        // the book. One the voice can't read (notes, a list of references)
+        // says little about the next, so those weigh half.
+        let failureLimit = 4
+        var failureWeight = 0
         var lastFailure: (chapterTitle: String, message: String?)?
-        while let run = audiobookGenerations.first(where: { $0.runID == runID }), failuresInARow < 2 {
+        while let run = audiobookGenerations.first(where: { $0.runID == runID }), failureWeight < failureLimit {
             let coverage = audiobookCoverage(bookID: run.bookID)
             let pending = pendingAudiobookChapters(bookID: run.bookID)
                 .filter { !run.setAsideChapterIDs.contains($0.id) }
@@ -782,7 +787,7 @@ extension MobileAudioReviewViewModel {
             guard let chapter else { break }
             do {
                 _ = try await prepareSourceAudio(sourceID: chapter.id)
-                failuresInARow = 0
+                failureWeight = 0
             } catch {
                 // Stopped from the book's own Stop: the run is gone.
                 guard audiobookGenerations.contains(where: { $0.runID == runID }) else { return }
@@ -796,11 +801,14 @@ extension MobileAudioReviewViewModel {
                 // chapter again, from the parts it has, as soon as it can.
                 if pendingTextToSpeechResumes[chapter.id] != nil {
                     updateAudiobookGeneration(runID: runID) { $0.isWaitingToResume = true }
-                    resumeTextToSpeechWhenConnected()
+                    let tries = automaticTextToSpeechResumeCounts[chapter.id, default: 0]
+                    let delays = Self.audiobookResumeDelays
+                    resumeTextToSpeechWhenConnected(after: delays[min(tries, delays.count - 1)])
                     return
                 }
                 updateAudiobookGeneration(runID: runID) { $0.setAsideChapterIDs.append(chapter.id) }
-                failuresInARow += 1
+                let isAboutThisChapter = (error as? CloudArticleTTS.GenerationError)?.isSplittableRejection ?? false
+                failureWeight += isAboutThisChapter ? 1 : 2
                 lastFailure = (chapter.title, textToSpeechFailureMessage(error, sourceID: chapter.id))
             }
         }
@@ -808,9 +816,8 @@ extension MobileAudioReviewViewModel {
         removeAudiobookGeneration(runID: runID)
         guard let lastFailure else { return }
         let reason = lastFailure.message.map { ": \($0)" } ?? "."
-        if failuresInARow >= 2 {
-            // Two chapters in a row is the account or the network, not the
-            // chapters; the rest would only fail the same way.
+        if failureWeight >= failureLimit {
+            // The rest would only fail the same way.
             errorMessage = "The audiobook for \(run.title) stopped at \(lastFailure.chapterTitle)\(reason)"
         } else {
             let count = run.setAsideChapterIDs.count
@@ -834,6 +841,57 @@ extension MobileAudioReviewViewModel {
         }
     }
 
+    /// Writes down which books are being made whenever that changes.
+    func keepUnfinishedAudiobooks(before old: [MobileAudiobookGeneration]) {
+        guard old.map(\.runID) != audiobookGenerations.map(\.runID) else { return }
+        let running = audiobookGenerations.map { MobileUnfinishedAudiobook(bookID: $0.bookID, modelID: $0.modelID) }
+        let waiting = audiobooksLeftUnfinished.filter { book in !running.contains { $0.bookID == book.bookID } }
+        MobileUnfinishedAudiobook.save(waiting + running)
+    }
+
+    /// Goes on with the books that were being made when iOS closed the app.
+    /// Their price was agreed when they were started, so nothing is asked; a
+    /// book is left alone once another model is picked. Called with the
+    /// catalog loaded.
+    func resumeAudiobooksLeftUnfinished() async {
+        guard !audiobooksLeftUnfinished.isEmpty, !allSources.isEmpty else { return }
+        await OpenRouterAudioDirectory.prepare(.speech)
+        let left = audiobooksLeftUnfinished
+        audiobooksLeftUnfinished = []
+        let modelID = (try? CloudArticleTTS.currentSelection())?.model
+        for book in left where book.modelID == modelID && audiobookGeneration(bookID: book.bookID) == nil {
+            guard let plan = MobileAudiobookPlan.plan(
+                bookID: book.bookID,
+                title: collections.booksByID[book.bookID]?.title ?? book.bookID,
+                chapters: bookChapters(bookID: book.bookID),
+                hasAudio: { hasSyncedTextToSpeechAudio(sourceID: $0.id) },
+                isPreparing: { isPreparingAudio(sourceID: $0.id) },
+                listeningTo: currentItem?.id,
+                provider: ArticleSpeechCatalog.provider,
+                modelID: book.modelID
+            ) else { continue }
+            startAudiobookGeneration(plan)
+        }
+        MobileUnfinishedAudiobook.save(
+            audiobookGenerations.map { MobileUnfinishedAudiobook(bookID: $0.bookID, modelID: $0.modelID) }
+        )
+    }
+
+    /// The overnight pass's share: while iOS lets the app run on the charger,
+    /// the unfinished books go on. Returns when they are done or the pass is
+    /// over; what is left goes on the next time the app runs.
+    func continueAudiobooksOvernight() async {
+        guard !audiobookGenerations.isEmpty || !audiobooksLeftUnfinished.isEmpty else { return }
+        isInOvernightPass = true
+        defer { isInOvernightPass = false }
+        if allSources.isEmpty { await load(forceRefresh: false) }
+        await resumeAudiobooksLeftUnfinished()
+        resumeWaitingAudiobooks()
+        while !audiobookGenerations.isEmpty, !Task.isCancelled {
+            try? await Task.sleep(for: .seconds(1))
+        }
+    }
+
     /// Keeps the system's background task (iOS 26) in step with the books
     /// being made, so locking the phone does not suspend them.
     func refreshAudiobookBackgroundTask() {
@@ -849,9 +907,9 @@ extension MobileAudioReviewViewModel {
     }
 
     /// Whether the app gets to run: on screen, or kept going by the system
-    /// while it makes audiobooks.
+    /// while it makes audiobooks or overnight on the charger.
     var canGenerateNow: Bool {
-        if UIApplication.shared.applicationState == .active { return true }
+        if UIApplication.shared.applicationState == .active || isInOvernightPass { return true }
         guard #available(iOS 26.0, *) else { return false }
         return MobileAudiobookBackgroundTask.shared.isRunning
     }

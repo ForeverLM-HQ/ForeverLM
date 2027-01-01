@@ -144,6 +144,21 @@ final class MobileSourceGroupingAudiobookTests: XCTestCase {
         XCTAssertTrue(plan.confirmationMessage.contains("1 chapter is already narrated"))
     }
 
+    /// iOS ends a task whose progress stands still for about 30 seconds.
+    func testTheSystemsProgressAlwaysMovesAndNeverBack() {
+        var progress = MobileAudiobookTaskProgress()
+        progress.report(0.5)
+        for _ in 0..<450 {
+            let before = progress.shown
+            progress.beat()
+            XCTAssertGreaterThan(progress.shown, before)
+        }
+        XCTAssertLessThan(progress.shown, MobileAudiobookTaskProgress.units * 53 / 100)
+        let crept = progress.shown
+        progress.report(0.4)
+        XCTAssertEqual(progress.shown, crept)
+    }
+
     func testABookWithAllItsAudioHasNoPlan() {
         XCTAssertNil(MobileAudiobookPlan.plan(
             bookID: "book-1",
@@ -169,7 +184,7 @@ final class MobileSourceGroupingAudiobookTests: XCTestCase {
         run.currentChapterTitle = "4. The human side"
         XCTAssertEqual(run.statusLabel, "3 of 12 chapters · 4. The human side")
         run.isWaitingToResume = true
-        XCTAssertEqual(run.statusLabel, "Waiting for a connection · 3 of 12 chapters")
+        XCTAssertEqual(run.statusLabel, "Waiting to try again · 3 of 12 chapters")
         XCTAssertEqual(run.fractionCompleted, 0.25, accuracy: 0.0001)
     }
 

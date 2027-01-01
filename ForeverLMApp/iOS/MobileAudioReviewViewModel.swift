@@ -159,8 +159,15 @@ final class MobileAudioReviewViewModel: NSObject, ObservableObject {
     /// (Generate Audiobook), in the order they were started, and the price
     /// question that comes before one.
     @Published var audiobookGenerations: [MobileAudiobookGeneration] = [] {
-        didSet { refreshAudiobookBackgroundTask() }
+        didSet {
+            refreshAudiobookBackgroundTask()
+            keepUnfinishedAudiobooks(before: oldValue)
+        }
     }
+    /// The books an earlier launch left unfinished, until this one resumes them.
+    var audiobooksLeftUnfinished = MobileUnfinishedAudiobook.load()
+    /// True while iOS runs the overnight pass, which goes on with the books.
+    var isInOvernightPass = false
     @Published var audiobookConfirmation: MobileAudiobookPlan?
     /// The task making each run's chapters, by run id.
     var audiobookGenerationTasks: [UUID: Task<Void, Never>] = [:]
@@ -333,6 +340,11 @@ final class MobileAudioReviewViewModel: NSObject, ObservableObject {
     /// for a deliberate Listen. A long absence can strand the same source
     /// several times over; a phone with no network must not loop on it.
     static let maximumAutomaticTextToSpeechResumes = 3
+    /// A book was asked for as a whole and nobody is watching it, so its
+    /// chapters get more tries, each after a longer wait: over a quarter of
+    /// an hour in all before a chapter is given up. Every part that lands starts the
+    /// count again.
+    static let audiobookResumeDelays: [TimeInterval] = [5, 30, 120, 300, 600]
     /// How long one wait for a network path runs before the app checks that it
     /// is still able to generate and waits again.
     static let resumeNetworkWait: TimeInterval = 30

@@ -12,6 +12,7 @@ extension Prefs {
         static let hasOfferedVoiceChoice = DeviceKey<Bool>("ios.listen.hasOfferedVoiceChoice", default: false, reason: "iPhone-local: one-shot marker that this phone offered the choice of a voice before its first narration")
         static let playbackSpeed = DeviceKey<Float?>("ios.listen.playbackSpeed", reason: "iPhone-local: this phone's listening speed")
         static let lastOpenedNotebookID = DeviceKey<String?>("ios.notebooks.lastOpenedNotebookID", reason: "iPhone-local: the notebook this phone reopens")
+        static let unfinishedAudiobooks = DeviceKey<Data?>("ios.listen.unfinishedAudiobooks", reason: "iPhone-local: the books whose audio this phone was still making, resumed at the next launch")
         static let retiredLastOpenedNotebookID = DeviceKey<String?>("ios.notebooks.lastOpenedProjectID", reason: "iPhone-local: the notebook this phone reopened, under the name before notebooks; read once and cleared")
         static let offlineSavedSourceIDs = DeviceKey<[String]?>("ios.offline.savedSourceIDs", reason: "iPhone-local: the sources kept on this phone for offline reading")
         static let readAloudConfirmsEstimatedCost = DeviceKey<Bool?>("ios.readAloud.confirmsEstimatedCost", reason: "iPhone-local: whether this phone confirms a narration's cost")
@@ -35,6 +36,7 @@ extension Prefs {
             hasOfferedVoiceChoice.erased,
             playbackSpeed.erased,
             lastOpenedNotebookID.erased,
+            unfinishedAudiobooks.erased,
             retiredLastOpenedNotebookID.erased,
             offlineSavedSourceIDs.erased,
             readAloudConfirmsEstimatedCost.erased,

@@ -225,6 +225,7 @@ enum MobileWiFiSyncTask {
         guard !Task.isCancelled else { return false }
         await fetchTodaysCardPictures()
         await MobileAudioReviewViewModel.shared.prefetchNarrationsInBackground()
+        await MobileAudioReviewViewModel.shared.continueAudiobooksOvernight()
         return !Task.isCancelled
     }
 
