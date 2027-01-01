@@ -296,7 +296,7 @@ struct SourceReaderToolbarIdentity: View {
     private var titleText: some View {
         SourceReaderSelectableTitle(title: title)
             .overlay {
-                SourceReaderTitleDragHandle(source: nil, title: title)
+                SourceReaderTitleDragHandle(source: nil, title: title, isOverWords: true)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
     }
@@ -308,8 +308,8 @@ struct SourceReaderToolbarIdentity: View {
 ///
 /// Like `SourceReaderTitleDragHandle`, it routes its own left presses: in the
 /// titlebar band AppKit hit-tests a press to the hosting view and starts a
-/// window move, so a local monitor hands a press inside the field to the field
-/// itself, whose field editor then tracks the selection. The rest of the
+/// window move, so a local monitor hands a press inside the field to its
+/// field editor, which then tracks the selection. The rest of the
 /// header stays titlebar, so the window still moves by it.
 struct SourceReaderSelectableTitle: NSViewRepresentable {
     let title: String
@@ -377,7 +377,16 @@ final class SourceReaderTitleField: NSTextField {
         }
     }
 
-    /// A plain left press inside a field goes to the field; a right- or
+    /// The editor that holds the selection, opened as a press of the field's
+    /// own would open it.
+    private func openSelectionEditor() -> NSText? {
+        if let editor = currentEditor() { return editor }
+        guard let window, let cell, let editor = window.fieldEditor(true, for: self) else { return nil }
+        cell.select(withFrame: bounds, in: self, editor: editor, delegate: self, start: 0, length: 0)
+        return currentEditor()
+    }
+
+    /// A plain left press inside a field goes to the field's editor; a right- or
     /// control-click is left to the Copy Title router, and everything else
     /// stays ordinary titlebar.
     private static func installMouseDownMonitorIfNeeded() {
@@ -392,7 +401,10 @@ final class SourceReaderTitleField: NSTextField {
                     && !field.isHiddenOrHasHiddenAncestor
                     && field.convert(field.bounds, to: nil).contains(point)
             }) else { return event }
-            field.mouseDown(with: event)
+            // Handed a press like this, a text field does nothing on macOS 27
+            // (its own `mouseDown` returns at once); its editor does select.
+            guard let editor = field.openSelectionEditor() else { return event }
+            editor.mouseDown(with: event)
             return nil
         }
     }
@@ -467,6 +479,8 @@ struct SourceReaderTitleDragHandle: NSViewRepresentable {
     let source: StudioArticle?
     let title: String
     var toolTip = "Drag into a chat to add it to the context"
+    /// Over the title, whose words select: the pointer is the text cursor.
+    var isOverWords = false
     /// Pointer in and out, for a handle that paints its own hover wash. It
     /// comes from this view's tracking area, as a band button's does from
     /// `TitlebarBandHitSurfaceView`'s.
@@ -474,6 +488,11 @@ struct SourceReaderTitleDragHandle: NSViewRepresentable {
 
     func makeNSView(context: Context) -> SourceReaderTitleDragHandleView {
         let view = SourceReaderTitleDragHandleView()
+        // AppKit gives a tooltip and a tracking area a view's `visibleRect`,
+        // which in a SwiftUI host reaches far past the bounds of a view that
+        // does not clip: the small icon's hand and "Drag into a chat" then
+        // stood over the title beside it, whose words select.
+        view.clipsToBounds = true
         // The title text underneath stays the accessibility element; a drag
         // has no accessibility route.
         view.setAccessibilityElement(false)
@@ -489,6 +508,7 @@ struct SourceReaderTitleDragHandle: NSViewRepresentable {
 
     private func update(_ view: SourceReaderTitleDragHandleView) {
         view.source = source
+        view.isOverWords = isOverWords
         view.title = title
         view.toolTip = source == nil ? nil : toolTip
         view.onHoverChange = onHoverChange
@@ -507,8 +527,12 @@ final class SourceReaderTitleDragHandleView: NSView, NSDraggingSource {
             }
         }
     }
+    var isOverWords = false
     var title = ""
     var onHoverChange: ((Bool) -> Void)?
+
+    /// The open hand only where the source drags.
+    private var pointer: NSCursor? { source != nil ? .openHand : isOverWords ? .iBeam : nil }
 
     private var hoverTrackingArea: NSTrackingArea?
 
@@ -516,8 +540,8 @@ final class SourceReaderTitleDragHandleView: NSView, NSDraggingSource {
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
 
     override func resetCursorRects() {
-        guard source != nil else { return }
-        addCursorRect(bounds, cursor: .openHand)
+        guard let pointer else { return }
+        addCursorRect(bounds, cursor: pointer)
     }
 
     override func updateTrackingAreas() {
@@ -543,8 +567,8 @@ final class SourceReaderTitleDragHandleView: NSView, NSDraggingSource {
     }
 
     override func cursorUpdate(with event: NSEvent) {
-        if source != nil {
-            NSCursor.openHand.set()
+        if let pointer {
+            pointer.set()
         } else {
             super.cursorUpdate(with: event)
         }
