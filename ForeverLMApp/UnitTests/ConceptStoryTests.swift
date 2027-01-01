@@ -187,7 +187,7 @@ struct ConceptStoryTests {
         #expect(slides.first { $0.id == "why-1" }?.under == "one-b")
         #expect(Self.figureCards(of: map).allSatisfy { $0.isSlide(aspect: nil) })
         #if os(macOS)
-        #expect(KnowledgeMapFigurePictures.cacheKey(Self.figureCards(of: map)[0]).contains(":v3:"))
+        #expect(KnowledgeMapFigurePictures.cacheKey(Self.figureCards(of: map)[0]).contains(":v5:"))
         #endif
     }
 

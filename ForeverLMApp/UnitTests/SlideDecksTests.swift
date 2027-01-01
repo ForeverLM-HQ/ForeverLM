@@ -169,6 +169,10 @@ struct SlideDecksTests {
         try #require(DeckSlidePicture.file(of: deck.slides[1])).data.write(to: site.appendingPathComponent("slide.jpg"))
         let drawn = try #require(DeckSlidePage.drawing(inSite: site))
         #expect(drawn.width == 2240 && drawn.height == 1260)
+        #expect(DeckSlidePage.sourceName(inHTML: html) == "D")
+        #expect(DeckSlidePage.sourceName(inHTML: html.replacingOccurrences(
+            of: "<p>D</p>", with: "<p>Energy &amp; aging, a talk about the brain (Picard, Yale, Dec 2023)</p>"
+        )) == "Picard 2023")
     }
 
     /// A valid PDF of one wide page beside an unused stream that makes the file
