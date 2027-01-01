@@ -6,6 +6,7 @@ ForeverLM follows [semantic versioning](https://semver.org) against its public s
 
 ## Unreleased
 
+- **A paper's references get a link when a catalog search misses.** When a paper is added, an entry Crossref's whole-entry search left without a link is searched again by the title it prints, and two papers that share a title are told apart by the volume and first page the entry prints. An entry the catalogs still cannot place is looked up with a web search: the search returns a DOI, Crossref confirms it, and the link is kept only when the entry prints that record. Papers already in the library are asked of the catalogs again after the update. **Find unlinked references with AI** in **Settings → Background → Papers** turns the model and the web search off.
 - **On the iPhone and iPad, a deck with speaker notes opens with them showing** under the slide.
 - **The ForeverLM logo is on the opening screen of the iPhone and iPad app.** The screen shown while the app starts now names the logo itself instead of the app icon, which iOS may not draw there.
 - **On the iPhone, buttons stay visible under a red screen filter.** With the red Color Filter some people read with at night, blue and green buttons went black on a dark screen. The player's controls are now white on dark and black on light, the app's blue is a pale blue in Dark Mode, and main buttons carry dark text on it. Marks for done, warnings and recording changed shade the same way.

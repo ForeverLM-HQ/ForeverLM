@@ -2709,7 +2709,8 @@ class StudioViewModel {
         let backgroundBudget = BackgroundAIBudget(storage: storageService)
         self.paperReferenceLinkService = PaperReferenceLinkService(
             storage: storageService,
-            readEntries: PaperReferenceModelReading.reader(aiService: ai, budget: backgroundBudget)
+            readEntries: PaperReferenceModelReading.reader(aiService: ai, budget: backgroundBudget),
+            findDOI: PaperReferenceModelReading.doiFinder(aiService: ai, budget: backgroundBudget)
         )
         self.youTubeTranscriptCheckService = YouTubeTranscriptCheckService(storage: storageService)
         self.sourceListenableContentPreparationService = SourceListenableContentPreparationService(

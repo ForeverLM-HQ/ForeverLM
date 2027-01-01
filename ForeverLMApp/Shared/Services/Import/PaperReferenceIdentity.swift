@@ -133,9 +133,10 @@ enum PaperReferenceIdentity {
 ///
 /// A catalog's best match for a whole entry is only a candidate: a search always returns
 /// something. A record is accepted when the entry prints it — its title letter for letter, or
-/// its volume and first page beside its first author — the year agrees, and the first author is
-/// printed too; and only when exactly one DOI (or, for a record with none, one PubMed id) is
-/// accepted. Anything looser puts a wrong link
+/// its volume and first page beside its first author — and the year agrees. The first author
+/// must be printed too, unless the title, the year, the volume and the first page all agree:
+/// a catalog sometimes names a different first author than the list. Only when exactly one DOI
+/// (or, for a record with none, one PubMed id) is accepted. Anything looser puts a wrong link
 /// on a citation, which reads as a fact.
 enum PaperReferenceCatalogMatch {
 
@@ -150,23 +151,39 @@ enum PaperReferenceCatalogMatch {
         // A paper and its preprint carry one title, one first author and years a year apart, so
         // both are accepted ("DunedinPACE …" in eLife 11 and on medRxiv). The entry says which
         // it cites: the one whose volume it prints. Still exactly one, or none.
-        let issued = Dictionary(
-            grouping: matching.filter { record in record.volume.map { printsToken($0, in: entry) } ?? false },
+        let issued = matching.filter { record in record.volume.map { printsToken($0, in: entry) } ?? false }
+        let issuedBy = Dictionary(grouping: issued, by: \.identityKey)
+        if issuedBy.count == 1 { return issuedBy.values.first?.first }
+        // Two papers can share a title. The one whose volume and first page the entry prints
+        // is the one it cites.
+        let placed = Dictionary(
+            grouping: matching.filter { record in
+                guard let volume = record.volume, let page = record.firstPage else { return false }
+                return printsToken(volume, in: entry) && printsToken(page, in: entry)
+            },
             by: \.identityKey
         )
-        guard issued.count == 1 else { return nil }
-        return issued.values.first?.first
+        guard placed.count == 1 else { return nil }
+        return placed.values.first?.first
     }
 
     static func accepts(_ record: SlideCitationService.ResolvedPaper, entry: String) -> Bool {
-        guard yearAgrees(record, entry: entry), firstAuthorPrinted(record, entry: entry) else { return false }
-        if SlideCitationService.referenceEntry(entry, printsTitle: record.title) { return true }
+        guard yearAgrees(record, entry: entry) else { return false }
+        let titlePrinted = SlideCitationService.referenceEntry(entry, printsTitle: record.title)
+        let locatorPrinted: Bool = {
+            guard let volume = record.volume, let page = record.firstPage else { return false }
+            return printsToken(volume, in: entry) && printsToken(page, in: entry)
+        }()
+        // Title, year, volume and first page together name one paper. A catalog's first author
+        // that the list does not print does not then refuse it.
+        if titlePrinted && locatorPrinted { return true }
+        guard firstAuthorPrinted(record, entry: entry) else { return false }
+        if titlePrinted { return true }
         // The title is not printed in full (a subtitle a list leaves out, a word a line break
         // broke): the record's volume and first page, printed beside its author and year, name
         // the paper as surely.
-        guard let volume = record.volume, let page = record.firstPage,
-              record.authors != nil, !PaperReferenceIdentity.years(in: entry).isEmpty else { return false }
-        return printsToken(volume, in: entry) && printsToken(page, in: entry)
+        guard locatorPrinted, record.authors != nil, !PaperReferenceIdentity.years(in: entry).isEmpty else { return false }
+        return true
     }
 
     /// The year agrees when the entry prints one within a year of the record's (an issue year
