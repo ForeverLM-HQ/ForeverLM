@@ -1194,6 +1194,23 @@ final class StudioWindowState: Identifiable {
     /// whether a source is on screen here (a chat's routing, card drafting, a
     /// mnemonic reading) can tell. Presentation, so not in `Snapshot`.
     var readerSourceIDsOnScreen: Set<String> = []
+    /// What each docked Reader shows, by the Reader's own key.
+    @ObservationIgnored private var sourceByReaderOnScreen: [UUID: String] = [:]
+
+    /// A Reader shows another source, or none once it is gone or behind a tab.
+    /// Kept per Reader: a source moved to another pane, or opened in a second
+    /// Reader, arrives in the new one before the old one leaves, and the old
+    /// one's leaving must not take it off the record (the strip's speaker went
+    /// with it).
+    func reader(_ key: UUID, shows sourceID: String?) {
+        let previous = sourceByReaderOnScreen[key]
+        guard previous != sourceID else { return }
+        sourceByReaderOnScreen[key] = sourceID
+        if let sourceID { readerSourceIDsOnScreen.insert(sourceID) }
+        if let previous, !sourceByReaderOnScreen.values.contains(previous) {
+            readerSourceIDsOnScreen.remove(previous)
+        }
+    }
     /// The linked pages (Docs, Sites, animations) this window's panes are
     /// showing right now, by artifact id; each `LinkedDocView` registers what
     /// it shows while mounted. A walkthrough step that shows an animation on
