@@ -446,9 +446,10 @@ struct SourceReaderWindow: View {
 
             if let pageURL = addableLibraryPageURL(for: article) {
                 let pageKey = libraryPageKey(pageURL)
-                let state = ReaderAddPageToolbarState(
+                let state = vm.addPageToolbarState(
+                    for: pageURL,
                     isAdding: addingLibraryPageKey == pageKey,
-                    isSaved: savedLibraryPageKeys.contains(pageKey)
+                    isAdded: savedLibraryPageKeys.contains(pageKey)
                 )
                 ReaderAddPageToolbarButton(state: state, showsTitle: true) {
                     addCurrentPageToLibrary(pageURL)
@@ -737,10 +738,15 @@ struct SourceReaderWindow: View {
 
     private func addCurrentPageToLibrary(_ url: URL) {
         let pageKey = libraryPageKey(url)
-        let state = ReaderAddPageToolbarState(
+        let state = vm.addPageToolbarState(
+            for: url,
             isAdding: addingLibraryPageKey == pageKey,
-            isSaved: savedLibraryPageKeys.contains(pageKey)
+            isAdded: savedLibraryPageKeys.contains(pageKey)
         )
+        if state == .missingPDF {
+            vm.choosePDF(forPageAt: url)
+            return
+        }
         vm.showToast(state.activationMessage)
         guard state == .available else { return }
 

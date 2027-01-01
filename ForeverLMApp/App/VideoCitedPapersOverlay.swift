@@ -134,15 +134,24 @@ private struct CitedPaperIconButton: View {
 /// Marker for a paper the library already holds. Deliberately not a button: there is nothing
 /// to add and nothing to wave off, so it states the fact and takes no click.
 private struct CitedPaperLibraryBadge: View {
+    let paper: VideoCitedPaper
+
+    /// Listed, but with no PDF to read.
+    private var needsPDF: Bool {
+        guard let vm = AppModelBridge.studio, let id = vm.librarySourceID(citedBy: paper) else { return false }
+        return vm.lacksReadableCopy(id)
+    }
+
     var body: some View {
-        Label("In library", systemImage: "checkmark")
+        let needsPDF = needsPDF
+        Label(needsPDF ? "PDF needed" : "In library", systemImage: needsPDF ? "doc.badge.plus" : "checkmark")
             .labelStyle(.titleAndIcon)
             .font(.system(size: 10, weight: .medium))
             .foregroundStyle(.secondary)
             .padding(.horizontal, 8)
             .padding(.vertical, 3)
             .background(CitedPaperStyle.pillFill, in: Capsule())
-            .help("Already in your library")
+            .help(needsPDF ? "Listed in your library, without its PDF" : "Already in your library")
     }
 }
 
@@ -472,7 +481,7 @@ struct SlideCitedPapersColumn: View {
                 }
             }
         case .imported:
-            CitedPaperLibraryBadge()
+            CitedPaperLibraryBadge(paper: paper)
         case .unresolved:
             // Said out loud rather than hidden: the slide did cite something, and the row
             // exists so a failed lookup never reads as an absent citation — nor as the end
@@ -613,8 +622,8 @@ struct VideoCitedPapersList: View {
                     // Covers both papers imported from here and papers the library already held
                     // when the video was scanned — from the learner's side they are the same
                     // thing, and neither should be offered for import.
-                    section("Already in your library", imported) { _ in
-                        CitedPaperLibraryBadge()
+                    section("Already in your library", imported) { paper in
+                        CitedPaperLibraryBadge(paper: paper)
                     }
 
                     // Dimmed so a scan of the list reads straight past them: these are

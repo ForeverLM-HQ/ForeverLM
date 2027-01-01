@@ -494,6 +494,17 @@ extension StudioViewModel {
         return !unavailableRecordedPaperPDFIDs.contains(sourceID)
     }
 
+    /// The library lists this source but holds nothing of it to read: a paper
+    /// without its PDF, marked paywalled or not yet, or another source behind a
+    /// paywall. What says "In library" or "View in Library" asks this first.
+    /// Files that iCloud has not brought back yet are not missing.
+    func lacksReadableCopy(_ sourceID: String) -> Bool {
+        guard let source = articlesById[sourceID],
+              source.sourceType == .paper || source.hasPaywallMarker,
+              !source.cachedHasUsablePDF else { return false }
+        return !unavailableRecordedPaperPDFIDs.contains(sourceID)
+    }
+
     /// Opens the saved paper `url` names in the Reader of the window in front.
     /// False when the link belongs in the browser. `exceptOnScreen` for a link
     /// inside a Reader: the paper it shows prints its own address, and that link

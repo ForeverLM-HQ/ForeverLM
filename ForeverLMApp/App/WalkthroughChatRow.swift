@@ -848,7 +848,7 @@ private struct WalkthroughCitedWorkCard: View {
             .buttonStyle(.hoverWash(cornerRadius: 9, inset: -5, opacity: 0.07))
             .help(helpText(shown, isHeld: article != nil))
             .accessibilityIdentifier("walkthrough.cites.open")
-            trailing(shown, isHeld: article != nil)
+            trailing(shown, libraryID: article?.id)
         }
         .padding(.horizontal, 12)
         .padding(.vertical, 10)
@@ -909,11 +909,11 @@ private struct WalkthroughCitedWorkCard: View {
     }
 
     /// Add, while the library does not hold a work it can fetch; a quiet
-    /// "In library" once it does.
+    /// "In library" once it does, or "PDF needed" while it only lists it.
     @ViewBuilder
-    private func trailing(_ shown: PaperWalkthroughCitation, isHeld: Bool) -> some View {
-        if isHeld {
-            Text("In library")
+    private func trailing(_ shown: PaperWalkthroughCitation, libraryID: String?) -> some View {
+        if let libraryID {
+            Text(vm.lacksReadableCopy(libraryID) ? "PDF needed" : "In library")
                 .zoomedSystemFont(size: 10)
                 .foregroundStyle(.secondary)
                 .textSelection(.disabled)
