@@ -6,6 +6,8 @@ ForeverLM follows [semantic versioning](https://semver.org) against its public s
 
 ## Unreleased
 
+- **Slides taken from a YouTube talk come with speaker notes.** When you put a talk's slides into a deck or on a canvas, each one starts with what the speaker said over it, under the talk's name and the time. Slides you took earlier get them too, where they had no notes. Notes you wrote are never changed, and meeting recordings are left out.
+- **An assistant can write the speaker notes of many slides at once,** and leave those that have notes as they are.
 - **Make a deck and fill it yourself.** **New Deck** in Slides makes an empty one. Right-click a slide, in a deck or on a canvas, for **Add to Deck**, or drag slides over from a deck in another pane or window.
 - **Show a deck full screen.** The **Full Screen** button over a deck puts its slides on the whole display; the arrow keys, Space and a click go on, and Esc ends it.
 - **Work on several slides at once.** ⌘-click or ⇧-click slides in a deck's list to move or remove them together.

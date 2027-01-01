@@ -151,7 +151,10 @@ extension StudioViewModel {
         defer { capture.cutting.remove(sourceID) }
         guard let content = await storage.loadSourceContent(sourceID),
               let text = TalkPoint.storing(points, in: content) else { throw SlideCuttingError.noSlides }
-        if text != content { try await saveDeckText(text, of: sourceID) }
+        if text != content {
+            try await saveDeckText(text, of: sourceID)
+            await updateSpokenNotes(ofTalk: sourceID, from: content, to: text)
+        }
         let parsed = YouTubeSlideContentParser.parse(text)
         let slides = parsed.displaySlides
         let shown = SlideSpeech(slides: slides, transcript: parsed.transcriptContent).points(points)

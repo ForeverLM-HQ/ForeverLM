@@ -36,6 +36,21 @@ struct SlideDecksTests {
         return url.path
     }
 
+    @Test("A slide from a talk has what was said over it as notes, under the talk's name and the time")
+    func spokenNotes() {
+        let said = [SpokenPoint(level: 0, text: "Energy flows."), SpokenPoint(level: 1, text: "It never stops."), SpokenPoint(level: 2, text: "Not in sleep.")]
+        #expect(TalkSlideNotes.text(said, talk: "A Talk", at: 75) == """
+        From the talk \u{201C}A Talk\u{201D}, at 1:15:
+
+        \u{2022} Energy flows.
+            \u{2013} It never stops.
+                \u{2013} Not in sleep.
+        """)
+        #expect(TalkSlideNotes.text([], talk: "A Talk", at: 75) == nil)
+        #expect(TalkSlideNotes.notes(inContent: "A transcript with no slides.", talkID: "talk", title: "A Talk").isEmpty)
+        #expect(DeckSlide.key(of: YouTubeSlideFrameContext(index: 3, timeSeconds: 75.4, windows: [], imagePath: "", recognizedText: ""), in: "talk") == "talk#t=75")
+    }
+
     @Test("A PDF is a deck when its pages are wide and of one shape")
     func whichPDF() throws {
         let slides = try Self.pdf(Array(repeating: CGSize(width: 960, height: 540), count: 4))

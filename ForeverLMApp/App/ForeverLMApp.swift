@@ -755,6 +755,7 @@ struct ForeverLMApp: App {
                             studioViewModel.kickSourceEmbeddingIndexing()
                             if SlideDeckCutting.cutsStoredTalks { await studioViewModel.cutOutSlidesOfStoredTalks() }
                             await studioViewModel.joinSlideStepsOfStoredTalks()
+                            studioViewModel.writeSpokenNotesSoon()
                             studioViewModel.linkPapersOnSlidesSoon()
                             studioViewModel.writeTalkPointsSoon()
                             await studioViewModel.captureSlidesOfStoredTalks()
@@ -767,6 +768,7 @@ struct ForeverLMApp: App {
                           (try? await Task.sleep(for: .seconds(60))) != nil else { return }
                     if SlideDeckCutting.cutsStoredTalks { await studioViewModel.cutOutSlidesOfStoredTalks() }
                     await studioViewModel.joinSlideStepsOfStoredTalks()
+                    studioViewModel.writeSpokenNotesSoon()
                     studioViewModel.linkPapersOnSlidesSoon()
                     studioViewModel.writeTalkPointsSoon()
                     await studioViewModel.captureSlidesOfStoredTalks()
