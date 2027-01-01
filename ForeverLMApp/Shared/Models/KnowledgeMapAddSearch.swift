@@ -22,6 +22,8 @@ enum KnowledgeMapAddSearch {
     static let recentIdeas = 5
     /// Cards of the canvas, cards of the library and notebooks a typed query lists.
     static let onCanvasShown = 4
+    /// Under the find field, which is there to go through them.
+    static let onCanvasFound = showAllLimit
     static let libraryShown = 12
     static let notebooksShown = 4
     /// The most cards Show All flies to and rings, and the most Related holds.
@@ -127,8 +129,11 @@ enum KnowledgeMapAddSearch {
         /// What a query's words are looked for in: the title, an Idea's note
         /// and the paper a clip was cut from ("Figure 5" alone says little).
         fileprivate(set) var haystacks: [String] = []
+        /// What is printed on a slide of the canvas and said over it, by ref.
+        fileprivate let slides: [String: KnowledgeMapSlideWords]
 
-        init(content: KnowledgeMapContent) {
+        init(content: KnowledgeMapContent, slides: [String: KnowledgeMapSlideWords] = [:]) {
+            self.slides = slides
             titles.reserveCapacity(content.nodes.count)
             haystacks.reserveCapacity(content.nodes.count)
             for node in content.nodes {
@@ -163,7 +168,10 @@ enum KnowledgeMapAddSearch {
     /// the placed cards and the evidence under them. A notebook is found by
     /// its title the same way, once it has cards to set down. An empty query
     /// finds nothing. `index` is the cards' words lower-cased once; without
-    /// one (or one made for other cards) it is made here.
+    /// one (or one made for other cards) it is made here. A slide whose words
+    /// the index holds is found by those too, where a word starts as the query
+    /// does ("cell" finds "cellular", not "excellent"): after the titles that
+    /// do, the slides with the whole word first.
     static func matches(
         _ query: String,
         content: KnowledgeMapContent,
@@ -180,8 +188,14 @@ enum KnowledgeMapAddSearch {
         var library: [(rank: Int, ref: String)] = []
         for (position, node) in content.nodes.enumerated() {
             let haystack = index.haystacks[position]
-            guard needles.allSatisfy({ holds(haystack, $0) }) else { continue }
-            let rank = titleRank(index.titles[position], words: words, phrase: phrase, first: needles[0])
+            let isNamed = needles.allSatisfy { holds(haystack, $0) }
+            var rank = isNamed ? titleRank(index.titles[position], words: words, phrase: phrase, first: needles[0]) : Int.max
+            // A title that only holds the query inside a word comes after the slides that say it.
+            if rank == 2 { rank = 5 }
+            if rank > 2, let slide = index.slides[node.ref], let said = wordRank(slide.lowered, title: haystack, needles) {
+                rank = min(rank, 3 + said)
+            }
+            guard rank < Int.max else { continue }
             if placed.contains(node.ref) || onPlane.contains(node.ref) {
                 onCanvas.append((rank, node.ref))
             } else if !isPage(node) {
@@ -208,6 +222,42 @@ enum KnowledgeMapAddSearch {
             }
         }
         return found ?? haystack.contains(String(decoding: needle, as: UTF8.self))
+    }
+
+    /// 0 when every word of the query is a whole word of a slide's text, 1 when
+    /// some only start one, nil when one is neither there nor in the title.
+    private static func wordRank(_ lowered: String, title: String, _ needles: [[UInt8]]) -> Int? {
+        var lowered = lowered
+        return lowered.withUTF8 { bytes -> Int? in
+            guard let start = bytes.baseAddress else { return nil }
+            var rank = 0
+            for needle in needles {
+                var isStart = false, isWhole = false
+                needle.withUnsafeBufferPointer { word in
+                    var from = 0
+                    while !isWhole, from + word.count <= bytes.count,
+                          let hit = memmem(start + from, bytes.count - from, word.baseAddress, word.count) {
+                        let position = UnsafeRawPointer(start).distance(to: UnsafeRawPointer(hit))
+                        if position == 0 || !isWordCharacter(endingBefore: position, in: bytes) {
+                            isStart = true
+                            let end = position + word.count
+                            isWhole = end == bytes.count || !(bytes[end] >= 0x80 || isASCIIWordCharacter(bytes[end]))
+                        }
+                        from = position + 1
+                    }
+                }
+                if !isStart, !holds(title, needle) { return nil }
+                if !isWhole { rank = 1 }
+            }
+            return rank
+        }
+    }
+
+    private static func isASCIIWordCharacter(_ byte: UInt8) -> Bool {
+        switch byte {
+        case UInt8(ascii: "0")...UInt8(ascii: "9"), UInt8(ascii: "a")...UInt8(ascii: "z"), UInt8(ascii: "A")...UInt8(ascii: "Z"): return true
+        default: return false
+        }
     }
 
     private static func queryWords(_ query: String) -> [String] {
@@ -246,12 +296,7 @@ enum KnowledgeMapAddSearch {
     /// digit, which is what a word is made of.
     private static func isWordCharacter(endingBefore position: Int, in bytes: UnsafeBufferPointer<UInt8>) -> Bool {
         let previous = bytes[position - 1]
-        if previous < 0x80 {
-            switch previous {
-            case UInt8(ascii: "0")...UInt8(ascii: "9"), UInt8(ascii: "a")...UInt8(ascii: "z"), UInt8(ascii: "A")...UInt8(ascii: "Z"): return true
-            default: return false
-            }
-        }
+        if previous < 0x80 { return isASCIIWordCharacter(previous) }
         // Step back over the continuation bytes to the start of the character.
         var start = position - 1
         while start > 0, bytes[start] & 0xC0 == 0x80 { start -= 1 }
@@ -332,6 +377,19 @@ enum KnowledgeMapAddSearch {
 
         /// Every row in reading order, for ↑ ↓ and ↵.
         var rows: [Row] { sections.flatMap(\.rows) }
+
+        /// The cards of the canvas it lists, in order.
+        var onCanvas: [String] {
+            rows.compactMap { row -> String? in
+                if case .show(let ref) = row { return ref }
+                return nil
+            }
+        }
+
+        /// The row ↵ takes before ↑ or ↓ is pressed: the best card, not Show All over it.
+        var firstHighlight: Int {
+            if case .showAll? = rows.first { 1 } else { 0 }
+        }
     }
 
     /// The rows for what is typed. With nothing typed the box offers Related
@@ -370,7 +428,7 @@ enum KnowledgeMapAddSearch {
             if mode == .find, found.onCanvas.count > 1 {
                 rows.append(.showAll(Array(found.onCanvas.prefix(showAllLimit))))
             }
-            rows += found.onCanvas.prefix(onCanvasShown).map(Row.show)
+            rows += found.onCanvas.prefix(mode == .find ? onCanvasFound : onCanvasShown).map(Row.show)
             listing.sections.append(Section(id: "onCanvas", title: "On this canvas", rows: rows))
         }
         if !found.library.isEmpty {

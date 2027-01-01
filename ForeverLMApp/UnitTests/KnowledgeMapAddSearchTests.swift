@@ -324,6 +324,52 @@ struct KnowledgeMapSearchTests {
         #expect(found("naïve cells") == ["source:3"])
     }
 
+    @Test("A slide is found by what is printed on it and said over it, where a word starts as the query does")
+    func slideWords() {
+        let content = KnowledgeMapContent(nodes: [
+            F.node("slide:inside", "slide", "Excellent results"),
+            F.node("slide:start", "slide", "Models of care"),
+            F.node("slide:whole", "slide", "Why size matters"),
+            F.node("slide:notes", "slide", "A curve"),
+            F.node("slide:title", "slide", "Cell size"),
+            F.node("slide:none", "slide", "Nothing here"),
+        ], links: [], notebooks: [])
+        let words: [String: KnowledgeMapSlideWords] = [
+            "slide:inside": KnowledgeMapSlideWords(printed: "excellent, and excellently done"),
+            "slide:start": KnowledgeMapSlideWords(printed: "Cellular energy"),
+            "slide:whole": KnowledgeMapSlideWords(printed: "Metabolic rate\nThe cell, Zara Holt"),
+            "slide:notes": KnowledgeMapSlideWords(printed: "Mass", notes: "What the cell does"),
+        ]
+        func found(_ query: String) -> [String] {
+            KnowledgeMapAddSearch.matches(
+                query, content: content, placed: Set(content.nodes.map(\.ref)), onPlane: [],
+                index: KnowledgeMapAddSearch.Index(content: content, slides: words)
+            ).onCanvas
+        }
+        #expect(found("cell") == ["slide:title", "slide:whole", "slide:notes", "slide:start", "slide:inside"],
+                "a title, the whole word, the start of a word, and last inside a title's word")
+        #expect(found("zara holt") == ["slide:whole"])
+        #expect(found("matters holt") == ["slide:whole"], "one word in the title, one on the slide")
+        #expect(words["slide:whole"]?.excerpt(for: "cell")
+            == KnowledgeMapSlideWords.Excerpt(before: "The ", match: "cell", after: ", Zara Holt", isFromNotes: false))
+        #expect(words["slide:notes"]?.excerpt(for: "cell")?.isFromNotes == true)
+        #expect(words["slide:inside"]?.excerpt(for: "cell") == nil)
+        let long = KnowledgeMapSlideWords(printed: String(repeating: "many words ", count: 30) + "cell " + String(repeating: "and more ", count: 30))
+        #expect((long.excerpt(for: "cell")?.text.count ?? 999) <= 94)
+    }
+
+    @Test("Going through what was found comes round again")
+    func stops() {
+        var stops = KnowledgeMapFindStops(refs: ["a", "b", "c"], at: "b")
+        stops?.step(1)
+        #expect(stops?.ref == "c")
+        stops?.step(1)
+        #expect(stops?.ref == "a")
+        stops?.step(-1)
+        #expect(stops?.ref == "c")
+        #expect(KnowledgeMapFindStops(refs: ["a"], at: "z") == nil)
+    }
+
     @Test("An index made for the cards gives what none does; one made for other cards is not trusted")
     func index() {
         let first = KnowledgeMapAddSearch.matches("heteroplasmy", content: content, placed: [], onPlane: [])
@@ -416,7 +462,8 @@ struct KnowledgeMapAddListingTests {
             return
         }
         #expect(refs.count == 40 && refs.first == "source:s1")
-        #expect(listing.sections[0].rows.count == 1 + 4)
+        #expect(listing.sections[0].rows.count == 1 + 40)
+        #expect(listing.rows[listing.firstHighlight] == .show("source:s1"), "Return goes to the best card")
 
         let one = KnowledgeMapAddSearch.listing(query: "tubulin 50", mode: .find, content: big, placed: placed, selection: [])
         #expect(one.sections[0].rows == [.show("source:s50")], "a single match is just that card")
