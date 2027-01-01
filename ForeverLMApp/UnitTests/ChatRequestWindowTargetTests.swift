@@ -55,7 +55,7 @@ struct EventPluginSyncTests {
         // Reading Lists have no cooldown: a page just saved in the browser is found at once.
         #expect(due(.articles, justNow, now: now) == [.browserReadingLists])
         #expect(due(.papers, justNow, now: now) == [.browserReadingLists])
-        #expect(due(nil, justNow, now: now) == [.youtube, .googleDriveMeetings, .applePodcasts, .browserReadingLists])
+        #expect(due(nil, justNow, now: now) == [.youtube, .googleDriveMeetings, .applePodcasts, .browserReadingLists, .substackLikes])
     }
 
     @Test("A remote plugin waits minutes between event syncs; a local store waits seconds")

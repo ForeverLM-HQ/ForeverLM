@@ -7313,12 +7313,8 @@ ForeverLM follows [semantic versioning](https://semver.org) against its public s
 
 ## Unreleased
 
-- **Substack episodes and subscriber-only posts no longer show an error.** A podcast episode or paid post with almost no public text said "The page had no article text to read" in red. It is now kept with its title, its summary and the words its page shows, and a line saying the rest is for paid subscribers. The ones already in your library are read again by themselves.
-- **Short Substack posts saved before 1.7.64 lose the feed around them.** Their title and author were corrected, but the old text stayed because the post itself is shorter. One you highlighted keeps its text.
-- **Back still works after an update or a restart.** The arrow in the Reader goes back to the paper you came from, and the arrows at the top of the window to the places before, where they used to have forgotten both. Back from a link you followed inside a PDF is kept too.
-- **Hide the text on any Library tab and keep its icon.** Right-click **Podcasts**, **Recent** or any other tab and choose **Hide Podcasts Text**; the name still shows when you point at it. The same menu brings it back.
-- **Your Substack likes can come in by themselves.** On the Mac, right-click the **Substack** tab, choose **Import My Likes…** and type your profile's name: the articles and Notes it likes are added, from the last 30 days on, and new ones about once an hour while you use ForeverLM. It is off until you turn it on. Substack has no official way to do this and its terms don't allow automatic reading, so it can stop working.
-- **The blue box around the open slide no longer covers its number** in a deck's list.
+- **Substack Notes are saved as the Note also when you are signed in to Substack.** Substack sends someone signed in a different page, and ForeverLM kept the feed around the Note from it. Notes saved that way before are read again.
+- **Your Substack likes come in at once when your AI assistant names the profile,** not up to an hour later.
 - **On the iPhone and iPad, a deck with speaker notes opens with them showing** under the slide.
 - **The ForeverLM logo is on the opening screen of the iPhone and iPad app.** The screen shown while the app starts now names the logo itself instead of the app icon, which iOS may not draw there.
 - **On the iPhone, buttons stay visible under a red screen filter.** With the red Color Filter some people read with at night, blue and green buttons went black on a dark screen. The player's controls are now white on dark and black on light, the app's blue is a pale blue in Dark Mode, and main buttons carry dark text on it. Marks for done, warnings and recording changed shade the same way.
@@ -7362,6 +7358,22 @@ ForeverLM follows [semantic versioning](https://semver.org) against its public s
 - **Links in a page on the iPhone are the app's blue**, not the web's old default.
 - **iPhone Home follows the text size you set in iOS.** Its menu, suggestions and composer stayed one size under Larger Text.
 - **iPhone Home in dark mode shows its edges:** the menu slides out from under a visible sheet, and the composer and round buttons are raised from the black. The composer grows up to five lines for a long question; Return starts a new line.
+
+## 1.7.65 (build 465) — 2027-01-01
+
+**Highlights:**
+- **Back still works after an update or a restart.** The arrow leads to the paper you came from again.
+- **Hide the text on any Library tab** and keep its icon: right-click the tab.
+- **Your Substack likes can come in by themselves.** Right-click the Substack tab and choose Import My Likes….
+- **The blue box around the open slide no longer covers its number.**
+- **Substack episodes and subscriber-only posts no longer show an error.** They are kept as what their page shows.
+
+- **Substack episodes and subscriber-only posts no longer show an error.** A podcast episode or paid post with almost no public text said "The page had no article text to read" in red. It is now kept with its title, its summary and the words its page shows, and a line saying the rest is for paid subscribers. The ones already in your library are read again by themselves.
+- **Short Substack posts saved before 1.7.64 lose the feed around them.** Their title and author were corrected, but the old text stayed because the post itself is shorter. One you highlighted keeps its text.
+- **Back still works after an update or a restart.** The arrow in the Reader goes back to the paper you came from, and the arrows at the top of the window to the places before, where they used to have forgotten both. Back from a link you followed inside a PDF is kept too.
+- **Hide the text on any Library tab and keep its icon.** Right-click **Podcasts**, **Recent** or any other tab and choose **Hide Podcasts Text**; the name still shows when you point at it. The same menu brings it back.
+- **Your Substack likes can come in by themselves.** On the Mac, right-click the **Substack** tab, choose **Import My Likes…** and type your profile's name: the articles and Notes it likes are added, from the last 30 days on, and new ones about once an hour while you use ForeverLM. It is off until you turn it on. Substack has no official way to do this and its terms don't allow automatic reading, so it can stop working.
+- **The blue box around the open slide no longer covers its number** in a deck's list.
 
 ## 1.7.64 (build 464) — 2027-01-01
 
