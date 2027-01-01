@@ -741,6 +741,10 @@ final class ReaderPDFReferencePreview {
         // The stored entry is one reference, split from the list as the paper prints it, with
         // the link of that reference alone: it wins over an address read off the PDF's words.
         if let url = stored?.linkURL { item.link = url }
+        // The card shows the cited reference, whole and alone (product owner, 2027-01-01: "this
+        // is a bug; cut off text in the popup"): words read off the page that start in the entry
+        // above, or stop short, give way to the stored entry's.
+        if let whole = stored?.text, PaperReferenceIdentity.text(item.text, cutsOff: whole) { item.show(whole) }
         item.summary = PaperReferenceSummary(entryText: stored?.text ?? item.text, stored: stored)
         guard let library else {
             item.library = .notAPaper
@@ -868,7 +872,7 @@ final class ReaderReferenceEntryItem: Identifiable {
 
     let id = UUID()
     let number: Int?
-    let text: String
+    private(set) var text: String
     /// The document page the file's first page is.
     let firstPage: Int
     let sourceID: String?
@@ -904,6 +908,16 @@ final class ReaderReferenceEntryItem: Identifiable {
         self.text = text
         self.firstPage = firstPage
         self.sourceID = sourceID
+    }
+
+    /// Shows `whole` in place of the words read off the page. They are no longer the page's
+    /// own characters, so a highlight can't be anchored to them.
+    func show(_ whole: String) {
+        selection = nil
+        canHighlight = false
+        map = nil
+        marks = []
+        text = whole
     }
 }
 

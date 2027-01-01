@@ -114,6 +114,50 @@ struct ReaderPDFReferencePreviewTests {
         #expect(PDFReferenceEntries.linesBeforeNumber(after: volume).count == 2)
     }
 
+    @Test("A link set a line too high gives the entry under it, whole and alone")
+    func landingAboveEntry() throws {
+        let lines = [
+            "Smith, A., and Lee, B. (2014). Depletion of a metabolite stimulates",
+            "recycling and prolongs life. Cell 19, 431-444.",
+            "Jones, C., and Brown, D. (2014). One gene regulates ageing of cells",
+            "during obesity. Aging Cell 13,",
+            "951-953.",
+            "Young, E., and Hill, F. (2014). Defective clearance in one disease.",
+            "Cell 157, 882-896.",
+        ]
+        let data = NSMutableData()
+        let consumer = try #require(CGDataConsumer(data: data as CFMutableData))
+        var mediaBox = CGRect(x: 0, y: 0, width: 612, height: 792)
+        let context = try #require(CGContext(consumer: consumer, mediaBox: &mediaBox, nil))
+        let font = CTFontCreateWithName("Helvetica" as CFString, 8, nil)
+        context.beginPDFPage(nil)
+        for (index, line) in lines.enumerated() {
+            context.textPosition = CGPoint(x: 72, y: 700 - CGFloat(index) * 10)
+            CTLineDraw(CTLineCreateWithAttributedString(NSAttributedString(string: line, attributes: [.font: font])), context)
+        }
+        context.endPDFPage()
+        context.closePDF()
+        let document = try #require(PDFDocument(data: data as Data))
+        let page = try #require(document.page(at: 0))
+        // The tops of the lines above the second and third entries, and a corner on the line itself.
+        for raised: CGFloat in [17, 7] {
+            let landings = [2, 5].map { CGPoint(x: 72, y: 700 - CGFloat($0) * 10 + raised) }
+            let starts = [0: PDFReferenceEntries.entryStarts(on: page, landings: landings)]
+            let text = PDFReferenceEntries.entryText(at: .init(pageIndex: 0, point: landings[0]), in: document, entryStarts: starts)
+            #expect(text == "Jones, C., and Brown, D. (2014). One gene regulates ageing of cells during obesity. Aging Cell 13, 951-953.")
+        }
+    }
+
+    @Test("An entry's last line is told from a one-line entry and from a list of names still running")
+    func entryClosesAboveTheNext() {
+        let next = "Jones, C., and Brown, D. (2014). One gene"
+        #expect(ReferenceEntryShape.closesEntry("951–953.", after: ["Smith, A. (2014). One gene regulates ageing", "during obesity. Aging Cell 13,"], before: next))
+        #expect(!ReferenceEntryShape.closesEntry("World Health Organization (2019). Global report.", after: ["recycling and prolongs life. Cell 19, 431–444."], before: next))
+        #expect(!ReferenceEntryShape.closesEntry("Gu¨ ney, E., Smith, A., and Lee, B.,", after: ["Cell 19, 431–444."], before: next))
+        #expect(!ReferenceEntryShape.closesEntry("951–953.", after: ["during obesity. Aging Cell 13,"], before: "regulates ageing of cells"))
+        #expect(ReferenceEntryShape.opensEntry("Gu¨ ney, E., Smith, A., and Lee, B."))
+    }
+
     @Test("A title is printed in an entry whatever the spacing, line splits and markup")
     func titlePrintedInEntry() {
         let entry = "33. Chandrasekaran, S.N., et al. (2024). Morphological map of under- and over-expression of genes in hu man cells. Nat. Methods 22, 1742–1752."

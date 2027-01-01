@@ -307,7 +307,7 @@ extension PDFReferenceEntries {
                         || text.character(at: match.range.location - 1) == 0x0D
                     return lineStart || beginsLine(location, boxes: boxes) ? location : nil
                 }
-            if pageIndex == start.pageIndex, let origin = landingCharacter(at: start.point, boxes: boxes) {
+            if pageIndex == start.pageIndex, let origin = landingCharacter(at: start.point, boxes: boxes, text: text) {
                 // On the known entry's own page the wanted one lies beyond it
                 // (or before it, searching back), never on the other side, and
                 // starts at the same margin when more than one line begins so.
