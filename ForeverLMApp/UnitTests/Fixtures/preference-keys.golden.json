@@ -1789,8 +1789,20 @@
       "traits": []
     },
     {
+      "name": "slides.canvasNotesHeight",
+      "reason": "absolute pixels, display-dependent",
+      "scope": "device",
+      "synced": false
+    },
+    {
       "name": "slides.canvasNotesShown",
       "reason": "view state: whether this Mac's canvases show the speaker notes of the selected slide",
+      "scope": "device",
+      "synced": false
+    },
+    {
+      "name": "slides.notesFraction",
+      "reason": "how this Mac's window divides a deck's slide and its speaker notes",
       "scope": "device",
       "synced": false
     },
