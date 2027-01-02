@@ -7,7 +7,8 @@ import Testing
 /// generates is kept in a working folder of the audio store's layout and uploaded as the source's manifest
 /// satellite with one chunk child per file name, every part acknowledged before the source's pointer is
 /// written; what another device made is laid down from the replica, its chunks fetched by name when something
-/// plays them; the source keeps one narration; and a source the Mac does not hold as the learner's own keeps
+/// plays them; the source keeps one narration; a shared space's copy of a source keeps its
+/// narration in that space, under the id every device knows the source by; and a source the Mac does not hold keeps
 /// its narration here. The audio store's paths are process-wide, so the suite runs one test at a time and puts
 /// them back. Two Macs on one FakeCloudKit stand for two devices, each with a working folder of its own.
 @Suite("Mac narration records", .serialized)
@@ -178,6 +179,12 @@ struct MacNarrationTests {
         #expect(NarrationFolder.readPointer(sourceID: "src-1") == made.hash, "the folder remembers it is in step")
         #expect(rig.wrote("a") == 1, "the coordinator was asked to send")
 
+        // Asked for by name, the source brings its pointer ahead of the zone's own fetch: Catalog's records are
+        // named with the salt of the one root, in Library.
+        #expect(try await rig.pointers("b").isEmpty)
+        #expect(try await rig.b.engine.fetchRecord(.source, id: "src-1", in: PrivateSyncZones.catalog))
+        #expect(try await rig.pointers("b") == ["src-1": made.hash])
+
         // What the phone does with the same record: its chunks resolve by name, and the manifest is the bytes.
         let satellites = NarrationSatellites.children(of: file, manifest: made.manifest)
         #expect(satellites.compactMap { $0 }.count == 3)
@@ -312,7 +319,47 @@ struct MacNarrationTests {
         #expect(rig.contentRecords() == before)
     }
 
-    @Test("A source the Mac does not hold as the learner's own keeps its narration here: a copy in a team, an id nobody holds")
+    @Test("A space's copy of a source has its narration sent into the space under the source's wire id, and laid down again under this Mac's id")
+    func aSpacesCopyIsNarrated() async throws {
+        typealias S = SpaceTestFixture
+        let rig = try await Rig()
+        defer { rig.cleanUp() }
+        let store = rig.a.store
+        let zoneKey = try await rig.a.local.onStore { store -> String in
+            try S.addTeam(store, "s1")
+            return try S.holdSpace(store, spaceID: "s1")
+        }
+        try NotebookSyncFixture.addTeamCopy(store, "copy-src", of: "src-1")
+        try store.execute("UPDATE sources SET team_id = 's1' WHERE id = 'copy-src'")
+        _ = try await rig.a.transport.modifyZones(saving: [CloudZoneID(SyncSchema.spaceZonePrefix + "s1")], deleting: [], in: .private)
+        let made = try Self.narrate("copy-src")
+
+        await rig.library.refresh(publishing: .awaiting)
+        let text = try store.scalarText("SELECT file_ref FROM source_files WHERE source_id = 'copy-src' AND substr(role, 1, 6) = 'audio.'")
+        let file = try #require(ArtifactBody.fileRef(text))
+        #expect(file.owner == "src-1" && file.children.count == 3 && file.children.allSatisfy { $0.owner == "src-1" })
+        let zone = try #require(try await rig.a.local.perform { try BlobZone.resolve(zoneKey: zoneKey, in: $0) })
+        let sent = try await M.blobs(rig.a, clock: { rig.clock.now }).fetch(file, from: zone)
+        #expect(NarrationFolder.decode(sent)?.sourceID == "src-1", "the phone knows the source by its wire id")
+        #expect(try await rig.pointers()["src-1"] == nil, "the learner's own copy is left as it was")
+
+        // In step: nothing is sent or laid down again.
+        #expect(NarrationFolder.readPointer(sourceID: "copy-src") == made.hash)
+        #expect(NarrationFolder.localHash(of: file.hash, sourceID: "copy-src") == made.hash)
+        let wrote = rig.wrote("a")
+        rig.clock.advance(120)
+        await rig.library.refresh(publishing: .awaiting)
+        #expect(rig.wrote("a") == wrote)
+
+        // The folder lost it: it comes back from the space and plays.
+        try FileManager.default.removeItem(at: SyncedArticleAudioStore.sourceDirectory(sourceID: "copy-src"))
+        await SyncedArticleAudioStore.bringReplicaNarration(sourceID: "copy-src")
+        let played = try #require(SyncedArticleAudioStore.loadCompleteManifest(sourceID: "copy-src"))
+        #expect(played == made.manifest)
+        #expect(try Self.chunkText(played, 2) == "third chunk")
+    }
+
+    @Test("A source the Mac cannot send keeps its narration here: a copy in a team with no space here, an id nobody holds")
     func staysOnTheMac() async throws {
         let rig = try await Rig()
         defer { rig.cleanUp() }

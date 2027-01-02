@@ -234,6 +234,10 @@ enum MobileTextToSpeechPreparationError: LocalizedError {
     /// The selected voice does not speak the source's language, and nobody
     /// is looking at the phone to be asked (a narration started by voice).
     case unnarratableLanguage(String)
+    /// iCloud did not say whether this source already has audio, so none is made.
+    case existingAudioUnknown
+    /// The source has audio in iCloud that did not reach the phone, so none is made.
+    case existingAudioNotFetched
 
     var errorDescription: String? {
         switch self {
@@ -244,6 +248,10 @@ enum MobileTextToSpeechPreparationError: LocalizedError {
                 ?? "Another source's audio is already being prepared."
         case .sourceNotFound:
             return "That source is not available on this phone."
+        case .existingAudioUnknown:
+            return "Couldn’t check iCloud for existing audio, so nothing was generated. Try again in a moment."
+        case .existingAudioNotFetched:
+            return "This already has audio in iCloud, but it couldn’t be downloaded. Try again in a moment."
         }
     }
 }
