@@ -794,7 +794,8 @@ actor PaperReferenceLinkService {
         let now = Date()
         if let doi = reference.doi {
             switch await catalogs.recordForDOI(doi) {
-            case .unavailable:
+            case .unavailable(let reason):
+                noteUnanswered(reason)
                 return (reference, false)
             case .answered(let record):
                 if let record { fillMetadata(of: &reference, from: record) }
@@ -810,13 +811,15 @@ actor PaperReferenceLinkService {
         }
         let search = PaperReferenceIdentity.searchText(of: reference.text)
         switch await catalogs.crossrefCandidates(search) {
-        case .unavailable:
+        case .unavailable(let reason):
+            noteUnanswered(reason)
             return (reference, false)
         case .answered(let pool):
             var match = PaperReferenceCatalogMatch.accepted(entry: reference.text, among: pool)
             if match == nil, let title = PaperReferenceSummary.printedTitle(in: reference.text) {
                 switch await catalogs.crossrefTitleCandidates(title) {
-                case .unavailable:
+                case .unavailable(let reason):
+                    noteUnanswered(reason)
                     return (reference, false)
                 case .answered(let more):
                     match = PaperReferenceCatalogMatch.accepted(entry: reference.text, among: more)
@@ -824,7 +827,8 @@ actor PaperReferenceLinkService {
             }
             if match == nil {
                 switch await catalogs.openAlexCandidates(Self.openAlexSearchText(of: reference.text)) {
-                case .unavailable:
+                case .unavailable(let reason):
+                    noteUnanswered(reason)
                     return (reference, false)
                 case .answered(let more):
                     match = PaperReferenceCatalogMatch.accepted(entry: reference.text, among: more)
@@ -832,7 +836,8 @@ actor PaperReferenceLinkService {
             }
             if match == nil {
                 switch await catalogs.pubmedCitation(reference.text) {
-                case .unavailable:
+                case .unavailable(let reason):
+                    noteUnanswered(reason)
                     return (reference, false)
                 case .answered(let more):
                     match = PaperReferenceCatalogMatch.accepted(entry: reference.text, among: more)
@@ -843,6 +848,11 @@ actor PaperReferenceLinkService {
             reference.updatedAt = now
             return (reference, true)
         }
+    }
+
+    /// The stored failure only counts the entries; this says which catalog and why.
+    private static func noteUnanswered(_ reason: String) {
+        referenceLinkLogger.notice("A reference was not answered: \(reason, privacy: .public)")
     }
 
     /// What OpenAlex is searched for: the title the entry prints, else the entry.
