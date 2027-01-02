@@ -6,13 +6,6 @@ ForeverLM follows [semantic versioning](https://semver.org) against its public s
 
 ## Unreleased
 
-- **A liked Substack post you already saved from the Substack app is not added a second time.**
-- **A citation no longer replaces the paper you are reading.** **Add to Library** and **Open** on a citation now open its paper in a new tab, and your paper stays where you were in it. The same goes for papers cited in a highlight's note or a video.
-- **The buttons in the Mac's audio player line up.** Sections, Settings and Stop stand on one line with the title, and speed, back, play, forward and the sleep timer are the same size and evenly spaced.
-- **Listen is in the Reader's ⋯ menu, always.** Every source that can be read aloud has it there, on the Mac, with Pause and Stop while it plays. It was there only when the speaker at the bottom left was hidden. That speaker also no longer goes missing when the source you are reading moves to another pane.
-- **Substack Notes are saved as the Note also when you are signed in to Substack.** Substack sends someone signed in a different page, and ForeverLM kept the feed around the Note from it. Notes saved that way before are read again.
-- **Your Substack likes come in at once when your AI assistant names the profile,** not up to an hour later.
-- **A paper's references get a link when a catalog search misses.** When a paper is added, an entry Crossref's whole-entry search left without a link is searched again by the title it prints, and two papers that share a title are told apart by the volume and first page the entry prints. An entry the catalogs still cannot place is looked up with a web search: the search returns a DOI, Crossref confirms it, and the link is kept only when the entry prints that record. Papers already in the library are asked of the catalogs again after the update. **Find unlinked references with AI** in **Settings → Background → Papers** turns the model and the web search off.
 - **On the iPhone and iPad, a deck with speaker notes opens with them showing** under the slide.
 - **The ForeverLM logo is on the opening screen of the iPhone and iPad app.** The screen shown while the app starts now names the logo itself instead of the app icon, which iOS may not draw there.
 - **On the iPhone, buttons stay visible under a red screen filter.** With the red Color Filter some people read with at night, blue and green buttons went black on a dark screen. The player's controls are now white on dark and black on light, the app's blue is a pale blue in Dark Mode, and main buttons carry dark text on it. Marks for done, warnings and recording changed shade the same way.
@@ -56,6 +49,19 @@ ForeverLM follows [semantic versioning](https://semver.org) against its public s
 - **Links in a page on the iPhone are the app's blue**, not the web's old default.
 - **iPhone Home follows the text size you set in iOS.** Its menu, suggestions and composer stayed one size under Larger Text.
 - **iPhone Home in dark mode shows its edges:** the menu slides out from under a visible sheet, and the composer and round buttons are raised from the black. The composer grows up to five lines for a long question; Return starts a new line.
+
+## 1.7.66 (build 466) — 2027-01-02
+
+**Highlights:**
+- **A citation no longer replaces the paper you are reading.** Open and Add to Library open its paper in a new tab.
+- **Listen is in the Reader's ⋯ menu, always,** and the buttons in the audio player line up.
+- **Substack Notes are saved as the Note,** also when you are signed in to Substack.
+
+- **A citation no longer replaces the paper you are reading.** **Add to Library** and **Open** on a citation now open its paper in a new tab, and your paper stays where you were in it. The same goes for papers cited in a highlight's note or a video.
+- **The buttons in the Mac's audio player line up.** Sections, Settings and Stop stand on one line with the title, and speed, back, play, forward and the sleep timer are the same size and evenly spaced.
+- **Listen is in the Reader's ⋯ menu, always.** Every source that can be read aloud has it there, on the Mac, with Pause and Stop while it plays. It was there only when the speaker at the bottom left was hidden. That speaker also no longer goes missing when the source you are reading moves to another pane.
+- **Substack Notes are saved as the Note also when you are signed in to Substack.** Substack sends someone signed in a different page, and ForeverLM kept the feed around the Note from it. Notes saved that way before are read again.
+- **Your Substack likes come in at once when your AI assistant names the profile,** not up to an hour later.
 
 ## 1.7.65 (build 465) — 2027-01-01
 

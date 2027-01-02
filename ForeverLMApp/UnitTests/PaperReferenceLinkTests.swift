@@ -407,34 +407,8 @@ struct PaperReferenceLinkingTests {
     func refuses() {
         #expect(PaperReferenceCatalogMatch.accepted(entry: entry, among: [record(title: "A different paper about something else entirely", volume: nil, firstPage: nil)]) == nil)
         #expect(PaperReferenceCatalogMatch.accepted(entry: entry, among: [record(year: "2014")]) == nil)
-        #expect(PaperReferenceCatalogMatch.accepted(entry: entry, among: [record(authors: "Zhang; Wei", volume: nil, firstPage: nil)]) == nil)
+        #expect(PaperReferenceCatalogMatch.accepted(entry: entry, among: [record(authors: "Zhang; Wei")]) == nil)
         #expect(PaperReferenceCatalogMatch.accepted(entry: entry, among: [record(year: nil)]) == nil)
-    }
-
-    @Test("A title, year, volume and first page that all agree name the paper even when the catalog's first author is not printed")
-    func acceptsWhenLocatorAgreesWithoutAuthor() {
-        #expect(PaperReferenceCatalogMatch.accepted(entry: entry, among: [record(authors: "Zhang; Wei")])?.doi == "10.1002/ana.51")
-        let holt = "Holt ZA. Starvation in mice. J Example Med 1970; 282: 668-75."
-        let listed = SlideCitationService.ResolvedPaper(
-            doi: "10.1000/starvation.1970", title: "Starvation in mice",
-            journal: "Journal of Example Medicine", year: "1970", authors: "Park; Holt",
-            volume: "282", firstPage: "668"
-        )
-        #expect(PaperReferenceCatalogMatch.accepted(entry: holt, among: [listed])?.doi == "10.1000/starvation.1970")
-    }
-
-    @Test("Two records that share a title are told apart by the volume and first page the entry prints")
-    func sameTitleToldByPage() {
-        let printed = "Holt ZA, Park M. Marks of health. Cell Example 2021; 184: 33-63."
-        let original = SlideCitationService.ResolvedPaper(
-            doi: "10.1000/health.33", title: "Marks of health",
-            journal: "Cell Example", year: "2021", authors: "Holt; Park", volume: "184", firstPage: "33"
-        )
-        let reprint = SlideCitationService.ResolvedPaper(
-            doi: "10.1000/health.1929", title: "Marks of health",
-            journal: "Cell Example", year: "2021", authors: "Holt; Park", volume: "184", firstPage: "1929"
-        )
-        #expect(PaperReferenceCatalogMatch.accepted(entry: printed, among: [original, reprint])?.doi == "10.1000/health.33")
     }
 
     @Test("Two different DOIs that both fit settle nothing; the same DOI twice is one")
@@ -504,37 +478,6 @@ struct PaperReferenceLinkingTests {
             initial, catalogs: catalogs(crossref: .answered([]), openAlex: .answered([record(doi: "10.1002/ana.77")]))
         )
         #expect(viaOpenAlex.doi == "10.1002/ana.77")
-        let viaTitle = PaperReferenceCatalogs(
-            recordForDOI: { _ in .answered(nil) },
-            crossrefCandidates: { _ in .answered([]) },
-            crossrefTitleCandidates: { _ in .answered([record(doi: "10.1002/ana.88")]) },
-            openAlexCandidates: { _ in .answered([]) }
-        )
-        let (fromTitle, _) = await PaperReferenceLinkService.resolved(initial, catalogs: viaTitle)
-        #expect(fromTitle.doi == "10.1002/ana.88")
-    }
-
-    @Test("A title search that did not answer leaves the entry unchecked")
-    func titleSearchUnavailable() async {
-        let catalogs = PaperReferenceCatalogs(
-            recordForDOI: { _ in .answered(nil) },
-            crossrefCandidates: { _ in .answered([]) },
-            crossrefTitleCandidates: { _ in .unavailable("offline") },
-            openAlexCandidates: { _ in .answered([]) }
-        )
-        let (unasked, answered) = await PaperReferenceLinkService.resolved(PaperLinkHarness.initial(entry), catalogs: catalogs)
-        #expect(!answered)
-        #expect(unasked.catalogCheckedAt == nil)
-    }
-
-    @Test("A web-search DOI is kept only when Crossref holds it and the entry prints the record")
-    func webDOIConfirmed() async {
-        let catalogs = catalogs(record: .answered(record()))
-        let kept = await PaperReferenceLinkService.confirmedWebRecord(doi: "10.1002/ana.51", entry: entry, catalogs: catalogs)
-        #expect(kept?.doi == "10.1002/ana.51")
-        let wrong = catalogs(record: .answered(record(title: "A different paper about something else entirely", volume: nil, firstPage: nil)))
-        #expect(await PaperReferenceLinkService.confirmedWebRecord(doi: "10.1002/ana.51", entry: entry, catalogs: wrong) == nil)
-        #expect(await PaperReferenceLinkService.confirmedWebRecord(doi: "not-a-doi", entry: entry, catalogs: catalogs) == nil)
     }
 
     @Test("A catalog that did not answer leaves the entry unchecked; one that answered no match dates it")

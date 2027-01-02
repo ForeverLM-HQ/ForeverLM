@@ -398,7 +398,7 @@ extension MCPDataStore {
                 id: "papers.read_unlinked_references_with_ai",
                 pane: "Background › Papers",
                 title: "Find unlinked references with AI",
-                detail: "Whether, when a paper is added, the references its free read left without a link are read once by the Paper Reference Extraction model, which says what each entry's title, authors and year are so the catalogs can be searched again, and then looked up with a web search when the catalogs still hold no record. A link is still taken only from a Crossref or OpenAlex record the entry prints. On the Background model, counted against the daily background limit, at most eight web searches a paper. On unless the learner turned it off. Find Cited Papers reads a paper's list on request whatever this says.",
+                detail: "Whether, when a paper is added, the references its free read left without a link are read once by the Paper Reference Extraction model, which says what each entry's title, authors and year are so the catalogs can be searched again. A link is still taken only from a Crossref or OpenAlex record the entry prints. One small request for a paper that has such entries, on the Background model, counted against the daily background limit. On unless the learner turned it off. Find Cited Papers reads a paper's list on request whatever this says.",
                 reach: .account,
                 kind: .boolean,
                 preferenceKeys: [Prefs.Discovery.paperReferenceModelReading.name],

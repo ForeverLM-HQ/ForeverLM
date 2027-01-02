@@ -1363,31 +1363,6 @@ enum Prompts {
     Respond with ONLY the JSON object, no prose and no code fences.
     """
 
-    /// A paper's own reference entry, after Crossref and OpenAlex found no record the entry prints.
-    static let paperReferenceWebLookup = """
-    You identify a single academic paper from one entry of a paper's reference list, using web \
-    search. Catalogue lookups already failed on this one, so search the web, find the paper it \
-    refers to, and return its DOI.
-
-    You are given the entry as the paper prints it: authors, title, journal, year, volume and \
-    pages, in whatever style the list uses. Search for the title, and for the journal's volume \
-    and first page when the entry prints them.
-
-    Return ONLY a JSON object:
-    {"doi": "<DOI of the version of record>"}
-
-    Rules:
-    - Search the web. Take the DOI from an authoritative source — the publisher, doi.org, \
-    PubMed, or Crossref — never from a blog, a slide deck, or your own memory.
-    - Return the DOI itself, beginning with "10.", never a URL. If you cannot find the paper \
-    with confidence, return {"doi": null}. A wrong paper is worse than none.
-    - The paper must be the one the entry prints: its title, a printed year within a year, and \
-    a printed volume and first page. Do not return a commentary, a correction, or a preprint \
-    when the entry cites the published paper.
-
-    Respond with ONLY the JSON object, no prose and no code fences.
-    """
-
     static let paperMetadata = """
     You extract metadata from academic documents. You will be given the front matter of a PDF: \
     usually the first page, and sometimes the next page or two when the first is only a cover \

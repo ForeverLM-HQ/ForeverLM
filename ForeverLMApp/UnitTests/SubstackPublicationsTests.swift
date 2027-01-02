@@ -20,13 +20,6 @@ struct SubstackPublicationsTests {
         #expect(SubstackPublications.undecidedDomain(of: "https://example.substack.com/p/a-post") == nil)
     }
 
-    @Test("A post shared from the app is the post a like names")
-    func pageAddress() {
-        #expect(SubstackPublications.pageAddress("https://www.example.substack.com/p/a-post/?r=abc&utm_medium=ios") == "example.substack.com/p/a-post")
-        #expect(SubstackPublications.pageAddress("https://example.substack.com/p/a-post") == "example.substack.com/p/a-post")
-        #expect(SubstackPublications.pageAddress("https://example.substack.com/p/b-post") != "example.substack.com/p/a-post")
-    }
-
     @Test("A short post is told from a full one")
     func notes() {
         #expect(SubstackPublications.isNote("https://substack.com/@zaraholt/note/c-12345?r=1"))
