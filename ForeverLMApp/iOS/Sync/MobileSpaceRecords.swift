@@ -159,7 +159,11 @@ enum MobileSpaceReadModel {
     /// the revision of their page. No other slide is read: a library has thousands, on canvases the
     /// phone does not show.
     static func slides(of decks: LibraryDecks, in connection: SQLiteConnection) throws -> [String: MobileSpaceSlide] {
-        let wanted = Set(decks.all.filter { !$0.isTrashed }.flatMap(\.slideIDs))
+        try slides(Set(decks.all.filter { !$0.isTrashed }.flatMap(\.slideIDs)), in: connection)
+    }
+
+    /// The slides with these lowercased ids, in a deck or not: a link can name one that is only on a canvas.
+    static func slides(_ wanted: Set<String>, in connection: SQLiteConnection) throws -> [String: MobileSpaceSlide] {
         guard !wanted.isEmpty else { return [:] }
         var slides: [String: MobileSpaceSlide] = [:]
         try connection.query("""

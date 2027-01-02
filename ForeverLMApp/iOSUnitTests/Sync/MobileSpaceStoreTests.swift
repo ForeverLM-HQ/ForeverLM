@@ -75,6 +75,34 @@ struct MobileSpaceStoreTests {
         #expect(store.conceptPart == nil)
     }
 
+    @Test("A link to a slide finds the deck that holds it, and the slide itself when no deck does")
+    func findsALinkedSlide() async throws {
+        let phone = try await Self.phone()
+        let store = phone.store
+        var ids: [String] = []
+        for title in ["In a deck", "On a canvas"] {
+            let card = try await store.saveConceptCard(
+                title: title, markdown: title, siteFiles: [SiteFile(path: SiteFilePath.entryFile, data: Data("<p>Hi</p>".utf8))], sourceIDs: []
+            )
+            ids.append(card.id)
+        }
+        let made = ids
+        let deck = LibraryDeck(id: "deck-1", name: "Cells", createdAt: Self.now, updatedAt: Self.now, entries: [LibraryDeck.Entry(made[0], level: 0)])
+        try await store.writeSpaceItems { write in
+            for id in made {
+                var slide = RecordPatch(.artifact, id: id)
+                slide.changes["kind"] = .value(.string("slide"))
+                try write.write(slide, in: PrivateSyncZones.libraryKey)
+            }
+            try write.writePageRow(LibraryDecks.key(deckID: deck.id), LibraryDecks.rowValue(deck))
+        }
+        #expect(!store.pages.contains { made.contains($0.id) }, "a slide is no page")
+        #expect(store.deckID(holdingSlide: made[0]) == "deck-1")
+        #expect(store.deckID(holdingSlide: made[1]) == nil)
+        #expect(await store.slide(made[1])?.title == "On a canvas")
+        #expect(await store.slide("no-such-slide") == nil)
+    }
+
     // MARK: - Pages
 
     @Test("A new page is the web's Doc in Library, its body the package uploaded before the record names it, on the list at once")
