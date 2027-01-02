@@ -359,6 +359,32 @@ struct MacNarrationTests {
         #expect(try Self.chunkText(played, 2) == "third chunk")
     }
 
+    @Test("The narration a fold of duplicates handed on plays under the kept source's id; an article's is taken off a paper")
+    func aFoldedCopysNarration() async throws {
+        let rig = try await Rig(sources: ["src-1", "old-1", "paper-1"])
+        defer { rig.cleanUp() }
+        let store = rig.a.store
+        let made = try Self.narrate("old-1")
+        await rig.library.refresh(only: "old-1", publishing: .awaiting)
+        let file = try #require(ArtifactBody.fileRef(try store.scalarText("SELECT file_ref FROM source_files WHERE source_id = 'old-1' AND substr(role, 1, 6) = 'audio.'")))
+        try store.execute("UPDATE sources SET source_type = 'paper' WHERE id = 'paper-1'")
+        #expect(try store.pointNarration(sourceID: "src-1", to: file))
+        #expect(try store.pointNarration(sourceID: "paper-1", to: file))
+
+        await rig.library.refresh(publishing: .awaiting)
+        let kept = try #require(SyncedArticleAudioStore.publishedManifest(sourceID: "src-1"))
+        #expect(kept.sourceID == "src-1" && kept.chunks == made.manifest.chunks)
+        try await SyncedArticleAudioStore.materializeChunks(for: kept) { _ in }
+        #expect(try Self.chunkText(kept, 2) == "third chunk")
+        #expect(SyncedArticleAudioStore.publishedManifest(sourceID: "paper-1") == nil)
+        #expect(try await rig.pointers() == ["src-1": file.hash, "old-1": file.hash], "the paper names no audio, the article still does")
+
+        let wrote = rig.wrote("a")
+        rig.clock.advance(120)
+        await rig.library.refresh(publishing: .awaiting)
+        #expect(rig.wrote("a") == wrote, "in step: nothing is sent again")
+    }
+
     @Test("A source the Mac cannot send keeps its narration here: a copy in a team with no space here, an id nobody holds")
     func staysOnTheMac() async throws {
         let rig = try await Rig()

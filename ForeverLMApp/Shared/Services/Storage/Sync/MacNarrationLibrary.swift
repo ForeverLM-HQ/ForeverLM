@@ -35,6 +35,7 @@ struct MacNarrationView: Equatable, Sendable {
     var zoneKey: String
     /// False in a space this member may only read: what this Mac made stays here.
     var isWritable: Bool
+    var isPaper = false
 }
 
 extension KnowledgeStore {
@@ -52,17 +53,18 @@ extension KnowledgeStore {
             let slice = Array(sourceIDs[start ..< min(start + 400, sourceIDs.count)])
             let marks = slice.map { _ in "?" }.joined(separator: ", ")
             try query("""
-                SELECT s.id, f.file_ref, s.wire_key, s.team_id FROM sources s
+                SELECT s.id, f.file_ref, s.wire_key, s.team_id, s.source_type FROM sources s
                 LEFT JOIN source_files f ON f.source_id = s.id AND substr(f.role, 1, 6) = 'audio.'
                 WHERE \(Self.narratedSources) AND s.id IN (\(marks)) ORDER BY s.id, f.role
             """, slice.map { .text($0) }) { row in
                 guard let id = row.text(0), views[id] == nil else { return }
                 let file = ArtifactBody.fileRef(row.text(1))
+                let isPaper = row.text(4) == "paper"
                 if let team = row.text(3) {
                     guard let space = spaces[team] else { return }
-                    views[id] = MacNarrationView(held: true, file: file, wireID: row.text(2) ?? id, zoneKey: space.key, isWritable: space.isWritable)
+                    views[id] = MacNarrationView(held: true, file: file, wireID: row.text(2) ?? id, zoneKey: space.key, isWritable: space.isWritable, isPaper: isPaper)
                 } else {
-                    views[id] = MacNarrationView(held: true, file: file, wireID: id, zoneKey: content, isWritable: true)
+                    views[id] = MacNarrationView(held: true, file: file, wireID: id, zoneKey: content, isWritable: true, isPaper: isPaper)
                 }
             }
         }
@@ -420,16 +422,28 @@ actor MacNarrationLibrary {
     }
 
     /// Lays the replica's manifest down in the folder, as the file the audio store reads, and drops chunk
-    /// files the new manifest does not name. The chunks themselves wait until something plays them.
+    /// files the new manifest does not name. The chunks themselves wait until something plays them. Audio of another
+    /// text is taken off the source's record, so the source reads as having none and its own can be made; the copy
+    /// it came from still names it.
     private func mirror(sourceID: String, file: FileRef, view: MacNarrationView, session: Session) async {
         do {
             let fetched = try await session.blobs.fetch(file, from: try await Self.zone(of: view, session: session))
-            guard let bytes = NarrationFolder.renamed(fetched, from: view.wireID, to: sourceID) else {
-                Self.logger.error("A narration in the replica names another source and was not laid down")
+            let bytes: Data
+            switch NarrationFolder.fit(fetched, wireID: view.wireID, localID: sourceID, isPaper: view.isPaper) {
+            case .own(let own):
+                bytes = own
+            case .unreadable:
+                Self.logger.error("A narration in the replica is not one this build reads and was not laid down")
+                return
+            case .another:
+                Self.logger.error("A source named the narration of another text")
+                guard view.isWritable else { return }
+                try await session.store.onStore { try $0.clearNarration(sourceID: sourceID) }
+                await session.didWrite(view)
                 return
             }
             guard try NarrationFolder.lay(manifest: bytes, sourceID: sourceID) else { return }
-            if view.wireID != sourceID { NarrationFolder.writePointer(SyncIdentity.sha256Hex(bytes), sourceID: sourceID, remote: file.hash) }
+            NarrationFolder.writePointer(SyncIdentity.sha256Hex(bytes), sourceID: sourceID, remote: file.hash)
             didChange(sourceID)
         } catch {
             Self.logger.error("A narration was not laid down from the replica: \(String(describing: error), privacy: .public)")
