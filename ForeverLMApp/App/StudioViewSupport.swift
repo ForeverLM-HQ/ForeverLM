@@ -792,6 +792,8 @@ struct StudioCenterTabGroupsView<TabContent: View>: View {
     /// The pane the dragged tab left: with Pages in two panes the tab alone
     /// does not say which copy moves.
     @State private var draggingFromGroupID: UUID?
+    /// The tab dragged, of a place with several (`StudioPageTabs`).
+    @State private var draggingPageTabID: UUID?
     @State private var dropTarget: StudioCenterTabDropTarget?
     /// The kept places (`StudioKeptPaneTabs`) each pane has shown, by pane:
     /// they stay mounted behind its other tabs.
@@ -1159,7 +1161,7 @@ struct StudioCenterTabGroupsView<TabContent: View>: View {
         guard groups.indices.contains(index) else { return nil }
         if index == 0, fraction < 0.5 { return .edge(leading: true) }
         if index == groups.count - 1, fraction >= 0.5 { return .edge(leading: false) }
-        if groups[index].openTabs == [tab] { return nil }
+        if isAlone(tab, in: groups[index]) { return nil }
         return .stripEnd(group: index)
     }
 
@@ -1170,12 +1172,14 @@ struct StudioCenterTabGroupsView<TabContent: View>: View {
         // Taking the pane over left a dragged Chat filling the window.
         if case .tab(let payload) = destination, let tab = draggingTab, payload.tab == tab {
             let fromGroup = draggingFromGroupID
+            let target = ownTabDropTarget(tab, onPaneAt: index, at: fraction)
+            if target != nil { bringDraggedPageForward(tab) }
             draggingTab = nil
             draggingFromGroupID = nil
             dropTarget = nil
             StudioCenterTabWindowDrag.endNow()
             StudioDragVisibility.shared.endNow()
-            switch ownTabDropTarget(tab, onPaneAt: index, at: fraction) {
+            switch target {
             case .edge(let leading):
                 vm.placeCenterTabAtEdge(tab, fromGroup: fromGroup, leading: leading, in: windowState)
             case .stripEnd(let group):
@@ -1214,6 +1218,7 @@ struct StudioCenterTabGroupsView<TabContent: View>: View {
             if let originStore = origin.chatStore {
                 receiveChat(from: origin, store: originStore, arrival)
             } else {
+                if let id = origin.pageTabID { vm.bringPageTabForward(id, of: origin.tab, in: origin.groupID, of: origin.window) }
                 // The page in front of a Browser, read before its pane goes.
                 let page = browserPage(of: origin)
                 let paneID = vm.moveCenterTab(origin.tab, fromGroup: origin.groupID, of: origin.window, arriving: arrival, in: windowState)
@@ -1350,6 +1355,9 @@ struct StudioCenterTabGroupsView<TabContent: View>: View {
             if let store = chatStore(tab, group.id) {
                 return count + store.shownChatTabs.filter { !closing.contains(Self.closingKey(chatTab: $0.id)) }.count
             }
+            if let pages = severalPageTabs(of: tab, in: group) {
+                return count + pages.tabs.filter { !closing.contains(Self.closingKey(pageTab: $0.id)) }.count
+            }
             return count + (closing.contains(Self.closingKey(tab, in: group.id)) ? 0 : 1)
         }
         let tabWidth = StudioCenterTabStripFit.tabWidth(
@@ -1404,6 +1412,11 @@ struct StudioCenterTabGroupsView<TabContent: View>: View {
                             }
                         )
                     }
+                } else if let pages = severalPageTabs(of: tab, in: group) {
+                    pageTabButtons(
+                        pages.tabs.filter { !closing.contains(Self.closingKey(pageTab: $0.id)) }, frontID: pages.frontID,
+                        of: tab, in: group, at: groupIndex, tabIndex: tabIndex, tabWidth: tabWidth, tabHeight: tabHeight
+                    )
                 } else if !closing.contains(Self.closingKey(tab, in: group.id)) {
                     tabButton(
                         tab, in: group, at: groupIndex, tabIndex: tabIndex,
@@ -1412,11 +1425,8 @@ struct StudioCenterTabGroupsView<TabContent: View>: View {
                         tabHeight: tabHeight,
                         systemImage: systemImage,
                         isActive: group.activeTab == tab,
-                        action: {
-                            // This pane's copy, when the place stands in several.
-                            windowState.focusedGroupID = group.id
-                            vm.activateCenterTab(tab, in: windowState)
-                        },
+                        // This pane's copy, when the place stands in several.
+                        action: { vm.selectTab(of: tab, in: group.id, of: windowState) },
                         onClose: {
                             closeAfterStripDraws(Self.closingKey(tab, in: group.id), lingering: tab, in: group.id) {
                                 vm.closeCenterTab(tab, fromGroup: group.id, in: windowState)
@@ -1428,8 +1438,8 @@ struct StudioCenterTabGroupsView<TabContent: View>: View {
             if dropTarget == .stripEnd(group: groupIndex) {
                 dropIndicatorCapsule(height: tabHeight)
             }
-            // + adds a tab: what the pane shows now stays one of its tabs
-            // (`replaceCenterPane`), so the pane takes the new place in front.
+            // + adds a tab, always: what the pane shows now stays one of its
+            // tabs, and a place already open gets another (`openNewTab`).
             TitlebarBandButton(
                 help: "New tab",
                 accessibilityLabel: "New tab",
@@ -1449,6 +1459,11 @@ struct StudioCenterTabGroupsView<TabContent: View>: View {
                         onSelect: { destination in
                             if destination.tab == .chat, let store = paneChatStore(in: group) {
                                 addChatTab(to: store, in: group)
+                                return
+                            }
+                            if destination.tab == .browser, addBrowserTab(in: group, at: groupIndex) { return }
+                            guard destination.tab == .chat else {
+                                vm.openNewTab(of: destination.tab, inPaneAt: groupIndex, in: windowState)
                                 return
                             }
                             vm.replaceCenterPane(
@@ -1478,7 +1493,10 @@ struct StudioCenterTabGroupsView<TabContent: View>: View {
                     draggingTab: $draggingTab,
                     dropTarget: $dropTarget,
                     arriving: { [windowState] in StudioCenterTabWindowDrag.arriving(in: windowState) },
-                    perform: { vm.moveCenterTab($0, fromGroup: draggingFromGroupID, toGroup: groupIndex, at: .max, in: windowState) },
+                    perform: {
+                        bringDraggedPageForward($0)
+                        vm.moveCenterTab($0, fromGroup: draggingFromGroupID, toGroup: groupIndex, at: .max, in: windowState)
+                    },
                     receive: { receiveFromAnotherWindow($0, .strip(group: groupIndex, position: .max)) },
                     itemTargeted: { targetItem($0, onPaneAt: groupIndex) },
                     receiveItem: { vm.showDropped(.item($0), inPaneAt: groupIndex, in: windowState) }
@@ -1562,6 +1580,20 @@ struct StudioCenterTabGroupsView<TabContent: View>: View {
         "chat/\(id.uuidString)"
     }
 
+    static func closingKey(pageTab id: UUID) -> String {
+        "page/\(id.uuidString)"
+    }
+
+    /// The tabs of `tab` in this pane, when it has more than one.
+    private func severalPageTabs(of tab: StudioCenterTab, in group: StudioCenterTabGroups.Group) -> StudioPageTabs? {
+        windowState.pageTabs(of: tab, in: group.id).flatMap { $0.tabs.count > 1 ? $0 : nil }
+    }
+
+    /// Whether `tab` is all this pane has open: one page of one place.
+    private func isAlone(_ tab: StudioCenterTab, in group: StudioCenterTabGroups.Group) -> Bool {
+        group.openTabs == [tab] && (tab.splitCopy == nil || severalPageTabs(of: tab, in: group) == nil)
+    }
+
     /// One tab of a pane's strip: the chip, its drag, its menu and its drop.
     private func tabButton(
         _ tab: StudioCenterTab,
@@ -1569,6 +1601,7 @@ struct StudioCenterTabGroupsView<TabContent: View>: View {
         at groupIndex: Int,
         tabIndex: Int,
         chat: (store: StudioAssistantSessionStore, tab: StudioAssistantSessionStore.ChatTab)? = nil,
+        pageTabID: UUID? = nil,
         title: String,
         tabWidth: CGFloat,
         tabHeight: CGFloat,
@@ -1578,7 +1611,7 @@ struct StudioCenterTabGroupsView<TabContent: View>: View {
         onClose: @escaping () -> Void,
         onRename: (() -> Void)? = nil
     ) -> some View {
-        let isAlone = group.openTabs == [tab]
+        let isAlone = self.isAlone(tab, in: group)
         let atCapacity = !windowState.centerTabGroups.canCreateDraggedGroup
         return StudioCenterTabButton(
             title: title,
@@ -1589,6 +1622,7 @@ struct StudioCenterTabGroupsView<TabContent: View>: View {
             onDragBegan: {
                 draggingTab = tab
                 draggingFromGroupID = group.id
+                draggingPageTabID = pageTabID
                 dropTarget = nil
                 // Another window may take it (`StudioCenterTabWindowDrag`).
                 StudioCenterTabWindowDrag.begin(.init(
@@ -1597,19 +1631,27 @@ struct StudioCenterTabGroupsView<TabContent: View>: View {
                     tab: tab,
                     chatStore: chat?.store,
                     chatTabID: chat?.tab.id,
-                    chatSessionID: chat?.tab.sessionID
+                    chatSessionID: chat?.tab.sessionID,
+                    pageTabID: pageTabID
                 ))
             },
             onDragEnded: {
                 draggingTab = nil
                 draggingFromGroupID = nil
+                draggingPageTabID = nil
                 dropTarget = nil
                 StudioCenterTabWindowDrag.endSoon()
             },
             splitLeftEnabled: isAlone ? groupIndex > 0 : !atCapacity,
             splitRightEnabled: isAlone ? groupIndex < windowState.centerTabGroups.groups.count - 1 : !atCapacity,
-            onSplitLeft: { vm.splitCenterTab(tab, fromGroup: group.id, towardRight: false, in: windowState) },
-            onSplitRight: { vm.splitCenterTab(tab, fromGroup: group.id, towardRight: true, in: windowState) },
+            onSplitLeft: {
+                if let pageTabID { vm.bringPageTabForward(pageTabID, of: tab, in: group.id, of: windowState) }
+                vm.splitCenterTab(tab, fromGroup: group.id, towardRight: false, in: windowState)
+            },
+            onSplitRight: {
+                if let pageTabID { vm.bringPageTabForward(pageTabID, of: tab, in: group.id, of: windowState) }
+                vm.splitCenterTab(tab, fromGroup: group.id, towardRight: true, in: windowState)
+            },
             onClose: onClose,
             onRename: onRename,
             tabWidth: tabWidth,
@@ -1620,11 +1662,57 @@ struct StudioCenterTabGroupsView<TabContent: View>: View {
             draggingTab: $draggingTab,
             dropTarget: $dropTarget,
             arriving: { [windowState] in StudioCenterTabWindowDrag.arriving(in: windowState) },
-            perform: { vm.moveCenterTab($0, fromGroup: draggingFromGroupID, toGroup: groupIndex, at: tabIndex, in: windowState) },
+            perform: { dragged in
+                // Onto another tab of its own place: they change order.
+                if dragged == tab, draggingFromGroupID == group.id, let moved = draggingPageTabID, let pageTabID {
+                    windowState.movePageTab(moved, to: pageTabID, of: tab, in: group.id)
+                    return
+                }
+                bringDraggedPageForward(dragged)
+                vm.moveCenterTab(dragged, fromGroup: draggingFromGroupID, toGroup: groupIndex, at: tabIndex, in: windowState)
+            },
             receive: { receiveFromAnotherWindow($0, .strip(group: groupIndex, position: tabIndex)) },
             itemTargeted: { targetItem($0, onPaneAt: groupIndex) },
             receiveItem: { vm.showDropped(.item($0), inPaneAt: groupIndex, in: windowState) }
         ))
+    }
+
+    /// A tab per page the place has open (`StudioPageTabs`), each named after
+    /// its page.
+    private func pageTabButtons(
+        _ tabs: [StudioPageTabs.Tab], frontID: UUID,
+        of place: StudioCenterTab, in group: StudioCenterTabGroups.Group, at groupIndex: Int, tabIndex: Int,
+        tabWidth: CGFloat, tabHeight: CGFloat
+    ) -> some View {
+        ForEach(tabs) { pageTab in
+            let isFront = pageTab.id == frontID
+            // Not the open canvas's: its view moves with every pan, and the
+            // strip would be drawn again with it.
+            let isOpenCanvas = isFront && place == .knowledgeMap
+            let page = isFront ? (isOpenCanvas ? nil : windowState.pageShown(by: place, in: group.id)) : pageTab.page
+            tabButton(
+                place, in: group, at: groupIndex, tabIndex: tabIndex,
+                pageTabID: pageTab.id,
+                title: isOpenCanvas ? vm.canvasName(of: vm.knowledgeMap(in: windowState)) : vm.pageTabTitle(page, of: place),
+                tabWidth: tabWidth,
+                tabHeight: tabHeight,
+                systemImage: vm.pageTabSystemImage(page, of: place),
+                isActive: group.activeTab == place && isFront,
+                action: { vm.selectPageTab(pageTab.id, of: place, in: group.id, of: windowState) },
+                onClose: {
+                    closeAfterStripDraws(Self.closingKey(pageTab: pageTab.id), lingering: place, in: group.id) {
+                        vm.closePageTab(pageTab.id, of: place, in: group.id, of: windowState)
+                    }
+                }
+            )
+        }
+    }
+
+    /// The page being dragged is the one its place shows before it moves, since
+    /// a move takes what the place shows.
+    private func bringDraggedPageForward(_ tab: StudioCenterTab) {
+        guard let id = draggingPageTabID, let pane = draggingFromGroupID else { return }
+        vm.bringPageTabForward(id, of: tab, in: pane, of: windowState)
     }
 
     /// A chat tab's name: its chat's title, "New Chat" before the first
@@ -1658,6 +1746,25 @@ struct StudioCenterTabGroupsView<TabContent: View>: View {
         }
     }
 
+    /// + › Browser with a Browser here: another tab in it. With the window's
+    /// in another pane this one gets a side browser. False with none open.
+    private func addBrowserTab(in group: StudioCenterTabGroups.Group, at groupIndex: Int) -> Bool {
+        if let place = group.openTabs.first(where: { $0 == .browser || $0 == .secondaryBrowser }) {
+            windowState.focusedGroupID = group.id
+            vm.activateCenterTab(place, in: windowState)
+            let browser = place == .secondaryBrowser
+                ? BrowserWorkspace.forSidePane(group.id, inWindow: windowState.id, startingAt: nil)
+                : BrowserWorkspace.forWindow(windowState.id)
+            browser.openTab(url: nil)
+            return true
+        }
+        guard windowState.centerTabGroups.groups.contains(where: { $0.openTabs.contains(.browser) }),
+              let pane = vm.receiveCenterTab(.secondaryBrowser, arriving: .strip(group: groupIndex, position: .max), in: windowState)
+        else { return false }
+        _ = BrowserWorkspace.forSidePane(pane, inWindow: windowState.id, startingAt: nil)
+        return true
+    }
+
     /// The split button: a menu of places, the pick opening in a new pane to
     /// the right (`StudioViewModel.splitPane`). A place that can stand in
     /// several panes opens as a fresh copy, and Chat as a new side chat; any
@@ -1665,11 +1772,7 @@ struct StudioCenterTabGroupsView<TabContent: View>: View {
     /// copied, since moving it would only move this pane. Disabled at the
     /// pane limit.
     private func splitButton(for group: StudioCenterTabGroups.Group, at groupIndex: Int) -> some View {
-        // The Reader too, which the + does not offer: beside a Reader it is
-        // a second one.
-        var places = StudioPaneSwap.newTabDestinations
-        places.insert(.init(tab: .reader), at: min(1, places.count))
-        let destinations = places.filter {
+        let destinations = StudioPaneSwap.newTabDestinations.filter {
             $0.tab != group.activeTab || $0.tab.splitCopy != nil
         }
         return TitlebarBandButton(
@@ -1768,6 +1871,7 @@ struct StudioCenterTabGroupsView<TabContent: View>: View {
                         // The source window can remain key throughout a
                         // cross-display drag. Route by the destination view's
                         // scene state, not by the key-window registry.
+                        if draggingTab == payload.tab { bringDraggedPageForward(payload.tab) }
                         vm.placeCenterTabAtEdge(
                             payload.tab,
                             fromGroup: draggingFromGroupID,
@@ -1940,7 +2044,7 @@ struct StudioCenterTabGroupsView<TabContent: View>: View {
         // a pane of the tab's own moves to the edge, a tab sharing its pane
         // (or parked) opens a new pane there, and at the pane limit it joins
         // the edge pane.
-        let isPaneOfItsOwn = groups[sourceIndex].openTabs == [tab]
+        let isPaneOfItsOwn = isAlone(tab, in: groups[sourceIndex])
         let movesItsPane = isPaneOfItsOwn && (groups.count > 1 || groups[sourceIndex].tabs == [tab])
         if !movesItsPane, StudioCenterTabGroups(groups: groups).canCreateDraggedGroup {
             let width = StudioCenterTabSplitPreviewSizing.newPaneWidth(

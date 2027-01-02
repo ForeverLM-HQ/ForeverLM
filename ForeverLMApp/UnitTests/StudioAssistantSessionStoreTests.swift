@@ -1096,7 +1096,7 @@ struct StudioSideChatSplitTests {
         #expect(window.readerArticleID == "talk-zeta")
     }
 
-    @Test("a paper cited in a side reader opens in another pane, and the one being read stays")
+    @Test("a paper cited in a side reader opens in another tab, and the one being read stays")
     func citedPaperLeavesTheSideReader() throws {
         let restore = Self.capturedLayout()
         defer { restore() }
@@ -1108,13 +1108,69 @@ struct StudioSideChatSplitTests {
         window.readerArticleID = "paper-read"
         let pane = try #require(vm.centerTabGroups.groups.first).id
 
-        vm.showCitedSourceTab("paper-zeta", inPane: pane, in: window)
+        vm.showInNewReaderTab("paper-zeta", inPane: pane, in: window)
         #expect(window.sideReaderSources == [pane: "paper-zeta"])
-        vm.showCitedSourceTab("paper-eta", inPane: pane, in: window)
-        #expect(vm.centerTabGroups.groups.count == 2)
-        let side = try #require(vm.centerTabGroups.groups.last).id
-        #expect(window.sideReaderSources == [pane: "paper-zeta", side: "paper-eta"])
+        vm.showInNewReaderTab("paper-eta", inPane: pane, in: window)
+        #expect(vm.centerTabGroups.groups.count == 1)
+        #expect(window.sideReaderSources == [pane: "paper-eta"])
+        #expect(window.sideReaderBackSources[pane] == nil)
         #expect(window.readerArticleID == "paper-read")
+
+        // Each is a tab, and closing one leaves the other.
+        let tabs = try #require(window.pageTabs(of: .secondaryReader, in: pane))
+        #expect(tabs.tabs.count == 2)
+        vm.selectPageTab(tabs.tabs[0].id, of: .secondaryReader, in: pane, of: window)
+        #expect(window.sideReaderSources == [pane: "paper-zeta"])
+        vm.closeCenterTab(.secondaryReader, fromGroup: pane, in: window)
+        #expect(window.sideReaderSources == [pane: "paper-eta"])
+        #expect(vm.centerTabGroups.groups[0].activeTab == .secondaryReader)
+    }
+
+    @Test("the Space opens in any number of tabs, each on its own deck, and Back finds the right one")
+    func spaceOpensInSeveralTabs() throws {
+        let restore = Self.capturedLayout()
+        defer { restore() }
+        let vm = makeViewModel()
+        let window = vm.activeWindowState
+        vm.centerTabGroups = StudioCenterTabGroups(groups: [
+            .init(tabs: [.artifacts, .reader, .chat], activeTab: .artifacts, openTabs: [.chat, .artifacts]),
+        ])
+        let pane = try #require(vm.centerTabGroups.groups.first).id
+        let first = SpaceDestination.deck("deck-a").key, second = SpaceDestination.deck("deck-b").key
+        window.spaceDestinationKey = first
+        let firstVisit = window.spaceVisitID
+        window.notePlaceSettled()
+
+        // + opens another, on the decks; the one that was open keeps its deck.
+        vm.openNewTab(of: .artifacts, inPaneAt: 0, in: window)
+        #expect(SpaceDestination(key: window.spaceDestinationKey) == .slides)
+        vm.openLibraryDeck("deck-b", in: window)
+        window.notePlaceSettled()
+        let tabs = try #require(window.pageTabs(of: .artifacts, in: pane))
+        #expect(tabs.tabs.count == 2)
+        #expect(vm.centerTabGroups.groups[0].openTabs == [.chat, .artifacts])
+
+        vm.selectPageTab(tabs.tabs[0].id, of: .artifacts, in: pane, of: window)
+        #expect(window.spaceDestinationKey == first)
+        #expect(window.spaceVisitID == firstVisit)
+        window.notePlaceSettled()
+
+        // Back is the second tab, not the second deck in the first.
+        _ = window.goBackInPlaces()
+        #expect(window.spaceDestinationKey == second)
+        #expect(window.pageTabs(of: .artifacts, in: pane)?.frontID == tabs.tabs[1].id)
+
+        // A restart keeps both.
+        let kept = try JSONDecoder().decode(
+            StudioWindowContent.self, from: JSONEncoder().encode(StudioWorkspaceWindowCoordinator.content(of: window))
+        )
+        let later = StudioWindowState()
+        later.resumePageTabs(try #require(kept.pageTabs), panes: later.panesNow(of: kept.panes ?? []))
+        #expect(later.pageTabs(of: .artifacts, in: nil)?.tabs.map(\.id) == tabs.tabs.map(\.id))
+
+        vm.closeCenterTab(.artifacts, fromGroup: pane, in: window)
+        #expect(window.spaceDestinationKey == first)
+        #expect(vm.centerTabGroups.groups[0].activeTab == .artifacts)
     }
 
     @Test("a paper's tab dragged to the side, or back onto the strip, still shows the paper")
@@ -1147,11 +1203,11 @@ struct StudioSideChatSplitTests {
         let split = try #require(vm.centerTabGroups.groups.last).id
         #expect(window.sideReaderSources == [split: "paper-zeta"])
 
-        // Onto a pane with a side reader of its own: that one's source is a ‹ away.
+        // Onto a pane with a side reader of its own: each keeps a tab there.
         vm.showInNewReaderTab("paper-eta", inPane: talk, in: window)
         vm.moveCenterTab(.secondaryReader, fromGroup: talk, toGroup: 1, at: .max, in: window)
         #expect(window.sideReaderSources == [split: "paper-eta"])
-        #expect(window.navigateSideReaderBack(inPane: split) { _ in true })
+        vm.closeCenterTab(.secondaryReader, fromGroup: split, in: window)
         #expect(window.sideReaderSources == [split: "paper-zeta"])
     }
 

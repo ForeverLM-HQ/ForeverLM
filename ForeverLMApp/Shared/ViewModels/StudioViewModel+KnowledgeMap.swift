@@ -888,7 +888,7 @@ extension StudioViewModel {
                 requestResumeReviewSession(item.id)
             }
         case .picture:
-            windowState.spaceDestinationKey = SpaceDestination.images.key
+            windowState.turnSpace(to: SpaceDestination.images.key)
             openArtifactsInReader(in: windowState)
         case .slide:
             // On the deck page, where its speaker notes are, never as a web page.

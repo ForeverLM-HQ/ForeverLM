@@ -6,11 +6,7 @@ ForeverLM follows [semantic versioning](https://semver.org) against its public s
 
 ## Unreleased
 
-- **A source on a slide opens your library's copy, also when the slide links to a PDF elsewhere.** Some slides link to a copy of a paper on a lab's own site. That address says no DOI, so it opened in the browser although the paper was in the library. The paper is now found by its title in the file's name, and opens in the Reader on the page the link names.
-- **In PowerPoint and HTML exports, sources are web links.** A source that opens in ForeverLM's Reader becomes the paper's DOI, or the talk's video at its moment, for people who don't have ForeverLM. In PowerPoint the small source names and the papers printed on a slide can now be clicked; before, they were only part of the picture.
-- **References that were left without an answer are looked up again.** One of the four free catalogs stopped working, and every reference the others did not know waited for it. Such a reference no longer waits, and the papers it happened to are searched once more.
-- **A reference no longer links to an editorial that only shares its volume and page.** A record without authors is now taken only when the reference prints its title too.
-- **Audio of an article saved twice plays again.** When two copies of an article became one, the audio made for the other copy no longer opened, and Listen on the iPhone could not get past it. It now plays. A paper that was given the audio of an article with the same address no longer shows that audio.
+- **Open as many tabs as you like, of every kind.** **+** now always adds a tab: a second deck of slides, page, paper, Library or Memory beside the one that is open, each named after what it shows. Right-click a deck, canvas, page, course or source for **Open in New Tab**. Back and a restart bring every tab back on its page. On the Mac.
 - **On the iPhone and iPad, a link to a slide opens the slide.** It said "Page Not Here", also when the slide was on the phone. It now opens the slide in its deck, so you can swipe on to the rest.
 - **On the iPhone and iPad, a deck with speaker notes opens with them showing** under the slide.
 - **The ForeverLM logo is on the opening screen of the iPhone and iPad app.** The screen shown while the app starts now names the logo itself instead of the app icon, which iOS may not draw there.
@@ -55,6 +51,19 @@ ForeverLM follows [semantic versioning](https://semver.org) against its public s
 - **Links in a page on the iPhone are the app's blue**, not the web's old default.
 - **iPhone Home follows the text size you set in iOS.** Its menu, suggestions and composer stayed one size under Larger Text.
 - **iPhone Home in dark mode shows its edges:** the menu slides out from under a visible sheet, and the composer and round buttons are raised from the black. The composer grows up to five lines for a long question; Return starts a new line.
+
+## 1.7.69 (build 469) — 2027-01-02
+
+**Highlights:**
+- **A source on a slide opens your library's copy in the Reader,** also when the slide links to a PDF on another site.
+- **PowerPoint and HTML exports have web links to the sources,** which you can click in PowerPoint.
+- **Audio of an article saved twice plays again.**
+
+- **A source on a slide opens your library's copy, also when the slide links to a PDF elsewhere.** Some slides link to a copy of a paper on a lab's own site. That address says no DOI, so it opened in the browser although the paper was in the library. The paper is now found by its title in the file's name, and opens in the Reader on the page the link names.
+- **In PowerPoint and HTML exports, sources are web links.** A source that opens in ForeverLM's Reader becomes the paper's DOI, or the talk's video at its moment, for people who don't have ForeverLM. In PowerPoint the small source names and the papers printed on a slide can now be clicked; before, they were only part of the picture.
+- **References that were left without an answer are looked up again.** One of the four free catalogs stopped working, and every reference the others did not know waited for it. Such a reference no longer waits, and the papers it happened to are searched once more.
+- **A reference no longer links to an editorial that only shares its volume and page.** A record without authors is now taken only when the reference prints its title too.
+- **Audio of an article saved twice plays again.** When two copies of an article became one, the audio made for the other copy no longer opened, and Listen on the iPhone could not get past it. It now plays. A paper that was given the audio of an article with the same address no longer shows that audio.
 
 ## 1.7.68 (build 468) — 2027-01-02
 

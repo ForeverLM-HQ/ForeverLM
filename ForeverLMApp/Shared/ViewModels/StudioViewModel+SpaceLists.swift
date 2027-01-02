@@ -119,7 +119,7 @@ extension StudioViewModel {
     func openSpaceList(_ listID: String, in destinationWindowState: StudioWindowState? = nil) {
         let window = destinationWindowState ?? activeWindowState
         let key = SpaceDestination.list(listID).key
-        if window.spaceDestinationKey != key { window.spaceDestinationKey = key }
+        window.turnSpace(to: key)
         openArtifactsInReader(in: window)
     }
 

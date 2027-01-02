@@ -156,6 +156,50 @@ struct ArtifactCanvas: View {
         if windowState.artifactsOnScreen[screenKey] != entry {
             windowState.artifactsOnScreen[screenKey] = entry
         }
+        // What this tab holds, for when another comes in front of it.
+        guard paneTabIsShown, windowState.pageAsks[pageKey] == nil,
+              selectedArtifactID != nil || isShowingIndex || hasSettledSelection else { return }
+        let page = StudioArtifactPage(artifactID: isShowingIndex ? nil : selectedArtifactID, listKey: windowState.spaceDestinationKey)
+        if windowState.artifactPages[pageKey] != page { windowState.artifactPages[pageKey] = page }
+    }
+
+    private var pageKey: StudioPageTabs.Key { .init(section.centerTab, in: paneGroupID) }
+
+    /// A page of a tab that came to the front here, which this canvas has not
+    /// opened yet.
+    var isAwaitingPage: Bool { windowState.pageAsks[pageKey]?.artifactID != nil }
+
+    func dropPageAsk() {
+        if windowState.pageAsks[pageKey] != nil { windowState.pageAsks[pageKey] = nil }
+    }
+
+    /// A tab of this pane came to the front (`StudioPageTabs`): its page, or
+    /// the list it stood at.
+    func answerPageAsk() {
+        // Behind another tab it waits: a list turns the window's Space to it.
+        guard paneTabIsShown, let ask = windowState.pageAsks[pageKey] else { return }
+        // Something else was asked for since.
+        if let request = vm.artifactRevealRequest, request.windowID == windowState.id, request.section == section, answers(paneOf: request.groupID) {
+            dropPageAsk()
+            return
+        }
+        guard let id = ask.artifactID else {
+            windowState.pageAsks[pageKey] = nil
+            windowState.turnPagesList(to: ask.listKey)
+            searchText = ""
+            selectedArtifactID = nil
+            isShowingIndex = true
+            return
+        }
+        guard artifacts.contains(where: { $0.id == id }) else {
+            // Gone since, once the library is read.
+            if vm.hasLoadedArtifactsOnce { windowState.pageAsks[pageKey] = nil }
+            return
+        }
+        windowState.pageAsks[pageKey] = nil
+        searchText = ""
+        isShowingIndex = false
+        selectedArtifactID = id
     }
 
     /// Whether a request aimed at `groupID`'s pane is this canvas's.
@@ -409,6 +453,8 @@ struct ArtifactCanvas: View {
                 hasSettledSelection = true
             }
             .onChange(of: vm.artifactIndexRequest) { _, _ in showIndexIfRequested() }
+            .onChange(of: windowState.pageAsks) { _, _ in answerPageAsk() }
+            .onChange(of: paneTabIsShown) { _, _ in answerPageAsk() }
             .task(id: "\(selectedArtifactID ?? "")|\(vm.activeTeamID ?? "")|\(vm.teams.count)") {
                 guard let id = selectedArtifactID else { return }
                 sharingTeamsByArtifactID[id] = await vm.teamsHoldingDoc(id)
@@ -442,6 +488,7 @@ struct ArtifactCanvas: View {
                 // and leaving the request standing would make the next reveal
                 // of the same doc a no-op.
                 vm.artifactRevealRequest = nil
+                dropPageAsk()
                 guard artifacts.contains(where: { $0.id == request.artifactID }) else { return }
                 searchText = ""
                 selectedArtifactID = request.artifactID
@@ -449,7 +496,7 @@ struct ArtifactCanvas: View {
             }
             // The page this canvas shows, for the chats of every window: what
             // is open is in their context (`ChatOpenPanes.openOnScreen`).
-            .onChange(of: "\(selectedArtifactID ?? "")|\(isShowingIndex)|\(paneTabIsShown)", initial: true) { _, _ in
+            .onChange(of: "\(selectedArtifactID ?? "")|\(isShowingIndex)|\(paneTabIsShown)|\(hasSettledSelection)|\(windowState.spaceDestinationKey)", initial: true) { _, _ in
                 registerArtifactOnScreen()
             }
             .onDisappear {

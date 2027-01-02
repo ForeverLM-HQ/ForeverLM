@@ -412,6 +412,34 @@ enum StudioWindowDestination: Equatable {
     }
 }
 
+extension StudioWindowDestination {
+    /// The place that shows it, when that can have several tabs of its own
+    /// here (`StudioPageTabs`); nil for what has another way: a chat, a site,
+    /// which opens in a Browser tab, and a pane there is one of.
+    @MainActor
+    func newTabPlace(vm: StudioViewModel) -> StudioCenterTab? {
+        switch self {
+        case .deck, .slide, .spaceList, .image, .artifacts: return .artifacts
+        case .doc(let id), .teamArtifact(let id):
+            guard let record = vm.artifacts.first(where: { $0.id == id }), !vm.showsInConceptViewer(record) else { return nil }
+            return vm.section(of: record) == .docs && vm.siteBrowserAddress(for: record) == nil ? .notepad : nil
+        case .canvas: return .knowledgeMap
+        case .course: return .courses
+        case .source, .sourceSlides: return .reader
+        case .plugins: return .plugins
+        case .cardsToCheck, .memory: return .memory
+        default: return nil
+        }
+    }
+
+    /// Opens it in this window, in a tab of its own.
+    @MainActor
+    func openInNewTab(in window: StudioWindowState, vm: StudioViewModel) {
+        if let place = newTabPlace(vm: vm) { vm.prepareNewTab(of: place, in: window) }
+        open(in: window, vm: vm)
+    }
+}
+
 /// "Open in Other Window" for a doc, a Notebook, a chat, or a pane — the same
 /// item, the same three shapes, and the same behaviour as the
 /// source menu below it. Kept separate from that one because a source is opened
@@ -423,6 +451,11 @@ struct OpenStudioDestinationInOtherWindowMenu: View {
     let openNewWindow: () -> Void
 
     var body: some View {
+        if let currentWindowState, destination.newTabPlace(vm: vm) != nil {
+            Button("Open in New Tab", systemImage: "plus.square.on.square") {
+                destination.openInNewTab(in: currentWindowState, vm: vm)
+            }
+        }
         let targets = StudioOtherWindowTargets.targets(excluding: currentWindowState, vm: vm)
         if targets.count > 1 {
             Menu {
@@ -567,6 +600,11 @@ struct OpenSourceInOtherWindowMenu: View {
     let openNewWindow: () -> Void
 
     var body: some View {
+        if let currentWindowState {
+            Button("Open in New Tab", systemImage: "plus.square.on.square") {
+                StudioWindowDestination.source(article.id).openInNewTab(in: currentWindowState, vm: vm)
+            }
+        }
         let targets = StudioOtherWindowTargets.targets(excluding: currentWindowState, vm: vm)
         if targets.isEmpty {
             Button {

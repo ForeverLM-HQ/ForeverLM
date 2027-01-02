@@ -893,6 +893,8 @@ struct StudioView: View {
             windowState.fullScreenGroupID = windowState.centerTabGroups.groups[index].id
         }
         if let page = content.pluginPage.flatMap(PluginPage.init(rawValue:)) { windowState.pluginsLocation = .plugin(page) }
+        if let tabs = content.pageTabs { windowState.resumePageTabs(tabs, panes: windowState.panesNow(of: content.panes ?? [])) }
+        if !windowState.centerTabGroups.groups.contains(where: { $0.activeTab == .artifacts }) { windowState.spaceBehind = content.spaceBehind }
         Task {
             await resumeLibraryPlaces(content)
             // The chat and the source arrive on their own; the way back is put
@@ -1101,6 +1103,7 @@ struct StudioView: View {
         let livePanes = Set(layout.groups.map(\.id))
         let splits = windowState.splitFromPane.filter { livePanes.contains($0.key) }
         if splits.count != windowState.splitFromPane.count { windowState.splitFromPane = splits }
+        windowState.prunePageTabs()
     }
 
     private var studioWindowContent: some View {
