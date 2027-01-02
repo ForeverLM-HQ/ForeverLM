@@ -28,22 +28,28 @@ struct LibraryDeckStage: NSViewRepresentable {
     var onClick: (() -> Void)?
     /// What a double-click on the slide's words does; nil where they stay as they are.
     var words: () -> SlideWordsEditing? = { nil }
+    /// Told while they are typed in.
+    var typing: SlideWordsTyping?
 
     static let handlerName = "deckStage"
 
-    /// In a slide's frame: the keys that turn the page or delete the slide, unless the slide used
-    /// one itself or a field is being typed in.
+    /// In a slide's frame: the keys that turn the page or delete the slide, and ⌘C, ⌘X, ⌘V and ⌘D
+    /// for the slide as in the list, unless the slide used one itself, words are selected to copy,
+    /// or a field is being typed in.
     static let keyScript = """
     (function () {
       if (window === window.top) return;
       window.addEventListener('keydown', function (event) {
-        if (event.defaultPrevented || event.metaKey || event.ctrlKey || event.altKey) return;
-        if (!/^(Arrow(Left|Right|Up|Down)|Page(Up|Down)|Home|End|Backspace|Delete)$/.test(event.key)) return;
+        if (event.defaultPrevented || event.ctrlKey || event.altKey) return;
+        if (event.metaKey) {
+          if (event.shiftKey || event.repeat || !/^[cxvd]$/i.test(event.key)) return;
+          if (/^[cx]$/i.test(event.key) && String(getSelection())) return;
+        } else if (!/^(Arrow(Left|Right|Up|Down)|Page(Up|Down)|Home|End|Backspace|Delete)$/.test(event.key)) return;
         if (event.repeat && /^(Backspace|Delete)$/.test(event.key)) return;
         var el = event.composedPath()[0];
         if (el && el.closest && (el.isContentEditable || el.closest('input, textarea, select, [role="slider"], video, audio'))) return;
         event.preventDefault();
-        window.parent.postMessage({ foreverlmDeckKey: event.key }, '*');
+        window.parent.postMessage({ foreverlmDeckKey: (event.metaKey ? 'Meta+' + event.key.toLowerCase() : event.key) }, '*');
       });
     })();
     """
@@ -95,6 +101,7 @@ struct LibraryDeckStage: NSViewRepresentable {
         }
         configuration.userContentController.add(Relay(context.coordinator), name: Self.handlerName)
         let webView = SlideStageWebView(frame: .zero, configuration: configuration)
+        webView.words = typing
         webView.setValue(false, forKey: "drawsBackground")
         // That window is dark; the slide looks as it does in the app.
         if onClick != nil { webView.appearance = NSApp.effectiveAppearance }
@@ -113,6 +120,8 @@ struct LibraryDeckStage: NSViewRepresentable {
     func updateNSView(_ webView: WKWebView, context: Context) {
         StudioKeptPaneTabs.apply(isShown: context.environment.studioPaneTabIsShown, to: webView)
         context.coordinator.parent = self
+        (webView as? SlideStageWebView)?.words = typing
+        typing?.end = { [weak coordinator = context.coordinator] in coordinator?.finishWords() }
         context.coordinator.show()
     }
 
@@ -193,6 +202,13 @@ struct LibraryDeckStage: NSViewRepresentable {
                 }
             }
             show()
+        }
+
+        /// Ends the typing from outside the page.
+        func finishWords() {
+            guard editing != nil else { return }
+            endWords()
+            webView?.callAsyncJavaScript("finishWords()", arguments: [:], in: nil, in: .page, completionHandler: nil)
         }
 
         func receive(_ body: Any) {

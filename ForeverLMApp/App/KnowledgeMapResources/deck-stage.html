@@ -60,6 +60,7 @@ html,body{margin:0;height:100%;overflow:hidden;background:transparent}
     typing = asked
     asked = null
   }
+  window.finishWords = () => typing?.frame.contentWindow?.postMessage({ foreverlmDeckEdit: 'finish' }, '*')
   // Its page is no longer what its file says.
   window.forgetSlide = () => { if (shown) shown.url = '' }
   window.showSlide = (url, title) => {
@@ -75,7 +76,8 @@ html,body{margin:0;height:100%;overflow:hidden;background:transparent}
     wrap.className = 'slide'
     frame.setAttribute('sandbox', 'allow-scripts allow-forms allow-pointer-lock allow-popups')
     frame.setAttribute('scrolling', 'no')
-    frame.title = title || 'Slide'
+    // Not a title, which would show as a tooltip over the slide.
+    frame.setAttribute('aria-label', title || 'Slide')
     const s = coming = { url, wrap, frame, h: 0 }
     frame.addEventListener('load', () => setTimeout(reveal, PATIENCE, s))
     frame.src = url
@@ -107,11 +109,13 @@ html,body{margin:0;height:100%;overflow:hidden;background:transparent}
     if (d.menu && s === shown) tell({ menu: { x: s.x + (d.menu.x - MARGIN) * s.k, y: s.y + (d.menu.y - MARGIN) * s.k } })
   })
   addEventListener('keydown', event => {
-    if (event.metaKey || event.ctrlKey || event.altKey) return
-    if (!/^(Arrow(Left|Right|Up|Down)|Page(Up|Down)|Home|End|Backspace|Delete)$/.test(event.key)) return
+    if (event.ctrlKey || event.altKey) return
+    if (event.metaKey) {
+      if (event.shiftKey || event.repeat || !/^[cxvd]$/i.test(event.key)) return
+    } else if (!/^(Arrow(Left|Right|Up|Down)|Page(Up|Down)|Home|End|Backspace|Delete)$/.test(event.key)) return
     if (event.repeat && /^(Backspace|Delete)$/.test(event.key)) return
     event.preventDefault()
-    tell({ key: event.key })
+    tell({ key: (event.metaKey ? 'Meta+' + event.key.toLowerCase() : event.key) })
   })
   addEventListener('click', () => tell({ beside: true }))
   addEventListener('contextmenu', event => { event.preventDefault(); tell({ menu: { x: event.clientX, y: event.clientY } }) })

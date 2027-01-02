@@ -48,6 +48,8 @@ struct LibraryDeckPage: View {
     @State private var papers: [DeckPaper] = []
     @State private var showsPapers = false
     @FocusState private var keysFocused: Bool
+    /// The words of the slide shown, while they are typed in.
+    @State private var typing = SlideWordsTyping()
     /// The speaker notes under the slide, shown or not in this window.
     @WindowStorage(Prefs.Readers.slideNotesShown) private var showsNotes
     @FocusState private var notesFocused: Bool
@@ -634,6 +636,10 @@ struct LibraryDeckPage: View {
                     case "Home": step(-rows.count, in: rows)
                     case "End": step(rows.count, in: rows)
                     case "Backspace", "Delete": if canRemoveSlides { removeByKey(rows) }
+                    case "Meta+c": editKeys(rows).copy?()
+                    case "Meta+x": editKeys(rows).cut?()
+                    case "Meta+v": editKeys(rows).paste?()
+                    case "Meta+d": editKeys(rows).duplicate?()
                     default: step(1, in: rows)
                     }
                 },
@@ -651,10 +657,11 @@ struct LibraryDeckPage: View {
                     LibraryDeckDrag.begin(deck.block(of: row.id), ofDeck: deck.id)
                     return (.slide(row.id, deckID: deck.id), LibraryDeckPictures.now(row.slide))
                 },
-                words: { vm.wordsEditing(of: row.slide, inDeck: deck, undo: undoManager, in: windowState) }
+                words: { vm.wordsEditing(of: row.slide, inDeck: deck, undo: undoManager, in: windowState) },
+                typing: typing
             )
-            // Its picture at once, until its own page is drawn over there.
-            if !isLive(row) {
+            // Its picture at once, until its own page is drawn over there; never over words being typed in.
+            if !isLive(row), !typing.isOn {
                 LibraryDeckStagePicture(slide: row.slide)
                     .allowsHitTesting(false)
                     .accessibilityHidden(true)
@@ -751,9 +758,10 @@ struct LibraryDeckPage: View {
         keysFocused = true
     }
 
-    /// A key pressed on the page; one typed in the notes is the notes' own.
+    /// A key pressed on the page; one typed in the notes or in the slide's words is theirs.
     private func key(_ by: Int, in rows: [LibraryDeckRow]) -> KeyPress.Result {
-        notesFocused ? .ignored : step(by, in: rows)
+        if typing.isOn { return typing.keyAnswer }
+        return notesFocused ? .ignored : step(by, in: rows)
     }
 
     @discardableResult
@@ -789,6 +797,7 @@ struct LibraryDeckPage: View {
     /// A click shows a slide; with ⌘ it joins the chosen ones or leaves them,
     /// with ⇧ all from the one shown to it are chosen, as in any list.
     private func click(_ slideID: String, in visible: [LibraryDeckRow]) {
+        typing.end()
         let flags = NSApp.currentEvent?.modifierFlags ?? NSEvent.modifierFlags
         let shown = shownID ?? visible.first?.id
         if flags.contains(.shift), let from = visible.firstIndex(where: { $0.id == shown }),
@@ -814,6 +823,7 @@ struct LibraryDeckPage: View {
     /// Copy works wherever the deck can be read, the rest where it can be changed.
     private func editKeys(_ rows: [LibraryDeckRow]) -> LibraryDeckEditKeys {
         var keys = LibraryDeckEditKeys()
+        guard !typing.isOn else { return keys }
         if paneTabIsShown, !rows.isEmpty { keys.copy = { copy(chosen(in: rows)) } }
         guard canEdit else { return keys }
         keys.paste = { paste() }
@@ -860,6 +870,7 @@ struct LibraryDeckPage: View {
     }
 
     private func put(_ slides: [LibraryDeck.Entry], at place: LibraryDeck.Place, named name: String) {
+        typing.end()
         vm.task(in: windowState) {
             guard let first = await vm.pasteSlides(slides, intoDeck: deck.id, at: place, named: name, undo: undoManager, in: windowState) else { return }
             openAncestors(of: first, in: currentRows)
@@ -872,6 +883,16 @@ struct LibraryDeckPage: View {
 
     /// On the whole display, from the slide shown.
     private func present(_ rows: [LibraryDeckRow], from index: Int) {
+        guard !typing.isOn else {
+            // With the words as they read now.
+            typing.end()
+            vm.task(in: windowState) {
+                await SlideWordsQueue.settle()
+                let rows = currentRows
+                if let index = rows.firstIndex(where: { $0.id == shownID }) { present(rows, from: index) }
+            }
+            return
+        }
         let slides = rows.map(\.slide), ids = rows.map(\.id)
         fullScreen.show(count: slides.count, index: index, onStep: { at in
             openAncestors(of: ids[at], in: rows)
@@ -899,7 +920,7 @@ struct LibraryDeckPage: View {
     /// would empty the deck.
     private func removeByKey(_ rows: [LibraryDeckRow]) {
         if let event = NSApp.currentEvent, event.type == .keyDown, event.isARepeat { return }
-        guard !notesFocused, !rows.isEmpty else { return }
+        guard !notesFocused, !typing.isOn, !rows.isEmpty else { return }
         remove(chosen(in: rows))
     }
 

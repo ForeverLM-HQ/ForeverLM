@@ -6,6 +6,7 @@ ForeverLM follows [semantic versioning](https://semver.org) against its public s
 
 ## Unreleased
 
+- **Typing in a slide no longer turns the page.** While you change the words on a slide, the space bar and every other key belong to those words: none goes to another slide, and none removes, copies or pastes one. **Return** starts a new line, and Backspace at the start of a line joins it to the one above; press **Esc** or click elsewhere when you are done. In a drawing, Return still ends the typing. **⌘C**, **⌘X**, **⌘V** and **⌘D** now also work after a click on the large slide, and **Full Screen** and **Duplicate** show the words you just typed. On the Mac.
 - **A slide deck's tab goes to either half of a split window.** Drag it to the right half, or split it off from its menu. Two decks can now stand side by side in one window, each on its own slide, as can a deck and a list of the Space. Before, the Space and its decks stayed in the left half.
 - **On the iPhone and iPad, a link to a slide opens the slide.** It said "Page Not Here", also when the slide was on the phone. It now opens the slide in its deck, so you can swipe on to the rest.
 - **On the iPhone and iPad, a deck with speaker notes opens with them showing** under the slide.
