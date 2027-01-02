@@ -1,5 +1,6 @@
 #if os(macOS)
 import AppKit
+import SwiftUI
 import WebKit
 
 // MARK: - Changing the words on a slide
@@ -32,7 +33,7 @@ enum SlideWords {
     /// The slide with its words changed; nil when they are not in its source. Words
     /// that are its title change its name too, and what the page calls it.
     static func changing(_ changes: [SiteTextEdit.RunChange], in state: State) -> State? {
-        guard var html = SiteTextEdit.changing(changes.filter { $0.new != $0.run.text }, inHTML: state.html) else { return nil }
+        guard var html = SiteTextEdit.changing(changes.filter(\.isChange), inHTML: state.html) else { return nil }
         let old = SiteTextEdit.collapsed(state.title)
         guard let title = title(old, after: changes), title != old else { return State(html: html, title: state.title) }
         let was = attribute(old), now = attribute(title)
@@ -69,7 +70,7 @@ enum SlideWords {
     static func changes(_ body: Any?) -> [SiteTextEdit.RunChange] {
         (body as? [[String: Any]] ?? []).compactMap { row in
             guard let run = run(row), let new = row["new"] as? String else { return nil }
-            return SiteTextEdit.RunChange(run: run, new: new)
+            return SiteTextEdit.RunChange(run: run, new: new, joinsLine: row["joins"] as? Bool == true)
         }
     }
 
@@ -84,13 +85,15 @@ enum SlideWords {
     /// Then those words are typed in where they stand: a line of HTML itself, a
     /// line of an SVG drawing in a field laid over it. Every letter is told
     /// (`{foreverlmDeckWordsNow: {changes, done}}`), so nothing typed is lost when
-    /// the page goes. Enter, Escape or a click elsewhere ends it and keeps it.
+    /// the page goes. Return starts a new line, as in PowerPoint; in a drawing, whose
+    /// lines stand where they were put, it ends the typing. So do Escape, Tab and a
+    /// click elsewhere, and what was typed is kept.
     static let script = """
     (function () {
       if (window === window.top) return;
       var RAW = 'script,style,title,noscript,template,textarea';
       var OWN = 'a[href],button,input,textarea,select,option,summary,label,video,audio,iframe,[contenteditable],[role="button"],[role="slider"],[role="tab"]';
-      var asked = null, editing = null;
+      var asked = null, editing = null, typedOn = false;
       function tell(message) { try { window.parent.postMessage(message, '*'); } catch (e) {} }
       function plain(text) { return text.replace(/\\s+/g, ' ').trim(); }
       function texts(root) {
@@ -142,6 +145,15 @@ enum SlideWords {
         });
         place.was = place.nodes.map(function (n) { return n.data; });
         place.node = node;
+        // The line breaks there are, each with the words it stands before, and the gaps between tags.
+        place.breaks = !place.block ? [] : Array.prototype.map.call(place.block.querySelectorAll('br'), function (br) {
+          return { el: br, before: place.nodes.findIndex(function (n) { return br.compareDocumentPosition(n) & Node.DOCUMENT_POSITION_FOLLOWING; }) };
+        });
+        place.gaps = [];
+        if (place.block) {
+          var walk = document.createTreeWalker(place.block, NodeFilter.SHOW_TEXT), gap;
+          while ((gap = walk.nextNode())) if (!plain(gap.data)) place.gaps.push(gap);
+        }
         asked = place;
         tell({ foreverlmDeckWords: { runs: place.runs } });
       });
@@ -176,10 +188,14 @@ enum SlideWords {
           field.append(place.node);
           restore = function () { field.replaceWith.apply(field, Array.prototype.slice.call(field.childNodes)); };
         }
+        // As the slide has it: a field being typed in may keep spaces and breaks as they are.
+        var spaces = place.svg ? 'pre' : getComputedStyle(field).whiteSpace;
+        // The file's own line ends are spaces here, so one in the text is one typed in.
+        if (!/^(pre|break)/.test(spaces)) place.nodes.concat(place.gaps).forEach(function (n) { if (/\\n/.test(n.data)) n.data = n.data.replace(/\\s+/g, ' '); });
         field.setAttribute('contenteditable', 'plaintext-only');
         [['user-select', 'text'], ['-webkit-user-select', 'text'], ['cursor', 'text'], ['outline', '2px solid #0a84ff'],
-         ['outline-offset', '4px'], ['border-radius', '2px']].forEach(function (s) { field.style.setProperty(s[0], s[1], 'important'); });
-        editing = { place: place, field: field, restore: restore };
+         ['outline-offset', '4px'], ['border-radius', '2px'], ['white-space', spaces]].forEach(function (s) { field.style.setProperty(s[0], s[1], 'important'); });
+        editing = { place: place, field: field, restore: restore, breaks: !/^(pre|break)/.test(spaces) };
         // The slide's own keys and clicks are not for its words.
         ['keydown', 'keyup', 'keypress', 'click', 'dblclick', 'mousedown', 'mouseup', 'pointerdown', 'pointerup', 'touchstart'].forEach(function (name) {
           field.addEventListener(name, still);
@@ -221,28 +237,70 @@ enum SlideWords {
         if (event.isComposing || event.keyCode === 229) return;
         if (event.key !== 'Enter' && event.key !== 'Escape' && event.key !== 'Tab') return;
         event.preventDefault();
+        if (event.key === 'Enter' && editing.breaks) {
+          document.execCommand('insertLineBreak');
+          return;
+        }
+        typedOn = event.key !== 'Escape';
         finish();
       }
+      // Who types on after Return or Tab ended it means the words, not the slide:
+      // until another key or a click, these neither turn the page nor delete it.
+      window.addEventListener('keydown', function (event) {
+        if (!typedOn || editing || event.key.length === 1 && event.key !== ' ') return;
+        if (/^( |Backspace|Delete)$/.test(event.key)) { event.preventDefault(); event.stopImmediatePropagation(); } else typedOn = false;
+      }, true);
+      window.addEventListener('pointerdown', function () { typedOn = false; }, true);
       function paste(event) {
         event.preventDefault();
         document.execCommand('insertText', false, event.clipboardData.getData('text/plain').replace(/\\s+/g, ' '));
       }
       function input() { if (editing) tell({ foreverlmDeckWordsNow: { changes: changes(), done: false } }); }
-      // What each run reads now. Words typed into a new node belong to the run before them.
+      // What each run reads now, a line break typed in as a newline. Words in a new
+      // node belong to the run beside them, else to the one before.
       function changes() {
         var place = editing.place, now = place.nodes.map(function () { return ''; }), at = 0;
-        var walk = document.createTreeWalker(editing.field, NodeFilter.SHOW_TEXT), node;
-        while ((node = walk.nextNode())) {
-          var own = place.nodes.indexOf(node);
-          if (own >= 0) at = own;
-          now[at] += node.data;
+        function isNew(node) {
+          return node.nodeName === 'BR' ? !place.breaks.some(function (b) { return b.el === node; }) : node.nodeType === 3 && place.nodes.indexOf(node) < 0;
         }
+        function owner(node) {
+          for (var way of ['previousSibling', 'nextSibling']) {
+            var by = node[way];
+            while (by && isNew(by)) by = by[way];
+            var own = by ? place.nodes.indexOf(by) : -1;
+            if (own >= 0) return own;
+          }
+          return at;
+        }
+        var walk = document.createTreeWalker(editing.field, NodeFilter.SHOW_TEXT | NodeFilter.SHOW_ELEMENT), node;
+        while ((node = walk.nextNode())) {
+          if (node.nodeType !== 3 && (node.nodeName !== 'BR' || !isNew(node))) continue;
+          if (place.gaps.indexOf(node) >= 0 && !plain(node.data)) continue;
+          var own = place.nodes.indexOf(node);
+          at = own >= 0 ? own : owner(node);
+          now[at] += node.nodeType === 3 ? (editing.breaks ? node.data.replace(/[^\\S\\n]+/g, ' ') : node.data.replace(/\\s+/g, ' ')) : '\\n';
+        }
+        // A break with nothing after it is only where the caret stands.
+        var last = now.length - 1;
+        while (last > 0 && !plain(now[last])) last--;
+        now[last] = now[last].replace(/\\s+$/, function (end) { return end.indexOf('\\n') < 0 ? end : ''; });
         return place.runs.map(function (run, i) {
-          var was = place.was[i], text = plain(now[i]);
-          if (text && /^\\s/.test(now[i]) && !/^\\s/.test(was) && i > 0) text = ' ' + text;
-          if (text && /\\s$/.test(now[i]) && !/\\s$/.test(was) && i < now.length - 1) text += ' ';
-          return { text: run.text, index: run.index, count: run.count, new: text };
+          var was = place.was[i], text = now[i].split('\\n').map(plain).join('\\n');
+          if (text && /^ /.test(now[i]) && !/^\\s/.test(was) && i > 0) text = ' ' + text;
+          if (text && / $/.test(now[i]) && !/\\s$/.test(was) && i < now.length - 1) text += ' ';
+          var breaks = i > 0 ? place.breaks.filter(function (b) { return b.before === i; }) : [];
+          var joins = breaks.length > 0 && breaks.every(function (b) { return !b.el.isConnected; });
+          return { text: run.text, index: run.index, count: run.count, new: text, joins: joins };
         });
+      }
+      // A line end typed as a letter of the text, as a break the page shows.
+      function breakLines(node) {
+        for (var at; node.isConnected && (at = node.data.indexOf('\\n')) >= 0;) {
+          var rest = node.splitText(at);
+          rest.deleteData(0, 1);
+          rest.before(document.createElement('br'));
+          node = rest;
+        }
       }
       function finish() {
         if (!editing) return;
@@ -254,6 +312,7 @@ enum SlideWords {
         ['keydown', 'keyup', 'keypress', 'click', 'dblclick', 'mousedown', 'mouseup', 'pointerdown', 'pointerup', 'touchstart'].forEach(function (name) {
           left.field.removeEventListener(name, still);
         });
+        if (left.breaks) texts(left.field).concat(left.place.gaps).forEach(breakLines);
         left.restore();
         getSelection().removeAllRanges();
         if (document.activeElement && document.activeElement !== document.body) document.activeElement.blur();
@@ -270,15 +329,45 @@ enum SlideWords {
     """
 }
 
+/// Whether the words of a deck's slide are being typed in. Every key is then the
+/// words' own: none turns the page or changes the deck.
+@MainActor
+@Observable
+final class SlideWordsTyping {
+    fileprivate(set) var isOn = false
+    /// Ends it and keeps what was typed.
+    @ObservationIgnored var end: () -> Void = {}
+    /// The last key the slide's page was given.
+    @ObservationIgnored fileprivate var lastKey: TimeInterval?
+
+    /// The answer to a key that came to the deck meanwhile. The page hands back keys it
+    /// took too (a space that accepts a spelling correction): those go no further.
+    var keyAnswer: KeyPress.Result {
+        lastKey != nil && NSApp.currentEvent?.timestamp == lastKey ? .handled : .ignored
+    }
+}
+
 /// A slide's web view. While its words are typed in, ⌘Z takes back the typing;
 /// after that the change is one step of the deck's own Undo.
 final class SlideStageWebView: WKWebView {
     var isTyping = false {
-        didSet { if isTyping != oldValue { typing.removeAllActions() } }
+        didSet {
+            guard isTyping != oldValue else { return }
+            typing.removeAllActions()
+            words?.isOn = isTyping
+            // The caret is in the page, so the keys go there.
+            if isTyping, window?.firstResponder !== self { window?.makeFirstResponder(self) }
+        }
     }
+    var words: SlideWordsTyping?
     private let typing = UndoManager()
 
     override var undoManager: UndoManager? { isTyping ? typing : super.undoManager }
+
+    override func keyDown(with event: NSEvent) {
+        words?.lastKey = event.timestamp
+        super.keyDown(with: event)
+    }
 
     override func performKeyEquivalent(with event: NSEvent) -> Bool {
         let flags = event.modifierFlags.intersection(.deviceIndependentFlagsMask).subtracting(.capsLock)
@@ -323,7 +412,7 @@ extension StudioViewModel {
         _ changes: [SiteTextEdit.RunChange], on slideID: String, inDeck deckID: String, undo: UndoManager?, in window: StudioWindowState?,
         failed: @escaping () -> Void
     ) {
-        guard changes.contains(where: { $0.new != $0.run.text }) else { return }
+        guard changes.contains(where: \.isChange) else { return }
         SlideWordsQueue.add { [weak self, weak undo, weak window] in
             guard let self, let before = await self.slideWords(slideID) else { return failed() }
             let after = await Task.detached(priority: .userInitiated) { SlideWords.changing(changes, in: before) }.value
@@ -379,8 +468,11 @@ extension StudioViewModel {
 
 /// One change after the other: each reads the slide as the one before left it.
 @MainActor
-private enum SlideWordsQueue {
+enum SlideWordsQueue {
     private static var last: Task<Void, Never>?
+
+    /// Once every change made so far is in its slide.
+    static func settle() async { await last?.value }
 
     static func add(_ work: @escaping @MainActor () async -> Void) {
         let before = last

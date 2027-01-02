@@ -240,8 +240,13 @@ enum SiteTextEdit {
     /// What a run is to read instead.
     struct RunChange: Equatable, Sendable {
         let run: Run
-        /// Empty to take the words away. A space at its start or end is kept.
+        /// Empty to take the words away. A space at its start or end is kept, and
+        /// a newline is a `<br>`.
         let new: String
+        /// The line break before it was taken away, so it goes on where the run before ends.
+        var joinsLine = false
+
+        var isChange: Bool { joinsLine || new != run.text }
     }
 
     /// `html` with runs changed and nothing else, or nil when one of them is not
@@ -266,12 +271,21 @@ enum SiteTextEdit {
         for change in changes {
             guard let found = places[collapsed(change.run.text)], found.count == change.run.count,
                   found.indices.contains(change.run.index) else { return nil }
-            edits.append((found[change.run.index], encoded(change.new)))
+            let range = found[change.run.index]
+            edits.append((range, encoded(change.new).replacingOccurrences(of: "\n", with: "<br>")))
+            if change.joinsLine, let before = places.values.joined().map(\.upperBound).filter({ $0 <= range.lowerBound }).max() {
+                edits.append((before..<range.lowerBound, withoutBreaks(chars[before..<range.lowerBound])))
+            }
         }
         edits.sort { $0.range.lowerBound > $1.range.lowerBound }
         var output = chars
         for edit in edits { output.replaceSubrange(edit.range, with: Array(edit.text)) }
         return String(output)
+    }
+
+    /// What stands between two runs, without its line breaks and the space around them.
+    private static func withoutBreaks(_ source: ArraySlice<Character>) -> String {
+        String(source).replacingOccurrences(of: #"\s*<br\b[^>]*>\s*"#, with: "", options: [.regularExpression, .caseInsensitive])
     }
 
     /// Whether every one of `runs` can be changed in `html`.
