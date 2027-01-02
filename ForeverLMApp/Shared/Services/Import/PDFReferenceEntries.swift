@@ -176,6 +176,16 @@ actor PDFReferenceEntries {
         return entries.isEmpty ? single() : entries
     }
 
+    /// Where the whole citation a link belongs to stands on its page: "95,96" with the comma
+    /// between, though each number is a link of its own. Nil for a citation of one number, or
+    /// one that is not by number.
+    func citationBounds(for link: Link) -> CGRect? {
+        guard let page = loadedDocument()?.page(at: link.pageIndex),
+              let group = Self.citationGroup(around: link.bounds, on: page, boxes: Self.characterBoxes(on: page)),
+              group.numbers.count > 1 else { return nil }
+        return group.bounds
+    }
+
     /// An entry found by its number ends the one before it, and what was
     /// read before it was known may have run on into it.
     private func register(_ landing: Landing) {
