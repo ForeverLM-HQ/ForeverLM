@@ -130,6 +130,9 @@ actor MobileNarrationLibrary {
     private var lastCatchUp: Date?
     /// The narrations `layDownArrivals` has told of, by source, with the manifest hash it saw.
     private var arrivals: [String: String] = [:]
+    /// The narrations a source's record names that are not its own or not ones this build reads, by source, with the
+    /// manifest hash: to a Listen the source has none.
+    private var unfit: [String: String] = [:]
 
     init(folder: Folder, session: @escaping @Sendable () async -> Session?, clock: @escaping @Sendable () -> Date = { Date() },
          catchUp: @escaping @Sendable (Duration) async -> Void = { await MobileSyncSession.startIfEnabled()?.catchUp(within: $0) },
@@ -210,7 +213,8 @@ actor MobileNarrationLibrary {
         if let manifest = SyncedArticleAudioStore.publishedManifest(sourceID: sourceID) { return manifest }
         guard let session = await session() else { return nil }
         let file = try await Self.replicaViews(sourceIDs: [sourceID], writer: session.writer)[sourceID]?.file
-        guard let file, Self.readPointer(sourceID: sourceID) != file.hash else { return nil }
+        guard let file, unfit[sourceID] != file.hash,
+              Self.readPointer(sourceID: sourceID) != NarrationFolder.localHash(of: file.hash, sourceID: sourceID) else { return nil }
         throw MobileTextToSpeechPreparationError.existingAudioNotFetched
     }
 
@@ -396,7 +400,8 @@ actor MobileNarrationLibrary {
         for id in sorted where !uploading.contains(id) {
             guard let view = views[id] else { continue }
             let local = locals[id]
-            var action = MobileNarrationPlan.action(local: local, replica: MobileNarrationReplica(held: view.held, hash: view.file?.hash))
+            let named = NarrationFolder.localHash(of: view.file?.hash, sourceID: id)
+            var action = MobileNarrationPlan.action(local: local, replica: MobileNarrationReplica(held: view.held, hash: named))
             if action == .compare, let local, let file = view.file, let zoneKey = view.zoneKey {
                 let remote = try? await Self.manifest(file, zoneKey: zoneKey, satellites: session.satellites)
                 let newer = remote.map { local.createdAt > $0.createdAt } == true
@@ -471,8 +476,17 @@ actor MobileNarrationLibrary {
     /// files the new manifest does not name. The chunks themselves wait until something plays them.
     private func mirror(sourceID: String, file: FileRef, zoneKey: String, satellites: MobileSatellites) async {
         do {
-            guard let satellite = try await satellites.satellite(file, ownerZoneKey: zoneKey) else { return }
-            try NarrationFolder.lay(manifest: try await satellites.data(satellite), sourceID: sourceID)
+            guard unfit[sourceID] != file.hash, let satellite = try await satellites.satellite(file, ownerZoneKey: zoneKey) else { return }
+            let fetched = try await satellites.data(satellite)
+            let source = try await satellites.projection.envelope(.source, id: sourceID, zoneKey: zoneKey)
+            let isPaper = source?.fields["type"]?.stringValue == "paper"
+            guard case .own(let bytes) = NarrationFolder.fit(fetched, wireID: sourceID, localID: sourceID, isPaper: isPaper) else {
+                Self.logger.error("A source named a narration that is not its own, or not one this build reads")
+                unfit[sourceID] = file.hash
+                return
+            }
+            guard try NarrationFolder.lay(manifest: bytes, sourceID: sourceID) else { return }
+            NarrationFolder.writePointer(SyncIdentity.sha256Hex(bytes), sourceID: sourceID, remote: file.hash)
         } catch {
             Self.logger.error("A narration was not laid down from the replica: \(String(describing: error), privacy: .public)")
         }

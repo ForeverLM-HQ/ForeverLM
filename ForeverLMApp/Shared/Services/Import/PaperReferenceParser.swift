@@ -52,12 +52,15 @@ enum PaperReferenceParser {
     /// authors needs the volume and page, PubMed's citation matcher is asked, and a lowercase
     /// title after the authors is read. Every list the app read is read again, and its unlinked
     /// entries are asked of the catalogs again. A library re-read does not start a web search.
-    static let version = 10
+    /// Held at 8 (2027-01-02): 9 and 10 read every list again under looser matching rules that
+    /// have not been measured against real lists. New papers use those rules; the lists already
+    /// read stay as they are. To release the re-read, set this and `rereadsListsBefore` to 11.
+    static let version = 8
 
     /// The last version that changed what a list already read holds. A list an older one read is
     /// read again; a version since then only finds lists where none was found, so only a paper
     /// without a list is.
-    static let rereadsListsBefore = 10
+    static let rereadsListsBefore = 5
 
     struct Entry: Equatable, Sendable {
         /// The citation number of a numbered list; the position of an author-year one.

@@ -18,7 +18,8 @@ enum DuplicateSources {
             envelope.fields[map]?.objectValue?[role].flatMap(FileRef.init(json:))
         }
 
-        var isPaperWithPDF: Bool { envelope.fields["type"]?.stringValue == "paper" && file("files", "pdf") != nil }
+        var isPaper: Bool { envelope.fields["type"]?.stringValue == "paper" }
+        var isPaperWithPDF: Bool { isPaper && file("files", "pdf") != nil }
         var hasText: Bool { file("files", "text") != nil }
         /// Filed under a link Substack's reader gives a post (`SubstackAppLink`) and not the post's own
         /// address. Read through the reader, such a copy is titled and credited by the publication
@@ -88,7 +89,8 @@ enum DuplicateSources {
 ///   ever as a redirect that `resolveSource()` follows, so the Highlights, Cards, Sitting answers and
 ///   citations that name it show on the winner;
 /// - the winner gains the loser's work keys, and for every `files` and `derived` role it lacks, the
-///   loser's FileRef verbatim (same zone, so its satellite names stay valid, D41);
+///   loser's FileRef verbatim (same zone, so its satellite names stay valid, D41), but not the audio of an
+///   article for a paper, or the other way round;
 /// - every live Entry naming the loser gets a twin naming the winner in the same container, its
 ///   `state`, `approval` and `orderKey` copied with their stamps, and its own `state = removed`;
 /// - in this learner's `Library`, the loser's ReadingState, Placement and Marks are folded into the
@@ -157,10 +159,13 @@ extension MaintenanceService {
         var gains = RecordPatch(.source, id: winner.id)
         let newKeys = loser.workKeys.subtracting(winner.workKeys)
         if !newKeys.isEmpty { gains.changes["workKeys"] = .elements(Dictionary(newKeys.map { ($0, SyncJSON.bool(true)) }, uniquingKeysWith: { first, _ in first })) }
+        // A paper and an article that share an address are two texts: neither is read aloud by the other's audio.
+        let readsTheSame = loser.isPaper == winner.isPaper
         for map in ["files", "derived"] {
             let held = winner.envelope.fields[map]?.objectValue ?? [:]
             var copied: [String: SyncJSON] = [:]
             for (role, value) in loser.envelope.fields[map]?.objectValue ?? [:] where FileRef(json: value) != nil && FileRef(json: held[role] ?? .null) == nil {
+                if map == "files", role.hasPrefix(NarrationSatellites.rolePrefix), !readsTheSame { continue }
                 copied[role] = value
             }
             if !copied.isEmpty { gains.changes[map] = .elements(copied) }
