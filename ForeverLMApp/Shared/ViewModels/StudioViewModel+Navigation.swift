@@ -767,7 +767,7 @@ extension StudioViewModel {
             return outcome.landed
         }
         let address = url.absoluteString
-        if libraryContainsSource(url: address) {
+        if libraryContainsSource(url: address, title: title) {
             showToast("Already in Library")
             return true
         }
@@ -784,7 +784,7 @@ extension StudioViewModel {
             showToast("Could not add to Library: \(error.localizedDescription)")
             return false
         }
-        if libraryContainsSource(url: address) {
+        if libraryContainsSource(url: address, title: title) {
             if let errorMessage, errorMessage != previousError {
                 showToast(errorMessage)
             } else {

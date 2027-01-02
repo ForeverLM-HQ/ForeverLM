@@ -1538,6 +1538,8 @@ class StudioViewModel {
     /// or Browser toolbar over the page flips to View in Sources when the
     /// page has finished saying which paper it is.
     var pageDeclaredDOIs: [String: String] = [:]
+    /// The title the same page gave itself, for a saved paper with no DOI.
+    var pageDeclaredTitles: [String: String] = [:]
 
     /// Set by the rail's Docs row: the canvas answers by listing every doc,
     /// with none open. Consumed by the global Docs canvas.

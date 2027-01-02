@@ -135,6 +135,44 @@ struct LibraryURLIndexTests {
         #expect(try state(held.url) == .saved)
     }
 
+    /// The product owner, 2027-01-02, over a lab's copy of a saved paper: "how come this says
+    /// add to library even though it's clearly in the library".
+    @Test("The toolbar, an import and a click agree on whether a PDF's paper is in the library")
+    func everyCheckAgrees() async throws {
+        let vm = makeViewModel()
+        let title = "An example model of cellular energy budgets"
+        // The journal's own PDF, downloaded from a preprint server.
+        var paper = makeArticle(url: "https://osf.io/preprints/osf/abcde_v1", title: title, sourceType: .paper, id: "paper")
+        paper.journal = "Example Journal"
+        paper.localFilePath = "/Papers/paper.pdf"
+        vm.articles = [paper]
+
+        let named = try #require(URL(string: "https://www.lab.example/uploads/7/doe_an_example_model_of_celular_energy_budgets.pdf#page=1"))
+        #expect(vm.librarySourceID(forURL: named.absoluteString) == "paper")
+        #expect(vm.savedPaperID(forLink: named) == "paper")
+        #expect(vm.livePageIsAdded(named, in: nil))
+        #expect(vm.addPageToolbarState(for: named, isAdding: false, isAdded: true) == .saved)
+        // Held, but not by the window's notebook.
+        #expect(vm.addPageToolbarState(for: named, isAdding: false, isAdded: false) == .addToNotebook)
+        try await vm.addArticle(url: named.absoluteString, revealInReader: false)
+        #expect(vm.articles.count == 1)
+
+        // A file name that says nothing, until the PDF has been read.
+        let unnamed = try #require(URL(string: "https://www.lab.example/doe2024.pdf"))
+        #expect(vm.librarySourceID(forURL: unnamed.absoluteString) == nil)
+        #expect(vm.addPageToolbarState(for: unnamed, isAdding: false, isAdded: false) == .available)
+        vm.notePrintedIdentity(ofPDFAt: unnamed, doi: "10.1000/journal", title: title)
+        #expect(vm.librarySourceID(forURL: unnamed.absoluteString) == "paper")
+
+        // A citation that gives the journal's DOI and the title; a news story has the title alone.
+        #expect(vm.libraryContainsSource(url: "https://doi.org/10.1000/journal", title: title))
+        #expect(!vm.libraryContainsSource(url: "https://news.example/story", title: title))
+
+        // A preprint with its own DOI is not the journal version on screen.
+        vm.articles[0].doi = "10.31219/osf.io/abcde"
+        #expect(vm.librarySourceID(forURL: unnamed.absoluteString) == nil)
+    }
+
     /// The product owner, 2026-09-20: a chat linked the MitoSpace paper by its PubMed
     /// page. The library held the paper under its Cell address, so the Reader
     /// opened PubMed as a live page and offered Add to Sources for a paper
