@@ -6,6 +6,7 @@ ForeverLM follows [semantic versioning](https://semver.org) against its public s
 
 ## Unreleased
 
+- **A liked Substack post you already saved from the Substack app is not added a second time.**
 - **A paper's references get a link when a catalog search misses.** When a paper is added, an entry Crossref's whole-entry search left without a link is searched again by the title it prints, then by PubMed's citation matcher. A short title counts when the volume and first page agree, two eLife versions of one paper count as one, and a record with no authors is kept only when the volume and page agree. An entry the catalogs still cannot place is looked up with a web search: the search returns a DOI, Crossref confirms it against the other records that fit, and the link is kept only when the entry prints that record. A failed search is asked again. Papers already in the library are asked of the catalogs again after the update, and are not given a web search in bulk. **Find unlinked references with AI** in **Settings → Background → Papers** turns the model and the web search off.
 - **On the iPhone and iPad, a deck with speaker notes opens with them showing** under the slide.
 - **The ForeverLM logo is on the opening screen of the iPhone and iPad app.** The screen shown while the app starts now names the logo itself instead of the app icon, which iOS may not draw there.
