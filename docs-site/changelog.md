@@ -6,6 +6,7 @@ ForeverLM follows [semantic versioning](https://semver.org) against its public s
 
 ## Unreleased
 
+- **References keep being looked up after a busy day.** OpenAlex, one of the free catalogs, allows about a hundred searches a day. Once they were used up, ForeverLM kept asking and then gave up on those papers. It now asks PubMed first, waits for the next day, and then carries on. On the Mac.
 - **On the iPhone and iPad, a link to a slide opens the slide.** It said "Page Not Here", also when the slide was on the phone. It now opens the slide in its deck, so you can swipe on to the rest.
 - **On the iPhone and iPad, a deck with speaker notes opens with them showing** under the slide.
 - **The ForeverLM logo is on the opening screen of the iPhone and iPad app.** The screen shown while the app starts now names the logo itself instead of the app icon, which iOS may not draw there.

@@ -1,4 +1,5 @@
 import Foundation
+import os
 import Testing
 @testable import ForeverLM
 
@@ -1394,6 +1395,61 @@ struct PaperReferenceRequeueTests {
         #expect(try store.paperReferenceReadCandidates(limit: 5).map(\.sourceID) == ["unanswered"])
         try store.finishPaperReferenceRead(sourceID: "unanswered", pdfPath: nil, failure: nil, authoredBy: "app")
         #expect(try store.requeueOlderPaperReferenceReads() == 0, "once per parser version")
+    }
+
+    @Test("With OpenAlex's searches for the day used up, a list waits without spending an attempt, and is asked when they are back")
+    func waitsForTheDailySearches() async throws {
+        let root = try Schema154Fixture.temporaryRoot("paper-references-daily-searches")
+        defer { try? FileManager.default.removeItem(at: root) }
+        let storage = StorageService(storeRoot: root)
+        try await storage.performStoreWork { store in
+            for id in ["a", "b"] {
+                try store.execForTesting("""
+                    INSERT INTO sources (id, date_added, state, source_type, status) VALUES ('\(id)', 0, 'ready', 'paper', 'active');
+                    INSERT INTO papers (source_id, title, url, local_file_path)
+                        VALUES ('\(id)', 'A paper', 'https://doi.org/10.1/\(id)', 'Papers/\(id).pdf');
+                    INSERT INTO paper_reference_reads (source_id, state, enqueued_at, attempt_count, parser_version, entry_count, authored_by)
+                        VALUES ('\(id)', 'queued', 0, 0, \(PaperReferenceParser.version), 2, 'app');
+                """)
+                try store.savePaperReference(PaperReference(
+                    sourceID: id, ordinal: 1, label: "1", text: "Smith J. An answered title. Cell 2018.", catalogCheckedAt: Date()
+                ))
+                try store.savePaperReference(PaperReference(sourceID: id, ordinal: 2, label: "2", text: "Smith J. A title. Cell 2019."))
+            }
+        }
+        let spent = OSAllocatedUnfairLock(initialState: true)
+        let asked = OSAllocatedUnfairLock(initialState: 0)
+        let service = PaperReferenceLinkService(
+            storage: storage,
+            catalogs: PaperReferenceCatalogs(
+                recordForDOI: { _ in .answered(nil) },
+                crossrefCandidates: { _ in .answered([]) },
+                openAlexCandidates: { _ in
+                    asked.withLock { $0 += 1 }
+                    return spent.withLock { $0 } ? .unavailable("OpenAlex answered HTTP 429") : .answered([])
+                },
+                dailySearchesAreSpent: { spent.withLock { $0 } }
+            ),
+            readText: { _ in nil }
+        )
+        // Each list is asked once, however often the queue runs.
+        for _ in 0..<7 { _ = await service.drain() }
+        #expect(asked.withLock { $0 } == 2)
+        for id in ["a", "b"] {
+            let state = try await storage.performStoreWork { try $0.paperReferenceReadState(sourceID: id) }
+            #expect(state?.state == .queued)
+            #expect(state?.attemptCount == 0)
+        }
+
+        spent.withLock { $0 = false }
+        #expect(await service.drain() == .init(papersRead: 2, remaining: 0))
+    }
+
+    @Test("OpenAlex is left alone until the time it names")
+    func openAlexReset() {
+        #expect(OpenAlexAllowance.wait(resetHeader: "43200") == 43_260)
+        #expect(OpenAlexAllowance.wait(resetHeader: "999999") == 86_460)
+        #expect(OpenAlexAllowance.wait(resetHeader: nil) == 3_600)
     }
 
     @Test("A paper with no list yet is read before the library's lists are read again")
