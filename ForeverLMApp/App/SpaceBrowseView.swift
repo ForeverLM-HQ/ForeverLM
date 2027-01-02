@@ -408,6 +408,7 @@ struct SpaceBrowseView: View {
     @Environment(StudioViewModel.self) private var vm
     /// The window the list is in, where a canvas opens.
     @Environment(StudioWindowState.self) private var windowState: StudioWindowState?
+    @Environment(\.studioSpacePane) private var spacePane
     let destination: SpaceDestination
     /// Draws the place's name as a menu of every place: the pane is too
     /// narrow for the sidebar, which has stepped aside.
@@ -504,7 +505,7 @@ struct SpaceBrowseView: View {
         } else if let deckID = destination.deckID, let deck = vm.shownLibraryDeck(deckID) {
             LibraryDeckPage(deck: deck, showDecks: {
                 onSelectPlace(.slides)
-                windowState?.returnToSpacePlace(SpaceDestination.slides.key)
+                windowState?.returnToSpacePlace(SpaceDestination.slides.key, in: spacePane)
             }, paneTabIsInFront: isInFront)
                 .id(deck.id)
         } else {
@@ -718,7 +719,7 @@ struct SpaceBrowseView: View {
         }
         // A picture dropped on a pane opens once Images has read its files.
         .onChange(of: "\(windowState?.imageAsk ?? "")|\(images.count)", initial: true) { _, _ in
-            guard isInFront, destination == .images, let asked = windowState?.imageAsk,
+            guard isInFront, destination == .images, let asked = windowState?.imageAsk, windowState?.spaceTakesAsks(in: spacePane) == true,
                   let group = images.first(where: { $0.imageID == asked }) else { return }
             windowState?.imageAsk = nil
             openedImage = group
@@ -864,7 +865,8 @@ struct SpaceBrowseView: View {
     /// once Concepts is the place on screen. The filters that could leave it
     /// out of the walk are cleared, so the arrows start from it.
     private func takeRequestedConceptCard() {
-        guard isInFront, destination == .animations, let windowState, let cardID = windowState.conceptViewerNextCardID else { return }
+        guard isInFront, destination == .animations, let windowState, let cardID = windowState.conceptViewerNextCardID,
+              windowState.spaceTakesAsks(in: spacePane) else { return }
         windowState.conceptViewerNextCardID = nil
         if conceptCardID == nil { conceptSourcesChosen = [] }
         conceptCardID = cardID

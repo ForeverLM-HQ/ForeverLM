@@ -429,13 +429,13 @@ extension StudioViewModel {
         }
     }
 
-    /// What the window's Space tab is called: the place it shows (Plan, Pages,
+    /// What the Space tab of a pane is called: the place it shows (Plan, Pages,
     /// a team's name), so two Space tabs in two windows read apart (product
     /// owner, 2026-11-08: "instead of just showing space here, in the tab
     /// title, maybe it should show what the exact space is"). All, the
     /// landing list, keeps the name Space.
-    func spaceTabTitle(in windowState: StudioWindowState) -> String {
-        spaceTabTitle(at: windowState.spaceBehind?.key ?? windowState.spaceDestinationKey)
+    func spaceTabTitle(in windowState: StudioWindowState, pane: UUID?) -> String {
+        spaceTabTitle(at: windowState.spaceStay(in: pane).key)
     }
 
     private func spaceTabTitle(at key: String) -> String {

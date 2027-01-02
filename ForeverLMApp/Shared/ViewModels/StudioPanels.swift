@@ -144,12 +144,15 @@ enum StudioCenterTab: String, Codable, CaseIterable, Identifiable {
     /// things side by side whenever we want"). Pages came first because each
     /// Pages view already keeps the page it shows (`ArtifactCanvas`); a place
     /// joins once what it shows is its pane's and not the window's. Every
-    /// other place stays once per window. The side chat (`.secondaryChat`)
+    /// other place stays once per window. The Space joined on 2027-01-02, each
+    /// of its panes on a place of its own (`StudioWindowState.sideSpaces`): a
+    /// deck beside a deck or beside the paper it is about. Only the leading
+    /// pane draws its sidebar (`StudioWindowState.allowsSpaceSidebar`). The side chat (`.secondaryChat`)
     /// came second: each of its panes has a store of its own
     /// (`StudioComparisonChatStores`), while Chat itself stays the window's
     /// one chat, the one that takes the app-wide requests; a split asking for
     /// Chat beside a Chat makes a side chat.
-    static let copyablePlaces: Set<StudioCenterTab> = [.notepad, .secondaryChat, .secondaryReader, .secondaryBrowser]
+    static let copyablePlaces: Set<StudioCenterTab> = [.artifacts, .notepad, .secondaryChat, .secondaryReader, .secondaryBrowser]
 
     /// What a split asking for this place beside it opens when this place is
     /// already open: Chat opens a side chat, the Reader a side reader, a
@@ -175,23 +178,6 @@ enum StudioCenterTab: String, Codable, CaseIterable, Identifiable {
 
     /// Whether a copy of this place may open in a second pane.
     var canStandInSeveralPanes: Bool { Self.copyablePlaces.contains(self) }
-
-    /// The lists that are drawn beside the Space's sidebar — the Space itself
-    /// and the Courses list — stand in the window's first pane only. A window
-    /// has one sidebar, at its leading edge, as Claude's and Codex's do
-    /// (product owner, 2026-12-09: "1 sidebar max is a good principle ... we
-    /// shouldn't also have a sidebar in like the right panel if there's a
-    /// split screen ... Spaces view or Chats view maybe shouldn't be allowed
-    /// to go on the right panel"). Asked for in another pane, by a drag, a
-    /// split, they go to the first one instead
-    /// (`StudioViewModel.firstPaneTarget`). Wherever a stored layout still
-    /// has one, it is drawn without a sidebar
-    /// (`StudioWindowState.allowsSpaceSidebar`). A page or a canvas still
-    /// opens beside, without a sidebar of its own.
-    static let firstPaneOnlyPlaces: Set<StudioCenterTab> = [.artifacts, .courses]
-
-    /// Whether this place stands in the first pane only (`firstPaneOnlyPlaces`).
-    var standsInFirstPaneOnly: Bool { Self.firstPaneOnlyPlaces.contains(self) }
 
     /// What the place registry calls it (`ShellPlaces`).
     var title: String { ShellPlaces.descriptor(for: self).title }
@@ -366,7 +352,16 @@ struct StudioCenterTabGroups: Equatable {
         if let groupID, let preferred = groups.firstIndex(where: { $0.id == groupID }), holds(groups[preferred]) {
             return preferred
         }
-        return groups.firstIndex(where: holds)
+        // A copy closed in one pane is still parked there: the open one counts.
+        return groups.firstIndex { $0.openTabs.contains(tab) } ?? groups.firstIndex(where: holds)
+    }
+
+    /// The pane `tab` is open in. With a copy in several panes: the one last
+    /// clicked in, else one showing it, else the first. Nil when it is open in
+    /// none.
+    func openIndex(of tab: StudioCenterTab, focusedGroupID: UUID?) -> Int? {
+        let openIn = groups.indices.filter { groups[$0].openTabs.contains(tab) }
+        return openIn.first { groups[$0].id == focusedGroupID } ?? openIn.first { groups[$0].activeTab == tab } ?? openIn.first
     }
 
     /// The arrangement with a fresh copy of `tab` in a new pane beside the
@@ -395,12 +390,7 @@ struct StudioCenterTabGroups: Equatable {
     /// itself (`StudioWindowState.activateCenterTabForThisWindowOnly`) share.
     func activating(_ tab: StudioCenterTab, focusedGroupID: UUID? = nil) -> StudioCenterTabGroups? {
         var layout = self
-        // With a copy in several panes: the pane last clicked in, else one
-        // showing it, else the first that has it open.
-        let openIn = layout.groups.indices.filter { layout.groups[$0].openTabs.contains(tab) }
-        if let open = openIn.first(where: { layout.groups[$0].id == focusedGroupID })
-            ?? openIn.first(where: { layout.groups[$0].activeTab == tab })
-            ?? openIn.first {
+        if let open = openIndex(of: tab, focusedGroupID: focusedGroupID) {
             layout.groups[open].activeTab = tab
             return layout
         }
@@ -759,6 +749,7 @@ final class StudioWindowState: Identifiable {
             }
             noteReaderCover(from: oldValue)
             noteFullScreenPane(from: oldValue)
+            settleSideSpaces()
             noteSpaceInFront()
             recordPersistentChange {
                 Preferences.set(reconciled.persistedRepresentation, for: Prefs.Studio.centerTabGroups)
@@ -776,12 +767,31 @@ final class StudioWindowState: Identifiable {
     /// The Space's place while it waits behind a Pages pane that shows another.
     var spaceBehind: StudioSpaceBehind?
 
+    /// Where the Space stands in each pane that has one of its own: with the
+    /// Space open in several panes, all but one, which stands on the window's
+    /// `spaceDestinationKey`. Read through `spaceStay(in:)`.
+    var sideSpaces: [UUID: StudioSideSpace] = [:]
+    /// The pane whose Space stands on the window's own place.
+    @ObservationIgnored private var ownSpacePane: UUID?
+
+    /// Keeps one open Space, and no more, on the window's own place, by
+    /// whatever route the panes changed.
+    func settleSideSpaces() {
+        let open = centerTabGroups.groups.filter { $0.openTabs.contains(.artifacts) }.map(\.id)
+        var spaces = sideSpaces.filter { open.contains($0.key) }
+        let own = open.filter { spaces[$0] == nil }
+        let keeper = own.first { $0 == ownSpacePane } ?? own.first
+        for pane in own where pane != keeper { spaces[pane] = StudioSideSpace() }
+        if let keeper { ownSpacePane = keeper }
+        if spaces != sideSpaces { sideSpaces = spaces }
+    }
+
     /// The Space is on screen again, and on its own place, unless it was asked
     /// for at another.
     private func noteSpaceInFront() {
-        guard let held = spaceBehind, centerTabGroups.groups.contains(where: { $0.activeTab == .artifacts }) else { return }
+        guard let held = spaceBehind, showsOwnSpace else { return }
         spaceBehind = nil
-        if spaceDestinationKey == held.over { returnToSpace(held.key, visitID: held.visitID) }
+        if spaceDestinationKey == held.over { returnToOwnSpace(held.key, visitID: held.visitID) }
     }
 
     /// What the Reader covered when it took a pane that showed something else:
@@ -1453,6 +1463,20 @@ final class StudioWindowState: Identifiable {
             let page = pageShown(by: tab, in: pane)
             if centerTabGroups.groups.contains(where: { $0.id == newPane && $0.openTabs.contains(tab) }) { addPageTab(to: tab, in: newPane) }
             if let page { showPage(page, in: tab, pane: newPane) }
+        case .artifacts:
+            if centerTabGroups.groups.contains(where: { $0.id == newPane && $0.openTabs.contains(tab) }) {
+                let stay = spaceStay(in: pane)
+                addPageTab(to: tab, in: newPane)
+                returnToSpace(stay.key, visitID: stay.visitID, in: newPane)
+            } else {
+                // The Space itself goes, with all its tabs.
+                carryPageTabs(of: tab, from: pane, to: newPane)
+                if let space = sideSpaces.removeValue(forKey: pane) {
+                    sideSpaces[newPane] = space
+                } else {
+                    ownSpacePane = newPane
+                }
+            }
         case .secondaryChat, .secondaryBrowser:
             if let chat = sideChatSessions.removeValue(forKey: pane) { sideChatSessions[newPane] = chat }
             if let page = sideBrowserPages.removeValue(forKey: pane) { sideBrowserPages[newPane] = page }
@@ -1482,7 +1506,9 @@ final class StudioWindowState: Identifiable {
     /// as `SpaceDestination.key` (docs/docs-design.md, "The Space"). The
     /// window's, like the notebook it holds: two windows can show two places,
     /// and the Space home and the page pane in one window share it, so the
-    /// sidebar reads the same in both. Presentation, so not in `Snapshot`.
+    /// sidebar reads the same in both. With the Space in several panes it is
+    /// one pane's, and the others have their own (`sideSpaces`). Presentation,
+    /// so not in `Snapshot`.
     var spaceDestinationKey = "all" {
         didSet { if spaceDestinationKey != oldValue { spaceVisitID = UUID() } }
     }
@@ -1808,15 +1834,32 @@ final class StudioWindowState: Identifiable {
     /// each time a place is chosen, the same one when Back returns to it.
     private(set) var spaceVisitID = UUID()
 
-    /// The Space at `key`, in the stay there that `visitID` names.
-    func returnToSpace(_ key: String, visitID: UUID) {
-        turnSpace(to: key)
+    /// The Space at `key`, in the stay there that `visitID` names: the one in
+    /// `pane`, or the one a request reaches (`spacePane`).
+    func returnToSpace(_ key: String, visitID: UUID, in pane: UUID? = nil) {
+        if let pane = pane ?? spacePane, let space = sideSpaces[pane] {
+            let stay = StudioSideSpace(key: key, visitID: visitID)
+            if space != stay { sideSpaces[pane] = stay }
+        } else {
+            returnToOwnSpace(key, visitID: visitID)
+        }
+    }
+
+    /// The window's own place of the Space.
+    func returnToOwnSpace(_ key: String, visitID: UUID) {
+        if spaceBehind != nil { spaceBehind = nil }
+        if spaceDestinationKey != key { spaceDestinationKey = key }
         if spaceVisitID != visitID { spaceVisitID = visitID }
     }
 
     /// The Space's place `key` as it was left, for a page's own way back to
-    /// the list it was opened from.
-    func returnToSpacePlace(_ key: String) {
+    /// the list it was opened from. `pane` is nil in a Pages pane.
+    func returnToSpacePlace(_ key: String, in pane: UUID? = nil) {
+        if let pane, sideSpaces[pane] != nil {
+            let left = placeHistory.back.last { $0.sideSpaces[pane]?.key == key }?.sideSpaces[pane]
+            if let left { returnToSpace(key, visitID: left.visitID, in: pane) } else { turnSpace(to: key, in: pane) }
+            return
+        }
         let visitID = placeHistory.back.last { $0.spaceDestinationKey == key }?.spaceVisitID
         spaceDestinationKey = key
         if let visitID { spaceVisitID = visitID }
@@ -1866,6 +1909,7 @@ final class StudioWindowState: Identifiable {
             spaceVisitID: spaceVisitID,
             readerVisit: currentReaderVisit,
             readerBackVisits: readerBackVisits,
+            sideSpaces: sideSpaces,
             frontTabs: pageTabs.map { tabs in
                 let key = tabs.key
                 let isKeptWithThePlace = ![.notepad, .sites, .secondaryReader, .memory, .library].contains(key.place)
@@ -1925,16 +1969,17 @@ final class StudioWindowState: Identifiable {
         if !isShown(.artifacts), isShown(.notepad) || isShown(.sites) {
             if spaceDestinationKey != place.spaceDestinationKey {
                 let held = spaceBehind ?? .init(key: spaceDestinationKey, visitID: spaceVisitID, over: "")
-                returnToSpace(place.spaceDestinationKey, visitID: place.spaceVisitID)
+                returnToOwnSpace(place.spaceDestinationKey, visitID: place.spaceVisitID)
                 spaceBehind = .init(key: held.key, visitID: held.visitID, over: place.spaceDestinationKey)
             }
         } else if isShown(.artifacts) || (spaceBehind == nil && stands(.artifacts)) {
-            returnToSpace(place.spaceDestinationKey, visitID: place.spaceVisitID)
+            returnToOwnSpace(place.spaceDestinationKey, visitID: place.spaceVisitID)
         }
         if let sessionID = place.identity.chatSessionID, sessionID != chatSessionID { returnToMark(Self.chatScrollMark(of: sessionID)) }
         if coursePageID != place.coursePageID, stands(.courses) { coursePageID = place.coursePageID }
         if pluginsLocation != place.pluginsLocation, stands(.plugins) { pluginsLocation = place.pluginsLocation }
         if centerTabGroups != place.centerTabGroups { centerTabGroups = place.centerTabGroups }
+        returnSideSpaces(of: place)
         if let artifactID = place.openArtifactID, openArtifactID != artifactID, stands(.notepad), pageAsks.isEmpty {
             // Both, as a resume does: the request switches a canvas already
             // on screen, the remembered doc is what one built later opens on.
@@ -1943,6 +1988,19 @@ final class StudioWindowState: Identifiable {
             returningArtifactID = artifactID
         }
         settledPlace = place
+    }
+
+    /// The Spaces of a place's other panes, each where it stood. One that
+    /// waits behind another tab keeps the place it is on.
+    private func returnSideSpaces(of place: StudioWindowPlace) {
+        // The same arrangement may stand in panes made since.
+        let panes = Dictionary(zip(place.centerTabGroups.groups.map(\.id), centerTabGroups.groups.map(\.id)), uniquingKeysWith: { first, _ in first })
+        var spaces = Dictionary(place.sideSpaces.map { (panes[$0.key] ?? $0.key, $0.value) }, uniquingKeysWith: { first, _ in first })
+        for group in centerTabGroups.groups where group.activeTab != .artifacts {
+            if let now = sideSpaces[group.id] { spaces[group.id] = now }
+        }
+        if spaces != sideSpaces { sideSpaces = spaces }
+        settleSideSpaces()
     }
 
     /// The tab each place on screen showed then comes to the front of its
@@ -2001,6 +2059,7 @@ final class StudioWindowState: Identifiable {
                 spaceVisitID: place.spaceVisitID,
                 readerVisit: place.readerVisit.map(number),
                 readerBackVisits: place.readerBackVisits.map(number),
+                sideSpaces: place.sideSpaces.isEmpty ? nil : place.sideSpaces,
                 frontTabs: place.frontTabs.isEmpty ? nil : place.frontTabs
             )
         }
@@ -2039,8 +2098,9 @@ final class StudioWindowState: Identifiable {
         let panes = panesNow(of: history)
         func place(_ kept: StudioWindowHistory.Place) -> StudioWindowPlace? {
             guard let layout = StudioCenterTabGroups.fromPersisted(kept.layout, leavingOut: StudioCenterTab.tabsNotRestarted) else { return nil }
+            let groups = layout.identified(by: kept.panes.map { panes[$0] ?? $0 })
             return StudioWindowPlace(
-                centerTabGroups: layout.identified(by: kept.panes.map { panes[$0] ?? $0 }),
+                centerTabGroups: groups,
                 notebook: kept.notebook,
                 spaceDestinationKey: kept.spaceDestinationKey,
                 coursePageID: kept.coursePageID,
@@ -2052,9 +2112,10 @@ final class StudioWindowState: Identifiable {
                 spaceVisitID: kept.spaceVisitID,
                 readerVisit: kept.readerVisit.flatMap(history.visit),
                 readerBackVisits: kept.readerBackVisits.compactMap(history.visit),
+                sideSpaces: Dictionary((kept.sideSpaces ?? [:]).map { (panes[$0.key] ?? $0.key, $0.value) }, uniquingKeysWith: { first, _ in first }),
                 frontTabs: (kept.frontTabs ?? []).map { front in
                     var front = front
-                    front.key.pane = front.key.pane.map { panes[$0] ?? $0 }
+                    front.key = front.key.resumed(in: groups.groups, panes: panes)
                     return front
                 }
             )
@@ -2105,6 +2166,8 @@ final class StudioWindowState: Identifiable {
         // like any other, and a window that has not been navigated yet owns
         // nothing — it still follows the app-wide selection.
         ownsReaderSelection = false
+        // `didSet` did not run for the layout it opens with.
+        settleSideSpaces()
     }
 
     /// The source this window's Reader shows, given the app-wide selection a
@@ -2322,6 +2385,8 @@ struct StudioWindowPlace: Equatable {
     var spaceVisitID = UUID()
     var readerVisit: StudioWindowState.ReaderVisit?
     var readerBackVisits: [StudioWindowState.ReaderVisit] = []
+    /// `StudioWindowState.sideSpaces`.
+    var sideSpaces: [UUID: StudioSideSpace] = [:]
     /// The tab in front of each place that had several.
     var frontTabs: [StudioPageTabs.Front] = []
 
@@ -2336,7 +2401,8 @@ struct StudioWindowPlace: Equatable {
     struct Identity: Equatable {
         var activeTabs: [StudioCenterTab]
         var notebookID: String?
-        var spaceDestinationKey: String?
+        /// Of every Space in front, in the panes' order.
+        var spaceDestinationKeys: [String]
         var coursePageID: String?
         var readerArticleID: String?
         var chatSessionID: String?
@@ -2351,7 +2417,7 @@ struct StudioWindowPlace: Equatable {
         return Identity(
             activeTabs: activeTabs,
             notebookID: notebook?.notebookID,
-            spaceDestinationKey: shows(.artifacts) ? spaceDestinationKey : nil,
+            spaceDestinationKeys: centerTabGroups.groups.filter { $0.activeTab == .artifacts }.map { sideSpaces[$0.id]?.key ?? spaceDestinationKey },
             coursePageID: shows(.courses) ? coursePageID : nil,
             readerArticleID: shows(.reader) ? readerArticleID : nil,
             chatSessionID: shows(.chat) ? chatSessionID : nil,
@@ -2437,6 +2503,7 @@ struct StudioWindowHistory: Codable, Equatable {
         var spaceVisitID: UUID
         var readerVisit: Int?
         var readerBackVisits: [Int]
+        var sideSpaces: [UUID: StudioSideSpace]?
         var frontTabs: [StudioPageTabs.Front]?
     }
 
@@ -2487,6 +2554,8 @@ struct StudioWindowContent: Codable, Equatable {
     var pageTabs: [StudioPageTabs]? = nil
     var panes: [UUID]? = nil
     var spaceBehind: StudioSpaceBehind? = nil
+    /// `StudioWindowState.sideSpaces`, by the panes of then.
+    var sideSpaces: [UUID: StudioSideSpace]? = nil
 
     struct CanvasHistory: Codable, Equatable {
         var stack: [String]

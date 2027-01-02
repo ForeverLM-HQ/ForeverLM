@@ -7315,7 +7315,7 @@ ForeverLM follows [semantic versioning](https://semver.org) against its public s
 
 ## Unreleased
 
-- **Add to Library only shows for what your library doesn't have.** Over a PDF on a lab's own site, the Browser offered to add a paper you already had, though a click on a link to it opened your copy. The button, adding and clicking now all ask the same question. A PDF is also recognized by the DOI printed in it, when its address and file name say nothing. In a notebook's window, a paper that is in your library but not in that notebook now says **Add to Notebook**.
+- **A slide deck's tab goes to either half of a split window.** Drag it to the right half, or split it off from its menu. Two decks can now stand side by side in one window, each on its own slide, as can a deck and a list of the Space. Before, the Space and its decks stayed in the left half.
 - **On the iPhone and iPad, a link to a slide opens the slide.** It said "Page Not Here", also when the slide was on the phone. It now opens the slide in its deck, so you can swipe on to the rest.
 - **On the iPhone and iPad, a deck with speaker notes opens with them showing** under the slide.
 - **The ForeverLM logo is on the opening screen of the iPhone and iPad app.** The screen shown while the app starts now names the logo itself instead of the app icon, which iOS may not draw there.
@@ -7360,6 +7360,14 @@ ForeverLM follows [semantic versioning](https://semver.org) against its public s
 - **Links in a page on the iPhone are the app's blue**, not the web's old default.
 - **iPhone Home follows the text size you set in iOS.** Its menu, suggestions and composer stayed one size under Larger Text.
 - **iPhone Home in dark mode shows its edges:** the menu slides out from under a visible sheet, and the composer and round buttons are raised from the black. The composer grows up to five lines for a long question; Return starts a new line.
+
+## 1.7.72 (build 472) — 2027-01-02
+
+**Highlights:**
+- **Add to Library only shows for papers you don't have yet,** also over a PDF on a lab's own site.
+- **A paper in your library but not in the notebook you're in says Add to Notebook.**
+
+- **Add to Library only shows for what your library doesn't have.** Over a PDF on a lab's own site, the Browser offered to add a paper you already had, though a click on a link to it opened your copy. The button, adding and clicking now all ask the same question. A PDF is also recognized by the DOI printed in it, when its address and file name say nothing. In a notebook's window, a paper that is in your library but not in that notebook now says **Add to Notebook**.
 
 ## 1.7.71 (build 471) — 2027-01-02
 

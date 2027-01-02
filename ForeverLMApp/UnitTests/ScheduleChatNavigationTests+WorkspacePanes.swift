@@ -814,22 +814,20 @@ extension ScheduleChatNavigationTests {
         #expect(recaptured.allSatisfy { $0.placement != nil })
     }
 
-    @Test("The Space and Courses stand in the first pane: a drag or a split toward the right lands them there")
-    func spaceStaysInFirstPane() {
+    @Test("The Space and Courses go to whichever pane they are moved to")
+    func spaceGoesToAnyPane() {
         let restoreLayout = capturedCenterTabLayout()
         defer { restoreLayout() }
         let vm = makeViewModel()
         vm.centerTabGroups = StudioCenterTabGroups(groups: [
-            .init(tabs: [.chat], activeTab: .chat),
-            .init(tabs: [.reader, .notepad, .artifacts, .courses], activeTab: .reader),
+            .init(tabs: [.artifacts, .courses, .chat], activeTab: .artifacts, openTabs: [.artifacts, .chat]),
+            .init(tabs: [.reader, .notepad], activeTab: .reader),
         ])
         vm.moveCenterTab(.artifacts, toGroup: 1, at: 0)
-        #expect(vm.centerTabGroups.groups.map(\.activeTab) == [.artifacts, .reader])
+        #expect(vm.centerTabGroups.groups.map(\.activeTab) == [.chat, .artifacts])
+        #expect(vm.centerTabGroups.groups[1].openTabs == [.artifacts, .reader])
         vm.placeCenterTabAtEdge(.courses, leading: false)
-        #expect(vm.centerTabGroups.groups.first?.activeTab == .courses)
-        let before = vm.centerTabGroups
-        vm.splitCenterTab(.courses, towardRight: true)
-        #expect(vm.centerTabGroups == before, "Split Right leaves it where it is")
+        #expect(vm.centerTabGroups.groups.last?.activeTab == .courses)
     }
 
     @Test("center tabs move and dissolve without exceeding four panes")

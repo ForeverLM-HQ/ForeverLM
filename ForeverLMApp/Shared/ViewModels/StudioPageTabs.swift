@@ -19,6 +19,14 @@ struct StudioPageTabs: Codable, Equatable {
             self.place = place
             self.pane = place.canStandInSeveralPanes ? pane : nil
         }
+
+        /// The key after a restart, `panes` naming the panes of then as they
+        /// are now. One kept before its place could stand in several panes
+        /// names none: the pane the place is open in.
+        func resumed(in groups: [StudioCenterTabGroups.Group], panes: [UUID: UUID]) -> Key {
+            let now = pane.map { panes[$0] ?? $0 }
+            return Key(place, in: now ?? (groups.first { $0.openTabs.contains(place) } ?? groups.first { $0.tabs.contains(place) })?.id)
+        }
     }
 
     struct Tab: Codable, Equatable, Identifiable {
@@ -120,6 +128,13 @@ struct StudioArtifactPage: Codable, Equatable {
     var listKey: String
 }
 
+/// Where the Space stands in one pane (`StudioWindowState.sideSpaces`).
+struct StudioSideSpace: Codable, Equatable {
+    var key = "all"
+    /// The stay there, as `StudioWindowState.spaceVisitID`.
+    var visitID = UUID()
+}
+
 /// The Space's own place while a Pages pane, which draws the same lists over
 /// the same key, shows another.
 struct StudioSpaceBehind: Codable, Equatable {
@@ -146,8 +161,8 @@ extension StudioWindowState {
     func pageShown(by place: StudioCenterTab, in pane: UUID?) -> StudioTabPage? {
         switch place {
         case .artifacts:
-            if let spaceBehind { return .space(key: spaceBehind.key, visitID: spaceBehind.visitID) }
-            return .space(key: spaceDestinationKey, visitID: spaceVisitID)
+            let stay = spaceStay(in: pane)
+            return .space(key: stay.key, visitID: stay.visitID)
         case .reader:
             return .source(currentReaderVisit, back: readerBackVisits, web: externalReaderPage)
         case .secondaryReader:
@@ -179,7 +194,7 @@ extension StudioWindowState {
     func showPage(_ page: StudioTabPage, in place: StudioCenterTab, pane: UUID?) {
         switch page {
         case .space(let key, let visitID):
-            returnToSpace(key, visitID: visitID)
+            returnToSpace(key, visitID: visitID, in: pane)
         case .source(let visit, let back, let web):
             showReaderVisit(visit, back: back)
             externalReaderPage = web
@@ -257,21 +272,93 @@ extension StudioWindowState {
         }
     }
 
+    /// `place` leaves `pane` for one where it is not open, with all its tabs.
+    func carryPageTabs(of place: StudioCenterTab, from pane: UUID, to newPane: UUID) {
+        pageTabs.removeAll { $0.key == .init(place, in: newPane) }
+        guard let index = pageTabs.firstIndex(where: { $0.key == .init(place, in: pane) }) else { return }
+        pageTabs[index].key = .init(place, in: newPane)
+    }
+
+    // MARK: The Space in each pane
+
+    /// The place the Space of `pane` is on: its own, or the window's.
+    func spaceStay(in pane: UUID?) -> StudioSideSpace {
+        if let pane, let space = sideSpaces[pane] { return space }
+        if let spaceBehind { return .init(key: spaceBehind.key, visitID: spaceBehind.visitID) }
+        return .init(key: spaceDestinationKey, visitID: spaceVisitID)
+    }
+
+    /// The pane whose Space a request by name reaches, the one
+    /// `StudioCenterTabGroups.activating` brings forward; nil with none open.
+    var spacePane: UUID? {
+        centerTabGroups.openIndex(of: .artifacts, focusedGroupID: focusedGroupID).map { centerTabGroups.groups[$0].id }
+    }
+
+    /// The places of every Space in front, in the panes' order.
+    var visibleSpaceKeys: [String] {
+        centerTabGroups.groups.filter { $0.activeTab == .artifacts }.map { spaceStay(in: $0.id).key }
+    }
+
+    /// The decks on screen.
+    var visibleDeckIDs: [String] { visibleSpaceKeys.compactMap { SpaceDestination(key: $0).deckID } }
+
+    /// Whether the Space on the window's own place is in front.
+    var showsOwnSpace: Bool {
+        centerTabGroups.groups.contains { $0.activeTab == .artifacts && sideSpaces[$0.id] == nil }
+    }
+
+    /// Whether what is asked of the Space is for the one in `pane`; nil for a
+    /// view that is in none, such as a Pages pane's list.
+    func spaceTakesAsks(in pane: UUID?) -> Bool {
+        guard let pane, let spacePane else { return true }
+        return pane == spacePane
+    }
+
+    /// A place already in front in one of several panes is asked for there,
+    /// unless the learner was last in another Space.
+    func focusSpace(showing key: String) {
+        guard spacePane != focusedGroupID, let pane = centerTabGroups.groups.first(where: { $0.activeTab == .artifacts && spaceStay(in: $0.id).key == key }),
+              pane.id != spacePane else { return }
+        focusedGroupID = pane.id
+    }
+
+    /// The Spaces of a restart take their panes, and their places once those
+    /// are read (`finishSideSpace`).
+    func resumeSideSpaces(_ spaces: [UUID: StudioSideSpace]) {
+        sideSpaces = spaces.mapValues { StudioSideSpace(visitID: $0.visitID) }
+        settleSideSpaces()
+    }
+
+    /// Not over a place chosen meanwhile.
+    func finishSideSpace(_ space: StudioSideSpace, in pane: UUID) {
+        guard let now = sideSpaces[pane], now.visitID == space.visitID, now != space else { return }
+        sideSpaces[pane] = space
+    }
+
     /// A Pages or Sites pane shows the Space's list at `key`. A Space tab
-    /// waiting behind it keeps the place it was on.
+    /// waiting behind it, or beside it, keeps the place it was on.
     func turnPagesList(to key: String) {
         guard spaceDestinationKey != key else { return }
         let groups = centerTabGroups.groups
         if spaceBehind != nil {
             spaceBehind?.over = key
-        } else if groups.contains(where: { $0.openTabs.contains(.artifacts) }), !groups.contains(where: { $0.activeTab == .artifacts }) {
-            spaceBehind = .init(key: spaceDestinationKey, visitID: spaceVisitID, over: key)
+        } else if let own = groups.first(where: { $0.openTabs.contains(.artifacts) && sideSpaces[$0.id] == nil }) {
+            if own.activeTab == .artifacts {
+                sideSpaces[own.id] = .init(key: spaceDestinationKey, visitID: spaceVisitID)
+            } else {
+                spaceBehind = .init(key: spaceDestinationKey, visitID: spaceVisitID, over: key)
+            }
         }
         spaceDestinationKey = key
     }
 
-    /// The Space goes to `key`, asked for by name.
-    func turnSpace(to key: String) {
+    /// The Space goes to `key`: the one in `pane`, or asked for by name, the
+    /// one that comes forward for it (`spacePane`).
+    func turnSpace(to key: String, in pane: UUID? = nil) {
+        if let pane = pane ?? spacePane, let space = sideSpaces[pane] {
+            if space.key != key { sideSpaces[pane] = .init(key: key) }
+            return
+        }
         if spaceBehind != nil { spaceBehind = nil }
         if spaceDestinationKey != key { spaceDestinationKey = key }
     }
@@ -307,7 +394,7 @@ extension StudioWindowState {
     func resumePageTabs(_ tabs: [StudioPageTabs], panes: [UUID: UUID]) {
         pageTabs = tabs.map { tabs in
             var tabs = tabs
-            tabs.key.pane = tabs.key.pane.map { panes[$0] ?? $0 }
+            tabs.key = tabs.key.resumed(in: centerTabGroups.groups, panes: panes)
             return tabs
         }
         // What a restart does not put back in its own way.
@@ -363,8 +450,13 @@ extension StudioViewModel {
                 receiveCenterTab(place, arriving: .strip(group: groupIndex, position: .max), in: window)
                 return
             }
-            if place == .artifacts { window.returnToSpace(SpaceDestination.all.key, visitID: UUID()) }
+            // Beside another Space it opens as another tab of that one would.
+            let first: StudioTabPage? = window.spacePane == nil ? .space(key: SpaceDestination.all.key, visitID: UUID()) : firstPage(of: place, in: window)
             replaceCenterPane(at: groupIndex, with: place, in: window)
+            if place == .artifacts, let first {
+                window.focusedGroupID = pane.id
+                window.showPage(first, in: place, pane: pane.id)
+            }
             return
         }
         if StudioPageTabs.places.contains(place) {
@@ -387,10 +479,10 @@ extension StudioViewModel {
 
     /// What a new tab of `place` opens on. Beside a deck the Space opens on
     /// the decks, so another one is a click away.
-    private func firstPage(of place: StudioCenterTab, in window: StudioWindowState) -> StudioTabPage? {
+    func firstPage(of place: StudioCenterTab, in window: StudioWindowState) -> StudioTabPage? {
         switch place {
         case .artifacts:
-            guard case .space(let key, _)? = window.pageShown(by: .artifacts, in: nil) else { return nil }
+            guard case .space(let key, _)? = window.pageShown(by: .artifacts, in: window.spacePane) else { return nil }
             let shown = SpaceDestination(key: key)
             let first: SpaceDestination = shown.deckID != nil || shown == .slides ? .slides : .all
             return .space(key: first.key, visitID: UUID())
@@ -418,7 +510,7 @@ extension StudioViewModel {
         switch place {
         // Its own way back, and its own stay, even at the page beside it.
         case .reader: window.showPage(.source(nil, back: [], web: nil), in: place, pane: pane)
-        case .artifacts: window.returnToSpace(window.spaceBehind?.key ?? window.spaceDestinationKey, visitID: UUID())
+        case .artifacts: window.returnToSpace(window.spaceStay(in: pane).key, visitID: UUID(), in: pane)
         default: break
         }
         window.focusedGroupID = pane

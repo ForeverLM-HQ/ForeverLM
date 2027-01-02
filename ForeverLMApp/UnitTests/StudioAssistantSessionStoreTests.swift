@@ -1166,11 +1166,60 @@ struct StudioSideChatSplitTests {
         )
         let later = StudioWindowState()
         later.resumePageTabs(try #require(kept.pageTabs), panes: later.panesNow(of: kept.panes ?? []))
-        #expect(later.pageTabs(of: .artifacts, in: nil)?.tabs.map(\.id) == tabs.tabs.map(\.id))
+        #expect(later.pageTabs(of: .artifacts, in: later.centerTabGroups.groups.first?.id)?.tabs.map(\.id) == tabs.tabs.map(\.id))
 
         vm.closeCenterTab(.artifacts, fromGroup: pane, in: window)
         #expect(window.spaceDestinationKey == first)
         #expect(vm.centerTabGroups.groups[0].activeTab == .artifacts)
+    }
+
+    @Test("one of two decks moves to the other half beside a paper, each half on its own deck, and back; Back and a restart keep both")
+    func deckMovesToTheOtherHalf() throws {
+        let restore = Self.capturedLayout()
+        defer { restore() }
+        let vm = makeViewModel()
+        let window = vm.activeWindowState
+        vm.centerTabGroups = StudioCenterTabGroups(groups: [
+            .init(tabs: [.artifacts, .chat], activeTab: .artifacts, openTabs: [.artifacts]),
+            .init(tabs: [.reader], activeTab: .reader),
+        ])
+        let left = vm.centerTabGroups.groups[0].id, right = vm.centerTabGroups.groups[1].id
+        let first = SpaceDestination.deck("deck-a").key, second = SpaceDestination.deck("deck-b").key
+        window.focusedGroupID = left
+        window.spaceDestinationKey = first
+        vm.openNewTab(of: .artifacts, inPaneAt: 0, in: window)
+        vm.openLibraryDeck("deck-b", in: window)
+        window.notePlaceSettled()
+
+        vm.moveCenterTab(.artifacts, fromGroup: left, toGroup: 1, at: .max, in: window)
+        #expect(vm.centerTabGroups.groups.map(\.activeTab) == [.artifacts, .artifacts])
+        #expect(vm.centerTabGroups.groups[1].openTabs == [.reader, .artifacts])
+        #expect(window.spaceStay(in: left).key == first)
+        #expect(window.spaceStay(in: right).key == second)
+        window.notePlaceSettled()
+
+        // What is asked for goes to the half last clicked in, and only there.
+        window.focusedGroupID = right
+        vm.openLibraryDeck("deck-c", in: window)
+        #expect(window.visibleSpaceKeys == [first, SpaceDestination.deck("deck-c").key])
+        window.notePlaceSettled()
+        _ = window.goBackInPlaces()
+        #expect(window.visibleSpaceKeys == [first, second])
+
+        let kept = try JSONDecoder().decode(
+            StudioWindowContent.self, from: JSONEncoder().encode(StudioWorkspaceWindowCoordinator.content(of: window))
+        )
+        #expect(kept.spaceDestinationKey == first)
+        #expect(kept.sideSpaces?[right]?.key == second)
+        #expect(kept.panes == [left, right])
+
+        // Back onto the left strip: a tab beside the deck there.
+        vm.moveCenterTab(.artifacts, fromGroup: right, toGroup: 0, at: .max, in: window)
+        #expect(vm.centerTabGroups.groups.map(\.activeTab) == [.artifacts, .reader])
+        #expect(window.visibleSpaceKeys == [second])
+        #expect(window.pageTabs(of: .artifacts, in: left)?.tabs.count == 2)
+        vm.closeCenterTab(.artifacts, fromGroup: left, in: window)
+        #expect(window.visibleSpaceKeys == [first])
     }
 
     @Test("a paper's tab dragged to the side, or back onto the strip, still shows the paper")

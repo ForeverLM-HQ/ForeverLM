@@ -364,7 +364,7 @@ extension StudioViewModel {
         guard slides.indices.contains(number - 1) else { return Self.quizFailure("\u{201C}\(deck.name)\u{201D} has \(slides.count) slides.") }
         let slide = slides[number - 1]
         guard let figure = await LibraryDeckCard.figure(of: slide) else { return Self.quizFailure("Slide \(number) could not be read. Go on with slide \(number + 1).") }
-        guard let window = quizWindow(besides: chatWindow, shows: { SpaceDestination(key: $0.spaceDestinationKey).deckID == deck.id }) else {
+        guard let window = quizWindow(besides: chatWindow, shows: { $0.visibleDeckIDs.contains(deck.id) }) else {
             return Self.quizFailure("No ForeverLM window is open to show the slide in.")
         }
         showSlide(slide.id, inDeck: deck.id, in: window, isQuiz: true)
@@ -471,7 +471,7 @@ extension StudioViewModel {
         let others = StudioWindowRegistry.shared.states.filter { $0 !== chatWindow }.sorted { $0.id.uuidString < $1.id.uuidString }
         for window in [chatWindow].compactMap({ $0 }) + others where window === chatWindow || Self.isInView(window) {
             let tabs = window.centerTabGroups.groups.map(\.activeTab)
-            if tabs.contains(.artifacts), let id = SpaceDestination(key: window.spaceDestinationKey).deckID, shownLibraryDeck(id) != nil {
+            if let id = window.visibleDeckIDs.first(where: { shownLibraryDeck($0) != nil }) {
                 return SlideQuiz.Ask(deckID: id)
             }
             if tabs.contains(.reader), window.externalReaderPage == nil, let id = window.readerSourceID(fallingBackTo: selectedArticleId),

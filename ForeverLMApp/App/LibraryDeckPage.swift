@@ -16,6 +16,7 @@ struct LibraryDeckPage: View {
     @Environment(StudioViewModel.self) private var vm
     @Environment(StudioWindowState.self) private var windowState: StudioWindowState?
     @Environment(\.studioPaneTabIsShown) private var paneTabIsShown
+    @Environment(\.studioSpacePane) private var spacePane
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.undoManager) private var undoManager
     let deck: LibraryDeck
@@ -147,7 +148,7 @@ struct LibraryDeckPage: View {
         .onChange(of: paneTabIsShown) { _, isShown in keysFocused = isShown }
         .onChange(of: shownID) { _, shown in
             Self.leftAt[deck.id] = shown
-            windowState?.noteViewMark("deck:\(deck.id)", shown)
+            windowState?.noteViewMark(restartMark, shown)
             windowState?.deckSlideShown = shown.map { .init(deckID: deck.id, slideID: $0) }
             guard let slide = rows.first(where: { $0.id == shown })?.slide else { return }
             LibraryDeckPictures.logger.info("SLIDE_CHOSEN picture=\(LibraryDeckPictures.known(slide), privacy: .public)")
@@ -726,15 +727,22 @@ struct LibraryDeckPage: View {
 
     /// The slide this window was asked to show in this deck (`showConceptCard`).
     private func takeAskedSlide() -> StudioWindowState.DeckSlideAsk? {
-        guard paneTabIsInFront, let windowState, let ask = windowState.deckSlideAsk, ask.deckID == deck.id else { return nil }
+        guard paneTabIsInFront, let windowState, let ask = windowState.deckSlideAsk, ask.deckID == deck.id,
+              windowState.spaceTakesAsks(in: spacePane) else { return nil }
         windowState.deckSlideAsk = nil
         quizzedID = ask.isQuiz ? ask.slideID : nil
         return ask
     }
 
+    /// Another pane may show the same deck at another slide.
+    private var restartMark: String {
+        let side = spacePane.flatMap { windowState?.sideSpaces[$0] }
+        return side.map { "deck:\(deck.id)|\($0.visitID.uuidString)" } ?? "deck:\(deck.id)"
+    }
+
     /// The slide this deck stood on before a restart.
     private func resumedSlide(in rows: [LibraryDeckRow]) -> String? {
-        windowState?.takeResumedMark("deck:\(deck.id)") { id in rows.contains { $0.id == id } }
+        windowState?.takeResumedMark(restartMark) { id in rows.contains { $0.id == id } }
     }
 
     private func show(_ slideID: String) {

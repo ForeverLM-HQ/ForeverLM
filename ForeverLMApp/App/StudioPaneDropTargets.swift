@@ -552,6 +552,9 @@ extension StudioViewModel {
                 return
             }
             replaceCenterPane(at: groupIndex, with: .artifacts, in: windowState)
+            // The Space of this pane, with one open in another too.
+            let groups = windowState.centerTabGroups.groups
+            if groups.indices.contains(groupIndex) { windowState.focusedGroupID = groups[groupIndex].id }
             switch shortcut {
             case .place(let place): showSpace(place, in: windowState)
             case .courses: openCoursesListInReader(in: windowState)
@@ -563,7 +566,15 @@ extension StudioViewModel {
             // Where it opens is the ordinary rule: where it already is in this
             // window, else as a tab of the pane it was dropped on.
             let groups = windowState.centerTabGroups.groups
-            if groups.indices.contains(groupIndex) { windowState.focusedGroupID = groups[groupIndex].id }
+            if groups.indices.contains(groupIndex) {
+                windowState.focusedGroupID = groups[groupIndex].id
+                // A deck or a list opens in this pane, and the one another
+                // pane shows stays.
+                if item.newTabPlace(vm: self) == .artifacts, !groups[groupIndex].openTabs.contains(.artifacts),
+                   windowState.spacePane != nil {
+                    replaceCenterPane(at: groupIndex, with: .artifacts, in: windowState)
+                }
+            }
             item.open(in: windowState, vm: self)
         }
     }
