@@ -414,6 +414,7 @@ enum SlideLinkOpening {
                     source = ChatSourceLink(
                         sourceID: id,
                         passage: SourceWebAddressAnchor.passage(in: url),
+                        page: SourceLinkPageAnchor.page(inPDFLink: url),
                         figure: SourceWebAddressAnchor.figure(in: url)
                     )
                 }

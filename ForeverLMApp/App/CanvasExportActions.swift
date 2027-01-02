@@ -64,7 +64,7 @@ extension StudioViewModel {
                 ) else { return }
                 showToast("Making the slides…")
                 let made = slides(await CanvasSlidePictures.pictures(in: model, of: Set(planned.map(\.ref))))
-                let data = try await format.file(of: made, figures: made.map { model.figureCards[$0.ref] }, title: name)
+                let data = try await format.file(of: made, figures: made.map { model.figureCards[$0.ref] }, title: name, library: articles)
                 try await PageExport.write(data, to: url)
                 showToast("Exported \(url.lastPathComponent): \(Self.slideCount(made))")
             } catch {
@@ -139,7 +139,7 @@ extension StudioViewModel {
                     showToast(count == 1 ? "This slide’s picture is not on this Mac" : "The pictures of these slides are not on this Mac")
                     return
                 }
-                try await PageExport.write(try await format.file(of: made.slides, figures: made.figures, title: title), to: url)
+                try await PageExport.write(try await format.file(of: made.slides, figures: made.figures, title: title, library: articles), to: url)
                 let missing = count - made.slides.count
                 showToast("Exported \(url.lastPathComponent): \(Self.slideCount(made.slides))" + (missing > 0 ? ". \(missing) left out: not on this Mac" : ""))
             } catch {
@@ -232,13 +232,23 @@ enum CanvasSlideFormat: CaseIterable {
     }
 
     /// `slides` as this kind of file, made off the main actor. `figures` are
-    /// their pages, for the HTML deck; nil where a slide's picture is all it is.
+    /// their pages, for the HTML deck and for where PowerPoint's links go; nil
+    /// where a slide's picture is all it is. Links to sources of the `library`
+    /// become web addresses: who gets the file has no ForeverLM.
     @MainActor
-    func file(of slides: [KnowledgeMapSlide], figures: [KnowledgeMapFigureCard?], title: String) async throws -> Data {
+    func file(of slides: [KnowledgeMapSlide], figures: [KnowledgeMapFigureCard?], title: String, library: [StudioArticle]) async throws -> Data {
+        let web = await Task.detached(priority: .userInitiated) { SlideWebLinks(library) }.value
+        let sourced = slides.map { web.sourced($0) }
         switch self {
         case .powerPoint:
+            let found = await CanvasSlideLinks.links(on: zip(slides, figures).map { slide, figure in slide.isWhole ? figure : nil })
             return try await Task.detached(priority: .userInitiated) {
-                try CanvasSlidePictures.archive(KnowledgeMapSlides.package(slides, title: title))
+                let linked = zip(sourced, found).map { slide, links in
+                    var slide = slide
+                    slide.links = links.compactMap { web.outside($0) }
+                    return slide
+                }
+                return try CanvasSlidePictures.archive(KnowledgeMapSlides.package(linked, title: title))
             }.value
         case .html:
             guard let page = Bundle.main.url(forResource: "slide-deck", withExtension: "html", subdirectory: "KnowledgeMapResources") else {
@@ -249,8 +259,8 @@ enum CanvasSlideFormat: CaseIterable {
                 ($0, LocalSiteSchemeHandler.siteDirectory(artifactID: $0, contentRoot: root))
             }, uniquingKeysWith: { first, _ in first })
             return try await Task.detached(priority: .userInitiated) {
-                let pages = CanvasSlidePages.pages(of: figures, in: folders)
-                let deck = zip(slides, pages).map { slide, page in
+                let pages = CanvasSlidePages.pages(of: figures, in: folders, web: web)
+                let deck = zip(sourced, pages).map { slide, page in
                     var slide = slide
                     slide.page = page
                     slide.thumbnail = slide.picture.flatMap { CanvasSlidePictures.thumbnail($0.data) }
@@ -402,7 +412,7 @@ enum CanvasSlidePages {
     /// The page of each of `figures`, nil for a card that has none or whose
     /// files are not on this Mac: its picture is the slide then. A site's files
     /// are read once, from its folder in `folders`. Call it off the main actor.
-    nonisolated static func pages(of figures: [KnowledgeMapFigureCard?], in folders: [String: URL]) -> [KnowledgeMapSlide.Page?] {
+    nonisolated static func pages(of figures: [KnowledgeMapFigureCard?], in folders: [String: URL], web: SlideWebLinks = SlideWebLinks([])) -> [KnowledgeMapSlide.Page?] {
         var read: [String: [SiteFile]] = [:]
         var sites: [String: SlidePage.Site] = [:]
         return figures.map { figure in
@@ -410,7 +420,7 @@ enum CanvasSlidePages {
             let id = figure.siteID
             if read[id] == nil {
                 read[id] = SiteFilePath.paths(under: folder).compactMap { path in
-                    (try? Data(contentsOf: folder.appendingPathComponent(path))).map { SiteFile(path: path, data: SlideSourcesDisplay.page($0, path: path)) }
+                    (try? Data(contentsOf: folder.appendingPathComponent(path))).map { SiteFile(path: path, data: SlideSourcesDisplay.page(web.file($0, path: path), path: path)) }
                 }
             }
             guard let files = read[id], files.contains(where: { $0.path == figure.page }) else { return nil }
@@ -429,6 +439,35 @@ enum CanvasSlidePages {
             }
             return .init(files: files, entry: figure.page, figureID: figure.isWholePage ? nil : figure.figureID)
         }
+    }
+}
+
+/// Where the links on slides stand, read from their pages as they are drawn.
+enum CanvasSlideLinks {
+    /// The links on each of `figures`, none for a slide without a page, a few
+    /// pages at once.
+    @MainActor
+    static func links(on figures: [KnowledgeMapFigureCard?]) async -> [[KnowledgeMapSlide.Link]] {
+        var out = [[KnowledgeMapSlide.Link]](repeating: [], count: figures.count)
+        await withTaskGroup(of: (Int, [KnowledgeMapSlide.Link]).self) { group in
+            let wanted: [(Int, KnowledgeMapFigureCard)] = figures.enumerated().compactMap { index, figure in figure.map { (index, $0) } }
+            var next = 0
+            func start() {
+                guard next < wanted.count else { return }
+                let (index, figure) = wanted[next]
+                next += 1
+                group.addTask { @MainActor in
+                    guard let url = KnowledgeMapFigurePictures.address(of: [figure]) else { return (index, []) }
+                    return (index, await ArtifactPagePhotographer.shared.links(url: url, elementID: figure.figureID))
+                }
+            }
+            for _ in 0..<4 { start() }
+            while let (index, links) = await group.next() {
+                out[index] = links
+                start()
+            }
+        }
+        return out
     }
 }
 

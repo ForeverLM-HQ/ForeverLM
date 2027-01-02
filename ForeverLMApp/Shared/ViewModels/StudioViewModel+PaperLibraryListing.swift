@@ -476,6 +476,7 @@ extension StudioViewModel {
         if let doi, let id = keys[Self.libraryDOIKey(doi)] { return id }
         if let arxivID = PaperService.extractArxivID(from: address),
            let id = keys[Self.libraryDOIKey("10.48550/arxiv.\(arxivID)")] { return id }
+        if doi == nil, let id = savedPaperID(namedByPDF: url, in: keys) { return id }
         guard let doi, let title else { return nil }
         let words = Self.paperVersionTitleWords(title)
         guard words.count >= 4, let id = keys["title:" + words.joined(separator: " ")],
@@ -485,6 +486,53 @@ extension StudioViewModel {
         guard own.kind == .preprint || own.ownDOI.map(PaperService.isPreprintDOI) ?? true
             || PaperService.isPreprintDOI(doi) else { return nil }
         return id
+    }
+
+    /// The saved paper whose whole title is in the file name of a PDF: a lab's own
+    /// site keeps copies of its papers ("shaulson_et_al_nature_aging_-_the_brain-body_
+    /// energy_consrvation_model_of_aging.pdf"), and such an address says no DOI
+    /// (product owner, 2027-01-02: "WE HAVE this paper already in our library").
+    /// One long word may be a slip of the keyboard away. A title of fewer than five
+    /// words could be any file's, and a supplement is not the paper.
+    private func savedPaperID(namedByPDF url: URL, in keys: [String: String]) -> String? {
+        guard url.pathExtension.lowercased() == "pdf" else { return nil }
+        let name = Self.paperVersionTitleWords(
+            url.deletingPathExtension().lastPathComponent.replacingOccurrences(of: "_", with: " ")
+        )
+        guard name.count >= 5 else { return nil }
+        var found: (id: String, words: Int)?
+        for (key, id) in keys where key.hasPrefix("title:") {
+            let title = key.dropFirst("title:".count).split(separator: " ").map(String.init)
+            guard title.count >= 5, title.count <= name.count, title.count > found?.words ?? 0 else { continue }
+            for start in 0...(name.count - title.count) {
+                var slips = 0
+                let isHere = title.indices.allSatisfy { index in
+                    let word = name[start + index]
+                    if word == title[index] { return true }
+                    slips += 1
+                    return slips == 1 && Self.isOneSlipApart(word, title[index])
+                }
+                guard isHere else { continue }
+                let rest = name[..<start] + name[(start + title.count)...]
+                guard !rest.contains(where: { $0.hasPrefix("suppl") || ["supp", "si", "appendix", "slides", "poster"].contains($0) }) else { continue }
+                found = (id, title.count)
+                break
+            }
+        }
+        return found?.id
+    }
+
+    /// Two long words with one letter missing, added, changed, or two swapped.
+    static func isOneSlipApart(_ lhs: String, _ rhs: String) -> Bool {
+        guard min(lhs.count, rhs.count) >= 6, abs(lhs.count - rhs.count) <= 1,
+              !lhs.contains(where: \.isNumber), !rhs.contains(where: \.isNumber) else { return false }
+        let start = lhs.commonPrefix(with: rhs).count
+        var left = Array(lhs.dropFirst(start)), right = Array(rhs.dropFirst(start))
+        while let last = left.last, last == right.last {
+            left.removeLast()
+            right.removeLast()
+        }
+        return (left.count <= 1 && right.count <= 1) || (left.count == 2 && left == right.reversed())
     }
 
     /// A paper marked paywalled whose PDF nobody added: there is nothing of it to
