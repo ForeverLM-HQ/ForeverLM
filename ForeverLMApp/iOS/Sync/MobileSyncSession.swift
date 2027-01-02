@@ -182,7 +182,9 @@ actor MobileSyncSession {
         let coordinator = coordinator
         let (finished, finish) = AsyncStream.makeStream(of: Void.self, bufferingPolicy: .bufferingNewest(1))
         Task(priority: .userInitiated) {
-            await coordinator.runRound()
+            // To its end: right after launch the phone is still starting, and `runRound` returns at once then,
+            // which read as "the server has nothing" and made the narration a second time.
+            _ = await coordinator.runRoundToEnd()
             finish.yield()
         }
         let timer = Task {
@@ -191,6 +193,55 @@ actor MobileSyncSession {
         }
         for await _ in finished { break }
         timer.cancel()
+    }
+
+    /// Asks iCloud whether it holds a narration of one source, by the source's name, so the answer does not wait
+    /// for everything that changed before it. The learner's own record of it is brought in as the server has it
+    /// now; a shared space's copy is only looked at, and when it names a narration a round brings it in. Returns
+    /// whether a space's copy names one; throws when iCloud did not answer within `timeout`, which is not a "no".
+    nonisolated func askForNarration(of id: String, within timeout: Duration) async throws -> Bool {
+        let (answers, answer) = AsyncThrowingStream.makeStream(of: Bool.self)
+        let asking = Task(priority: .userInitiated) {
+            do {
+                answer.yield(try await self.serverNamesNarration(of: id))
+                answer.finish()
+            } catch {
+                answer.finish(throwing: error)
+            }
+        }
+        let timer = Task {
+            try? await Task.sleep(for: timeout)
+            answer.finish(throwing: URLError(.timedOut))
+        }
+        defer {
+            asking.cancel()
+            timer.cancel()
+        }
+        for try await named in answers { return named }
+        throw CancellationError()
+    }
+
+    private nonisolated func serverNamesNarration(of id: String) async throws -> Bool {
+        // Without the library's root no record can be named, and every answer would read as "none".
+        if try await replica.perform({ try $0.replica.personalRoot() == nil }) { _ = await coordinator.runRoundToEnd() }
+        _ = try await coordinator.engine.fetchRecord(.source, id: id, in: PrivateSyncZones.catalog)
+        let keys = try await writer.read { try $0.zoneKeys(holding: .source, id) }
+        for key in keys where key != MobileProjection.catalogKey && key != MobileProjection.libraryKey {
+            guard let zone = try await replica.perform({ try BlobZone.resolve(zoneKey: key, in: $0) }) else { continue }
+            let recordID = CloudRecordID(RecordNaming.recordName(type: .source, id: id, salt: zone.salt), in: zone.zoneID)
+            switch try await coordinator.transport.record(recordID, in: zone.database, desiredKeys: [CloudRecord.payloadKey]) {
+            case .success(let record):
+                guard let payload = record.payload,
+                      MobileReadModels.narrationFile(of: try SyncEnvelope(storedPayload: payload)) != nil else { continue }
+                _ = await coordinator.runRoundToEnd()
+                return true
+            case .failure(let error) where error.code == .unknownItem:
+                continue
+            case .failure(let error):
+                throw error
+            }
+        }
+        return false
     }
 
     /// Looks in iCloud for a page a link opened that this phone does not hold yet: by its name in the

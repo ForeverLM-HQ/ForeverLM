@@ -102,6 +102,8 @@ actor MobileNarrationLibrary {
     /// A failed upload is tried again no sooner than this.
     private static let retryAfter: TimeInterval = 60
 
+    /// How long a Listen waits for the server to say what it holds of the one source asked for.
+    static let askWait: Duration = .seconds(20)
     /// How long a Listen waits for the round that asks the server before it takes the replica's word.
     static let catchUpWait: Duration = .seconds(8)
     /// A round asked for this recently is fresh enough: an automatic pass over many sources asks once.
@@ -116,6 +118,9 @@ actor MobileNarrationLibrary {
     private let clock: @Sendable () -> Date
     /// One sync round, waited for at most the given time (`MobileSyncSession.catchUp`).
     private let catchUpRound: @Sendable (Duration) async -> Void
+    /// Asks the server for one source's narration and brings in what it says; true when a shared space's copy names
+    /// one, an error when the server did not answer (`MobileSyncSession.askForNarration`).
+    private let askServer: @Sendable (String) async throws -> Bool
     private var tail: Task<Void, Never>?
     private var waitingForFullPass = false
     private var uploading: Set<String> = []
@@ -123,13 +128,19 @@ actor MobileNarrationLibrary {
     private var refused: [String: String] = [:]
     private var catchingUp: Task<Void, Never>?
     private var lastCatchUp: Date?
+    /// The narrations `layDownArrivals` has told of, by source, with the manifest hash it saw.
+    private var arrivals: [String: String] = [:]
 
     init(folder: Folder, session: @escaping @Sendable () async -> Session?, clock: @escaping @Sendable () -> Date = { Date() },
-         catchUp: @escaping @Sendable (Duration) async -> Void = { await MobileSyncSession.startIfEnabled()?.catchUp(within: $0) }) {
+         catchUp: @escaping @Sendable (Duration) async -> Void = { await MobileSyncSession.startIfEnabled()?.catchUp(within: $0) },
+         askServer: @escaping @Sendable (String) async throws -> Bool = {
+             try await MobileSyncSession.startIfEnabled()?.askForNarration(of: $0, within: MobileNarrationLibrary.askWait) ?? false
+         }) {
         self.folder = folder
         self.session = session
         self.clock = clock
         catchUpRound = catchUp
+        self.askServer = askServer
     }
 
     private static func currentSession() async -> Session? {
@@ -161,6 +172,79 @@ actor MobileNarrationLibrary {
         guard !Self.holdsNarration(sourceID) else { return }
         await catchUp()
         await refresh(only: sourceID)
+    }
+
+    /// The narration the account already has of `sourceID`, or nil when it has none and making one is right. Every
+    /// Listen asks this before anything is generated. The replica answers first; when it names none, the server is
+    /// asked for this one source by name, in the learner's own library and in every space that holds it, and last a
+    /// narration another device is still sending is waited for. An error means the question was not
+    /// answered (iCloud did not reply, or the narration exists and its list of chunks did not arrive): nothing may
+    /// be made, and paid for, on that.
+    func existingNarration(
+        sourceID: String, waiting: @Sendable () async -> Void
+    ) async throws -> SyncedArticleAudioManifest? {
+        if let manifest = try await laidDownNarration(sourceID) { return manifest }
+        guard try await !replicaNamesNarration(sourceID) else { return nil }
+        let isInSpace: Bool
+        do {
+            isInSpace = try await askServer(sourceID)
+        } catch {
+            try Task.checkCancellation()
+            Self.logger.error("Asking the server for a source's narration failed: \(String(describing: error), privacy: .public)")
+            throw MobileTextToSpeechPreparationError.existingAudioUnknown
+        }
+        try Task.checkCancellation()
+        if let manifest = try await laidDownNarration(sourceID) { return manifest }
+        // A space's copy names one, and the round that was to bring it did not.
+        if isInSpace, try await !replicaNamesNarration(sourceID) { throw MobileTextToSpeechPreparationError.existingAudioNotFetched }
+        if let manifest = await awaitNarrationOnItsWay(sourceID: sourceID, waiting: waiting) { return manifest }
+        try Task.checkCancellation()
+        // The wait also ends when the narration was named but not laid down.
+        return try await laidDownNarration(sourceID)
+    }
+
+    /// Lays down what the replica names for `sourceID` and returns it. Nil when it names none, or one this build
+    /// no longer plays; an error when it names one that did not arrive.
+    private func laidDownNarration(_ sourceID: String) async throws -> SyncedArticleAudioManifest? {
+        await refresh(only: sourceID)
+        if let manifest = SyncedArticleAudioStore.publishedManifest(sourceID: sourceID) { return manifest }
+        guard let session = await session() else { return nil }
+        let file = try await Self.replicaViews(sourceIDs: [sourceID], writer: session.writer)[sourceID]?.file
+        guard let file, Self.readPointer(sourceID: sourceID) != file.hash else { return nil }
+        throw MobileTextToSpeechPreparationError.existingAudioNotFetched
+    }
+
+    private func replicaNamesNarration(_ sourceID: String) async throws -> Bool {
+        guard let session = await session() else { return false }
+        return try await Self.replicaViews(sourceIDs: [sourceID], writer: session.writer)[sourceID]?.file != nil
+    }
+
+    /// Lays down the narrations that reached the replica since the library was read (`known` are the ones it lists),
+    /// so a narration the Mac finished shows its audio here as soon as it has synced. Returns whether any is new.
+    /// One that did not arrive is tried again at the next change; one laid down that this build does not play is not.
+    func layDownArrivals(known: Set<String>) async -> Bool {
+        guard let session = await session() else { return false }
+        let narrated: [String]
+        do {
+            narrated = try await session.satellites.projection.replica.read { replica -> [String] in
+                var found: [String] = []
+                try replica.connection.query("SELECT id FROM m_sources WHERE has_audio = 1", []) { found.append($0.text(0) ?? "") }
+                return found
+            }
+        } catch {
+            Self.logger.error("Listing the narrations that arrived failed: \(error.localizedDescription, privacy: .public)")
+            return false
+        }
+        var isNew = false
+        for id in Set(narrated).subtracting(known).sorted() {
+            if Self.readPointer(sourceID: id) == nil { await refresh(only: id) }
+            // Said once: a list that leaves one out on purpose is not read again at every change.
+            if let hash = Self.readPointer(sourceID: id), arrivals[id] != hash, Self.holdsNarration(id) {
+                arrivals[id] = hash
+                isNew = true
+            }
+        }
+        return isNew
     }
 
     /// Waits for a narration another device is known to be making or sending: the learner's `ReadingState.listen`

@@ -297,27 +297,27 @@ extension MobileAudioReviewViewModel {
     }
 
     /// Audio another device has published for this source, entered into the
-    /// library exactly as a generation here would be. The replica is asked,
-    /// then the server (a bounded round, for a pointer this phone has not
-    /// fetched yet), and when another device was heard playing a narration of
-    /// this source that has not arrived — a Mac sends the pointer only once its
-    /// chunks are up — the narration is waited for, a few minutes at most, with
-    /// `onDetail` saying so. nil means the account has no narration for this
-    /// source and generating is the only way.
+    /// library exactly as a generation here would be
+    /// (`MobileNarrationLibrary.existingNarration`): the replica is asked, then
+    /// the server, and a narration another device is still sending is waited
+    /// for, a few minutes at most, with `onDetail` saying so. nil means the
+    /// account has no narration for this source and generating is the only
+    /// way; an error means that could not be established, and nothing is made.
     private func adoptPublishedSyncedAudioIfAvailable(
         for source: MobileCloudSource,
         onDetail: @escaping @MainActor (String) -> Void
     ) async throws -> MobileAudioItem? {
         try Task.checkCancellation()
         let sourceID = source.id
-        var manifest = await Task.detached(priority: .userInitiated) {
-            await SyncedArticleAudioStore.awaitPublishedManifest(sourceID: sourceID)
-        }.value
-        try Task.checkCancellation()
-        if manifest == nil, SyncedArticleAudioStore.workingFolder != nil {
-            manifest = await MobileNarrationLibrary.shared.awaitNarrationOnItsWay(sourceID: sourceID) {
+        let manifest: SyncedArticleAudioManifest?
+        if SyncedArticleAudioStore.workingFolder != nil {
+            manifest = try await MobileNarrationLibrary.shared.existingNarration(sourceID: sourceID) {
                 await onDetail("Waiting for the narration your other device made…")
             }
+        } else {
+            manifest = await Task.detached(priority: .userInitiated) {
+                await SyncedArticleAudioStore.awaitPublishedManifest(sourceID: sourceID)
+            }.value
         }
         try Task.checkCancellation()
         guard let manifest else { return nil }
@@ -340,6 +340,16 @@ extension MobileAudioReviewViewModel {
                 await self.refreshSyncedAudioCatalog()
             }
         }
+    }
+
+    /// Takes in the narrations other devices made that a sync round just
+    /// brought, so a row says it has audio, and Listen plays it, as soon as it
+    /// has synced rather than after the next launch.
+    func takeInArrivedNarrations() async {
+        let known = Set(items.map(\.id))
+        guard await MobileNarrationLibrary.shared.layDownArrivals(known: known) else { return }
+        await refreshSyncedAudioCatalog()
+        startNarrationPrefetch()
     }
 
     /// Re-reads the manifests after CloudDocs reported that the readable set
@@ -381,7 +391,7 @@ extension MobileAudioReviewViewModel {
     ) async throws -> MobileAudioItem {
         backgroundTextToSpeechPreparingTitles[source.id] = source.title
         backgroundTextToSpeechGenerationProgress[source.id] = nil
-        backgroundTextToSpeechDetails[source.id] = "Getting started…"
+        backgroundTextToSpeechDetails[source.id] = "Checking iCloud for existing audio…"
         acquireTextToSpeechGenerationLease()
         defer {
             backgroundTextToSpeechPreparingTitles[source.id] = nil
@@ -534,6 +544,11 @@ extension MobileAudioReviewViewModel {
     private static func isResumableTextToSpeechFailure(_ error: Error) -> Bool {
         if error is CancellationError { return true }
         if error is URLError { return true }
+        // iCloud did not answer before anything was made: ask again.
+        switch error as? MobileTextToSpeechPreparationError {
+        case .existingAudioUnknown, .existingAudioNotFetched: return true
+        default: break
+        }
         if let generation = error as? CloudArticleTTS.GenerationError {
             switch generation {
             case .failedAfterRetries, .networkUnavailable:
@@ -721,7 +736,7 @@ extension MobileAudioReviewViewModel {
         textToSpeechPreparingTitle = source.title
         textToSpeechPreparingSourceID = source.id
         textToSpeechAutoplaySourceID = autoplay ? source.id : nil
-        textToSpeechPreparationDetail = "Loading source…"
+        textToSpeechPreparationDetail = "Checking iCloud for existing audio…"
         textToSpeechGenerationProgress = nil
         defer {
             if autoplay { isLoading = false }
@@ -762,7 +777,6 @@ extension MobileAudioReviewViewModel {
         // ever spent on audio the server or the learner's own listening says
         // exists, and it is what stands between a stale replica and paying for
         // the same narration twice.
-        textToSpeechPreparationDetail = "Checking iCloud for existing audio…"
         if let published = try await adoptPublishedSyncedAudioIfAvailable(for: source, onDetail: { [weak self] detail in
             self?.textToSpeechPreparationDetail = detail
         }) {
