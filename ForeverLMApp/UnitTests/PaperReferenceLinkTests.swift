@@ -1406,7 +1406,8 @@ struct PaperReferenceRequeueTests {
             for id in ["a", "b"] {
                 try store.execForTesting("""
                     INSERT INTO sources (id, date_added, state, source_type, status) VALUES ('\(id)', 0, 'ready', 'paper', 'active');
-                    INSERT INTO papers (source_id, url, local_file_path) VALUES ('\(id)', 'https://doi.org/10.1/\(id)', 'Papers/\(id).pdf');
+                    INSERT INTO papers (source_id, title, url, local_file_path)
+                        VALUES ('\(id)', 'A paper', 'https://doi.org/10.1/\(id)', 'Papers/\(id).pdf');
                     INSERT INTO paper_reference_reads (source_id, state, enqueued_at, attempt_count, parser_version, entry_count, authored_by)
                         VALUES ('\(id)', 'queued', 0, 0, \(PaperReferenceParser.version), 2, 'app');
                 """)
