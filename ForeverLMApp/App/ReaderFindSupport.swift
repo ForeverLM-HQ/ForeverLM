@@ -1864,7 +1864,10 @@ final class FindablePDFView: PDFView {
     /// A click on a link inside the document; true when the handler took it,
     /// so PDFKit does not also jump to where the link lands.
     var linkClicked: ((PDFAnnotation) -> Bool)?
-    /// The click `linkClicked` took, so its drag and release stay away from
+    /// A click that is on no link, by its point in the window; true when it is on the citation of
+    /// an open card, between its numbers, and the page is to do nothing with it.
+    var clickedBesideLink: ((CGPoint) -> Bool)?
+    /// The click `linkClicked` or `clickedBesideLink` took, so its drag and release stay away from
     /// PDFKit too.
     private var swallowingLinkClick = false
     /// Turns single pages (⌘R, ⌘L and the page's context menu); nil for a
@@ -2063,6 +2066,11 @@ final class FindablePDFView: PDFView {
                 swallowingLinkClick = true
                 return
             }
+        }
+        if event.clickCount == 1, event.modifierFlags.isDisjoint(with: [.command, .option, .control, .shift]),
+           linkHit(under: event) == nil, clickedBesideLink?(event.locationInWindow) == true {
+            swallowingLinkClick = true
+            return
         }
         if event.clickCount == 1, event.modifierFlags.contains(.option),
            event.modifierFlags.isDisjoint(with: [.command, .control, .shift]),

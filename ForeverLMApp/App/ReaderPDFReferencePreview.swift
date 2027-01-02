@@ -61,10 +61,12 @@ final class ReaderPDFReferencePreview {
     /// Where the citation the open card is for stands on its page. Kept apart from the link,
     /// which is laid again when the paper's reference list changes.
     private var shownBounds: [CGRect] = []
+    /// The rest of the citation: what it prints between the links of a list, and its other lines.
+    private var shownLines: [CGRect] = []
     private weak var shownPage: PDFPage?
     private var shownTexts: [String] = []
     /// A card opened by a click, or clicked into, stays until a click
-    /// elsewhere, Escape, or a scroll that moves its citation. Only a card the
+    /// outside it and its citation, Escape, or a scroll that moves its citation. Only a card the
     /// pointer merely passed over closes when it leaves (product owner, 2026-09-25:
     /// "when i click it, it disappears super quickly").
     private var pinned = false
@@ -74,8 +76,14 @@ final class ReaderPDFReferencePreview {
     /// Closes the popover when the page scrolls or zooms under it: it is
     /// anchored where the link was, and the pointer may not move to say so.
     private var scrollObserver: NSObjectProtocol?
-    /// Clears the state above when a pinned card closes itself.
+    /// Clears the state above when the popover closes by itself.
     private var closeObserver: NSObjectProtocol?
+    /// Close a pinned card at a click elsewhere, Escape, or another app coming forward. A
+    /// transient popover did, but at every click outside it, its own citation included: a click
+    /// between "95" and "96" closed the card, and it opened again (product owner, 2027-01-02:
+    /// "it should just leave the popup up instead of collapsing and then showing again").
+    private var eventMonitor: Any?
+    private var resignObserver: NSObjectProtocol?
     /// The document the entries below were made for, and each file's
     /// entries by path ("" for `documentData`).
     private var entriesDocument: ObjectIdentifier?
@@ -143,6 +151,13 @@ final class ReaderPDFReferencePreview {
         pdfView.linkClicked = { [weak self] annotation in
             MainActor.assumeIsolated { self?.linkClick(annotation) ?? false }
         }
+        pdfView.clickedBesideLink = { [weak self] point in
+            MainActor.assumeIsolated {
+                guard let self, self.popover != nil, self.isOnCitation(point) else { return false }
+                self.pin()
+                return true
+            }
+        }
         visiblePagesObserver = NotificationCenter.default.addObserver(
             forName: .PDFViewVisiblePagesChanged,
             object: pdfView,
@@ -165,6 +180,7 @@ final class ReaderPDFReferencePreview {
     func detach() {
         (pdfView as? FindablePDFView)?.linkHoverChanged = nil
         (pdfView as? FindablePDFView)?.linkClicked = nil
+        (pdfView as? FindablePDFView)?.clickedBesideLink = nil
         hovered = nil
         pendingShow?.cancel()
         close()
@@ -200,6 +216,8 @@ final class ReaderPDFReferencePreview {
         guard let annotation, annotation !== shownFor else { return }
         // On the way to a pinned card the pointer may cross other citations.
         guard !pinned else { return }
+        // Another number of the citation the card already shows whole.
+        guard !isShown(annotation) else { return }
         // A card open for a neighbouring citation stays until this one's is ready.
         if let printed = printedCitations[ObjectIdentifier(annotation)] {
             pendingShow = Task { [weak self] in
@@ -219,11 +237,12 @@ final class ReaderPDFReferencePreview {
             try? await Task.sleep(for: Self.hoverDelay)
             guard !Task.isCancelled, let self else { return }
             let cited = await source.entries.entries(for: link)
+            let whole = cited.count > 1 ? await source.entries.citationBounds(for: link) : nil
             guard !Task.isCancelled else { return }
             self.pendingShow = nil
             guard self.hovered === annotation else { return }
             if !cited.isEmpty {
-                self.show(cited, firstPage: source.firstPage, for: annotation)
+                self.show(cited, firstPage: source.firstPage, whole: whole, for: annotation)
             } else if let printed = self.printedCitation(under: annotation) {
                 self.show(printed, for: annotation)
             }
@@ -239,10 +258,9 @@ final class ReaderPDFReferencePreview {
             hovered = annotation
             pendingShow?.cancel()
             pendingShow = nil
-            if annotation === shownFor {
+            if annotation === shownFor || isShown(annotation) {
                 pin()
             } else {
-                close()
                 show(printed, for: annotation)
                 pin()
             }
@@ -253,11 +271,11 @@ final class ReaderPDFReferencePreview {
         hovered = annotation
         pendingShow?.cancel()
         pendingShow = nil
-        if annotation === shownFor {
+        if annotation === shownFor || isShown(annotation) {
             pin()
             return true
         }
-        close()
+        // A card already open stays until this link's is read, and takes its place at once.
         guard let pdfView, let document = pdfView.document, let page = annotation.page else { return false }
         let pageIndex = document.index(for: page)
         guard pageIndex != NSNotFound else { return false }
@@ -266,9 +284,11 @@ final class ReaderPDFReferencePreview {
         pendingShow = Task { [weak self] in
             if let source {
                 let cited = await source.entries.entries(for: link)
+                let whole = cited.count > 1 ? await source.entries.citationBounds(for: link) : nil
                 if !cited.isEmpty {
                     guard !Task.isCancelled, let self else { return }
-                    self.show(cited, firstPage: source.firstPage, for: annotation)
+                    self.pendingShow = nil
+                    self.show(cited, firstPage: source.firstPage, whole: whole, for: annotation)
                     self.pin()
                     return
                 }
@@ -276,6 +296,7 @@ final class ReaderPDFReferencePreview {
             // The PDF's link names no entry (it leads to a page, or to the list's top): what
             // the text cites there does.
             if !Task.isCancelled, let self, let printed = self.printedCitation(under: annotation) {
+                self.pendingShow = nil
                 self.show(printed, for: annotation)
                 self.pin()
                 return
@@ -286,6 +307,8 @@ final class ReaderPDFReferencePreview {
                 PDFReferenceEntries.Landing(pageIndex: $0.pageIndex + (source?.firstPage ?? 0), point: $0.point)
             }
             guard !Task.isCancelled, let self else { return }
+            self.pendingShow = nil
+            self.close()
             self.go(to: landing, orFollow: annotation, in: document)
         }
         return true
@@ -347,11 +370,55 @@ final class ReaderPDFReferencePreview {
     }
 
     private var pointerIsOnCitation: Bool {
-        guard let pdfView, let window = pdfView.window, let shownPage else { return false }
-        let point = pdfView.convert(window.mouseLocationOutsideOfEventStream, from: nil)
+        guard let window = pdfView?.window else { return false }
+        return isOnCitation(window.mouseLocationOutsideOfEventStream)
+    }
+
+    /// Whether a point of the reader's window is on the open card's citation, what it prints
+    /// between its numbers included.
+    private func isOnCitation(_ windowPoint: CGPoint) -> Bool {
+        guard let pdfView, let shownPage else { return false }
+        let point = pdfView.convert(windowPoint, from: nil)
         guard pdfView.visibleRect.contains(point) else { return false }
-        // A raised number is a small target: a little is added around it.
-        return shownBounds.contains { pdfView.convert($0, from: shownPage).insetBy(dx: -4, dy: -4).contains(point) }
+        return Self.citation(shownBounds + shownLines, holds: point) { pdfView.convert($0, from: shownPage) }
+    }
+
+    /// Whether `point` is on a citation made of `areas`, in the space `convert` takes them to. A
+    /// raised number is a small target: a little is added around it.
+    nonisolated static func citation(_ areas: [CGRect], holds point: CGPoint, convert: (CGRect) -> CGRect = { $0 }) -> Bool {
+        areas.contains { convert($0).insetBy(dx: -4, dy: -4).contains(point) }
+    }
+
+    /// Whether the open card already shows what this link cites: it is one of the links of the
+    /// citation the card is for.
+    private func isShown(_ annotation: PDFAnnotation) -> Bool {
+        guard popover != nil, let shownPage, annotation.page === shownPage else { return false }
+        let middle = CGPoint(x: annotation.bounds.midX, y: annotation.bounds.midY)
+        return shownBounds.contains { $0.insetBy(dx: -1, dy: -1).contains(middle) }
+    }
+
+    /// A press or a key while a card is pinned: closes it, unless the press is on the card or on
+    /// its citation. True for the Escape that closed it, which goes no further.
+    private func closesCard(at event: NSEvent) -> Bool {
+        guard pinned, let popover else { return false }
+        if event.type == .keyDown {
+            let modifiers = event.modifierFlags.intersection([.command, .option, .control, .shift])
+            guard event.keyCode == 53, modifiers.isEmpty else { return false }
+            close()
+            return true
+        }
+        guard let pressed = event.window else { return false }
+        // On the card, or on a window the card opened.
+        let card = popover.contentViewController?.view.window
+        var window: NSWindow? = pressed
+        while let current = window {
+            if current === card { return false }
+            window = current.parent
+        }
+        // On its citation the press is the page's (`linkClicked`, `clickedBesideLink`).
+        if event.type == .leftMouseDown, pressed === pdfView?.window, isOnCitation(event.locationInWindow) { return false }
+        close()
+        return false
     }
 
     /// Whether the window under the pointer is neither the reader's nor the card's.
@@ -365,14 +432,12 @@ final class ReaderPDFReferencePreview {
         return window.frame.contains(NSEvent.mouseLocation)
     }
 
-    /// Keeps the open card until a click elsewhere or Escape, which a
-    /// transient popover handles itself.
+    /// Keeps the open card until a click elsewhere or Escape (`closesCard(at:)`).
     private func pin() {
-        guard let popover else { return }
+        guard popover != nil else { return }
         pinned = true
         watch?.cancel()
         watch = nil
-        popover.behavior = .transient
     }
 
     private func close() {
@@ -386,6 +451,7 @@ final class ReaderPDFReferencePreview {
         popover = nil
         shownFor = nil
         shownBounds = []
+        shownLines = []
         shownPage = nil
         shownTexts = []
         pinned = false
@@ -393,6 +459,10 @@ final class ReaderPDFReferencePreview {
         scrollObserver = nil
         if let closeObserver { NotificationCenter.default.removeObserver(closeObserver) }
         closeObserver = nil
+        if let eventMonitor { NSEvent.removeMonitor(eventMonitor) }
+        eventMonitor = nil
+        if let resignObserver { NotificationCenter.default.removeObserver(resignObserver) }
+        resignObserver = nil
     }
 
     /// The private copy a page's links are read from, and the document page
@@ -444,6 +514,7 @@ final class ReaderPDFReferencePreview {
         firstPage: Int,
         sourceID: String? = nil,
         stored: [PaperReference] = [],
+        whole: CGRect? = nil,
         for annotation: PDFAnnotation
     ) {
         guard !cited.isEmpty, let pdfView, let page = annotation.page, pdfView.window != nil else { return }
@@ -486,7 +557,9 @@ final class ReaderPDFReferencePreview {
         popover.show(relativeTo: anchor, of: pdfView, preferredEdge: .maxY)
         self.popover = popover
         shownFor = annotation
-        shownBounds = [annotation.bounds]
+        // Every link in these shows this same card: the citation's numbers, all of them on it.
+        shownBounds = [annotation.bounds] + (whole.map { [$0] } ?? [])
+        shownLines = printedLines(under: annotation)
         shownPage = page
         shownTexts = texts
         watchPointer()
@@ -498,6 +571,22 @@ final class ReaderPDFReferencePreview {
             MainActor.assumeIsolated {
                 guard let self, let popover, self.popover === popover else { return }
                 self.cardClosed()
+            }
+        }
+        eventMonitor = NSEvent.addLocalMonitorForEvents(
+            matching: [.leftMouseDown, .rightMouseDown, .otherMouseDown, .keyDown]
+        ) { [weak self] event in
+            let consumed = MainActor.assumeIsolated { self?.closesCard(at: event) ?? false }
+            return consumed ? nil : event
+        }
+        resignObserver = NotificationCenter.default.addObserver(
+            forName: NSApplication.didResignActiveNotification,
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            MainActor.assumeIsolated {
+                guard let self, self.pinned else { return }
+                self.close()
             }
         }
         if let clipView = pdfView.enclosedScrollView?.contentView {
@@ -630,6 +719,19 @@ final class ReaderPDFReferencePreview {
 
     /// What the text cites under a link of the PDF's own.
     private func printedCitation(under annotation: PDFAnnotation) -> PrintedCitation? {
+        guard let found = citationRead(under: annotation) else { return nil }
+        return found.reading.citation(found.citation, sourceID: found.sourceID)
+    }
+
+    /// Every line of the citation a link is in, as the text prints it: "95,96" whole, with the
+    /// comma between, or the names and years of one in words.
+    private func printedLines(under annotation: PDFAnnotation) -> [CGRect] {
+        citationRead(under: annotation)?.citation.lines ?? []
+    }
+
+    private func citationRead(
+        under annotation: PDFAnnotation
+    ) -> (citation: PrintedCitationReader.Citation, reading: PrintedReading, sourceID: String)? {
         guard let document = pdfView?.document, let page = annotation.page else { return nil }
         let index = document.index(for: page)
         guard index != NSNotFound, let sourceID = sourceIDOfPage?(index),
@@ -637,7 +739,7 @@ final class ReaderPDFReferencePreview {
               let found = reading.pages[index - source.firstPage]?.first(where: { citation in
                   citation.lines.contains { $0.intersects(annotation.bounds) }
               }) else { return nil }
-        return reading.citation(found, sourceID: sourceID)
+        return (found, reading, sourceID)
     }
 
     private func referencesChanged(of sourceID: String?) {
