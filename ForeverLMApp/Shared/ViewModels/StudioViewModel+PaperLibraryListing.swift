@@ -378,28 +378,60 @@ extension StudioViewModel {
     /// doi.org link, a Nature article id, a `/doi/` path, an arXiv id) is
     /// matched against every saved paper's DOI, the identity rule the Doc
     /// reference cards already apply in `activeSourceID(forReferenceURL:)`.
-    func libraryContainsSource(url: String) -> Bool {
-        librarySourceID(forURL: url) != nil
+    func libraryContainsSource(url: String, title: String? = nil) -> Bool {
+        librarySourceID(forURL: url, title: title) != nil
     }
 
     /// The library source a web address names, or nil when the page is not in
-    /// the library. Three ways an address can name a saved source, tried in
-    /// order: the address itself, the DOI written in the address, and the DOI
-    /// the page declared about itself once it was loaded
-    /// (`notePageDeclaredIdentity`). The third is what identifies an index
+    /// the library. The one check behind every Add to Library button, every
+    /// import of an address and every clicked link, so none of them offers to
+    /// add what another opens (product owner, 2027-01-02: "it's clearly in the
+    /// library"). Four ways an address can name a saved source, tried in
+    /// order: the address itself, the DOI written in the address, the DOI
+    /// the page or PDF there says it has once it was loaded
+    /// (`notePageDeclaredIdentity`, `notePrintedIdentity`), and the paper's
+    /// title, where no DOI contradicts it (`savedPaperID(titled:at:doi:)`).
+    /// The third is what identifies an index
     /// page — PubMed, PMC, Semantic Scholar — whose address carries only its
     /// own record number: a chat that links a paper by its PubMed page, while
     /// the library holds it under its journal address, must not make the
     /// Reader offer Add to Sources for a paper already saved.
-    func librarySourceID(forURL url: String) -> String? {
+    /// `title` is what a citation calls the paper, where it says.
+    func librarySourceID(forURL url: String, title: String? = nil) -> String? {
         let table = libraryIdentityKeys
         let pageKey = SourceDiscovery.normalizedURL(url)
         if let id = table[pageKey] { return id }
-        if let doi = PaperService.extractDOI(from: url) ?? pageDeclaredDOIs[pageKey],
-           let id = table[Self.libraryDOIKey(doi)] {
-            return id
+        let doi = PaperService.extractDOI(from: url) ?? pageDeclaredDOIs[pageKey]
+        if let doi, let id = table[Self.libraryDOIKey(doi)] { return id }
+        return savedPaperID(titled: pageDeclaredTitles[pageKey] ?? title, at: url, doi: doi)
+    }
+
+    /// The saved paper with the title of what is at `url`: the title the loaded
+    /// page or PDF gave itself, else the one in a PDF's file name. A title is
+    /// evidence only while the DOIs do not contradict it, and a preprint is not
+    /// its journal version. But a paper saved from a preprint server's address
+    /// whose record names a journal is the journal's version (Nature Aging's own
+    /// PDF, downloaded from OSF), and it seldom has a DOI to say so.
+    private func savedPaperID(titled title: String?, at url: String, doi: String?) -> String? {
+        var titled: String?
+        // A page with no DOI may be a news story under the paper's own headline.
+        if let title, doi != nil {
+            let words = Self.paperVersionTitleWords(title)
+            if words.count >= 4 { titled = paperLinkKeys["title:" + words.joined(separator: " ")] }
         }
-        return nil
+        guard let id = titled ?? savedPaperID(namedByPDFAt: url), let paper = articlesById[id] else { return nil }
+        guard let doi else { return id }
+        let own = paperListingFacts(for: paper).version
+        if let ownDOI = own.ownDOI { return ownDOI == Self.normalizeDOI(doi) ? id : nil }
+        let isPreprint: Bool
+        if let journal = paper.normalizedJournal, journal != StudioArticle.unknownPaperJournal {
+            isPreprint = PaperService.isPreprintPaper(url: "", journal: journal)
+        } else if own.kind == .unknown {
+            return id
+        } else {
+            isPreprint = own.kind == .preprint
+        }
+        return isPreprint == PaperService.isPreprintDOI(doi) ? id : nil
     }
 
     /// A page finished loading in a Reader or Browser web view and its head
@@ -416,13 +448,26 @@ extension StudioViewModel {
         })
         guard !keys.isEmpty, !headHTML.isEmpty else { return }
         let finalURL = pageURLs.first?.absoluteString
-        let doi = await Task.detached(priority: .utility) {
-            PaperService.extractPaperPageMetadata(from: headHTML, url: finalURL)?.doi
+        let page = await Task.detached(priority: .utility) {
+            PaperService.extractPaperPageMetadata(from: headHTML, url: finalURL)
         }.value
-        guard let doi, !doi.isEmpty else { return }
-        for key in keys where pageDeclaredDOIs[key] != doi {
-            pageDeclaredDOIs[key] = doi
-        }
+        guard let doi = page?.doi, !doi.isEmpty else { return }
+        for key in keys { recordPageIdentity(doi: doi, title: page?.title, key: key) }
+    }
+
+    /// The same for a PDF on screen, which has no head: the DOI printed on its
+    /// first page and the title its file carries. This is what recognises a
+    /// paper on a lab's or a course's site whose file name says nothing.
+    func notePrintedIdentity(ofPDFAt url: URL, doi: String?, title: String?) {
+        guard let scheme = url.scheme?.lowercased(), scheme == "http" || scheme == "https",
+              let doi, !doi.isEmpty else { return }
+        recordPageIdentity(doi: doi, title: title, key: SourceDiscovery.normalizedURL(url.absoluteString))
+    }
+
+    private func recordPageIdentity(doi: String, title: String?, key: String) {
+        // The title first: what watches the DOIs asks about the page at once.
+        if pageDeclaredTitles[key] != title { pageDeclaredTitles[key] = title }
+        if pageDeclaredDOIs[key] != doi { pageDeclaredDOIs[key] = doi }
     }
 
     /// Every library source's normalized URL plus, for every paper with a DOI,
@@ -449,6 +494,8 @@ extension StudioViewModel {
         // A saved preprint's resolved published DOI is deliberately not a key
         // here: the journal version is its own paper, and a link to it must
         // offer Add to Sources rather than answer as the preprint already held.
+        // (A paper without a DOI of its own whose record names the journal is
+        // the journal's version: `savedPaperID(titled:at:doi:)`.)
         sidebarStore.libraryURLKeysCache = keys
         sidebarStore.libraryURLKeysCacheKey = revision
         sidebarStore.libraryURLKeysBuilds &+= 1
@@ -476,7 +523,7 @@ extension StudioViewModel {
         if let doi, let id = keys[Self.libraryDOIKey(doi)] { return id }
         if let arxivID = PaperService.extractArxivID(from: address),
            let id = keys[Self.libraryDOIKey("10.48550/arxiv.\(arxivID)")] { return id }
-        if doi == nil, let id = savedPaperID(namedByPDF: url, in: keys) { return id }
+        if doi == nil, let id = savedPaperID(namedByPDFAt: address) { return id }
         guard let doi, let title else { return nil }
         let words = Self.paperVersionTitleWords(title)
         guard words.count >= 4, let id = keys["title:" + words.joined(separator: " ")],
@@ -494,9 +541,21 @@ extension StudioViewModel {
     /// (product owner, 2027-01-02: "WE HAVE this paper already in our library").
     /// One long word may be a slip of the keyboard away. A title of fewer than five
     /// words could be any file's, and a supplement is not the paper.
-    private func savedPaperID(namedByPDF url: URL, in keys: [String: String]) -> String? {
+    ///
+    /// Toolbars and rows ask while they draw, so each address is looked up once
+    /// per articles revision.
+    private func savedPaperID(namedByPDFAt address: String) -> String? {
+        guard address.range(of: ".pdf", options: .caseInsensitive) != nil else { return nil }
+        let keys = paperLinkKeys
+        if let known = sidebarStore.papersNamedByPDFCache[address] { return known }
+        let id = URL(string: address).flatMap { Self.savedPaperID(namedByPDF: $0, in: keys) }
+        sidebarStore.papersNamedByPDFCache[address] = .some(id)
+        return id
+    }
+
+    private static func savedPaperID(namedByPDF url: URL, in keys: [String: String]) -> String? {
         guard url.pathExtension.lowercased() == "pdf" else { return nil }
-        let name = Self.paperVersionTitleWords(
+        let name = paperVersionTitleWords(
             url.deletingPathExtension().lastPathComponent.replacingOccurrences(of: "_", with: " ")
         )
         guard name.count >= 5 else { return nil }
@@ -510,7 +569,7 @@ extension StudioViewModel {
                     let word = name[start + index]
                     if word == title[index] { return true }
                     slips += 1
-                    return slips == 1 && Self.isOneSlipApart(word, title[index])
+                    return slips == 1 && isOneSlipApart(word, title[index])
                 }
                 guard isHere else { continue }
                 let rest = name[..<start] + name[(start + title.count)...]
@@ -585,6 +644,7 @@ extension StudioViewModel {
         keys.merge(published) { own, _ in own }
         sidebarStore.paperLinkKeysCache = keys
         sidebarStore.paperLinkKeysCacheKey = revision
+        sidebarStore.papersNamedByPDFCache = [:]
         return keys
     }
 

@@ -163,7 +163,7 @@ extension StudioViewModel {
             )
         }
         let key = SourceDiscovery.normalizedURL(address)
-        if articles.contains(where: { SourceDiscovery.normalizedURL($0.url) == key }) {
+        if librarySourceID(forURL: address) != nil {
             showToast("Already in Library")
             return LivePageAdd(landed: true, addedSourceID: nil)
         }
@@ -290,7 +290,7 @@ extension StudioViewModel {
             await reloadCourseFollowers()
             return NotebookImportOutcome(library: .added, membership: linked == nil ? .failed("the course could not be linked") : .added)
         }
-        if let held = librarySourceID(forURL: address) {
+        if let held = librarySourceID(forURL: address, title: knownTitle) {
             return NotebookImportOutcome(
                 sourceID: held,
                 library: .alreadyHeld,

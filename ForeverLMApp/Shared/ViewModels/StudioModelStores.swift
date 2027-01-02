@@ -319,6 +319,9 @@ final class StudioSidebarStore {
     /// up in, memoized per articles revision like the keys above.
     @ObservationIgnored var paperLinkKeysCacheKey: Int?
     @ObservationIgnored var paperLinkKeysCache: [String: String]?
+    /// The paper each PDF address asked about names by its file name, nil when
+    /// none; emptied whenever the keys above are built again.
+    @ObservationIgnored var papersNamedByPDFCache: [String: String?] = [:]
 
     func invalidateFilteredCache() {
         filteredSidebarCache = nil

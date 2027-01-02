@@ -46,6 +46,8 @@ enum ReaderToolbarPageActionStyle: Equatable {
 
 enum ReaderAddPageToolbarState: Equatable {
     case available
+    /// The library holds the page; the notebook this window adds to does not.
+    case addToNotebook
     case adding
     case saved
     /// The library lists the page's paper and is still fetching its PDF.
@@ -66,7 +68,7 @@ enum ReaderAddPageToolbarState: Equatable {
 
     var systemImage: String {
         switch self {
-        case .available: return "text.badge.plus"
+        case .available, .addToNotebook: return "text.badge.plus"
         case .adding: return "hourglass"
         case .saved: return "checkmark"
         case .gettingPDF: return "hourglass"
@@ -77,6 +79,7 @@ enum ReaderAddPageToolbarState: Equatable {
     var title: String {
         switch self {
         case .available: return "Add to Library"
+        case .addToNotebook: return "Add to Notebook"
         case .adding: return "Adding…"
         case .saved: return "View in Library"
         case .gettingPDF: return "Getting PDF…"
@@ -87,6 +90,7 @@ enum ReaderAddPageToolbarState: Equatable {
     var help: String {
         switch self {
         case .available: return "Add current page to Library"
+        case .addToNotebook: return "Already in your library. Add it to this notebook too."
         case .adding: return "Adding to Library"
         case .saved: return "Open the saved source in the Reader"
         case .gettingPDF: return "Looking for this paper's PDF"
@@ -110,6 +114,7 @@ enum ReaderAddPageToolbarState: Equatable {
     var activationMessage: String {
         switch self {
         case .available, .adding: return "Adding to Library…"
+        case .addToNotebook: return "Adding to the notebook…"
         case .saved: return "Already in Library"
         case .gettingPDF: return "Getting the PDF…"
         case .missingPDF: return "Choose the paper's PDF"
@@ -123,7 +128,9 @@ extension StudioViewModel {
     /// listed without its PDF says so instead (product owner, 2027-01-01:
     /// "only show view in library when we actually have it"). `isAdded` is
     /// whether the page was added, `sourceID` the source it became where its
-    /// address does not name it.
+    /// address does not name it. Add to Library is only for what the library
+    /// does not hold: a page that is missing from the window's notebook alone
+    /// says that.
     func addPageToolbarState(
         for url: URL,
         sourceID: String? = nil,
@@ -131,9 +138,10 @@ extension StudioViewModel {
         isAdded: Bool
     ) -> ReaderAddPageToolbarState {
         let state = ReaderAddPageToolbarState(isAdding: isAdding, isSaved: isAdded)
-        guard state == .saved,
-              let id = sourceID ?? librarySourceID(forURL: url.absoluteString),
-              lacksReadableCopy(id) else { return state }
+        guard state != .adding,
+              let id = sourceID ?? librarySourceID(forURL: url.absoluteString) else { return state }
+        if state == .available { return .addToNotebook }
+        guard lacksReadableCopy(id) else { return state }
         return hasActivePaperProcessingWork(id) && articlesById[id]?.state != .error ? .gettingPDF : .missingPDF
     }
 
