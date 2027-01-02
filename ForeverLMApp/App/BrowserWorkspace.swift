@@ -1641,7 +1641,7 @@ final class BrowserTabController: NSObject {
         guard let library = WebPagePolicy.library, let webView = tab?.webView,
               let pdfURL = webView.url, tab?.showsPDF == true else { return nil }
         let key = pdfURL.absoluteString
-        let candidate = Self.paperAwaitingPDF(behind: webView, library: library)
+        var candidate = Self.paperAwaitingPDF(behind: webView, library: library)
         guard explicit || candidate != nil else { return nil }
         guard !Self.keptShownPDFs.contains(key) else { return nil }
         guard let file = await Self.shownPDFFile(of: webView, url: pdfURL) else {
@@ -1651,6 +1651,17 @@ final class BrowserTabController: NSObject {
         defer {
             Task.detached(priority: .utility) {
                 try? FileManager.default.removeItem(at: file.deletingLastPathComponent())
+            }
+        }
+        // A paper the library holds already is not added again: it only joins
+        // the notebook, or gets this PDF when it has none.
+        if candidate == nil {
+            await Self.notePrintedIdentity(of: file, at: pdfURL, in: library)
+            if let held = library.librarySourceID(forURL: key), library.articlesById[held]?.sourceType == .paper {
+                guard library.lacksReadableCopy(held) else {
+                    return await library.importLink(key, intoNotebook: notebookID)
+                }
+                candidate = held
             }
         }
         if let candidate {
@@ -1666,6 +1677,9 @@ final class BrowserTabController: NSObject {
                     if try await library.attachPDF(to: candidate, pdfURL: file) {
                         notify("Attached the PDF to the paper")
                         Task { await library.enrichPaperMetadataAfterPDFAttachment(articleId: candidate, userInitiated: explicit) }
+                        if notebookID != nil, library.librarySourceID(forURL: key) == candidate {
+                            return await library.importLink(key, intoNotebook: notebookID)
+                        }
                         return StudioViewModel.NotebookImportOutcome(
                             sourceID: candidate,
                             library: .alreadyHeld,
@@ -1691,6 +1705,29 @@ final class BrowserTabController: NSObject {
         return outcome
     }
 
+    /// Reads which paper the PDF on screen is, so the toolbar over it says
+    /// View in Library for a paper held under any address. Not for an address
+    /// that names its DOI, nor twice for one page.
+    private func noteShownPDFIdentity() async {
+        guard let library = WebPagePolicy.library, let webView = tab?.webView, tab?.showsPDF == true,
+              let url = webView.url, url.scheme == "https" || url.scheme == "http",
+              PaperService.extractDOI(from: url.absoluteString) == nil,
+              library.pageDeclaredDOIs[SourceDiscovery.normalizedURL(url.absoluteString)] == nil,
+              let file = await Self.shownPDFFile(of: webView, url: url, refetching: false) else { return }
+        // The bytes are this page's only while it is still the one on screen.
+        if webView.url == url { await Self.notePrintedIdentity(of: file, at: url, in: library) }
+        Task.detached(priority: .utility) {
+            try? FileManager.default.removeItem(at: file.deletingLastPathComponent())
+        }
+    }
+
+    private static func notePrintedIdentity(of file: URL, at url: URL, in library: StudioViewModel) async {
+        let printed = await Task.detached(priority: .utility) {
+            (doi: StudioViewModel.extractDOIFromPDF(at: file.path), title: StudioViewModel.extractPDFTitle(from: file.path))
+        }.value
+        library.notePrintedIdentity(ofPDFAt: url, doi: printed.doi, title: printed.title)
+    }
+
     /// A library paper still waiting for its PDF at the page this one was
     /// opened from or the page before it. Two steps, no further: past them
     /// the learner has followed a reference, whose PDF is another paper's.
@@ -1707,14 +1744,15 @@ final class BrowserTabController: NSObject {
 
     /// The PDF the web view shows, written to a temporary folder of its own:
     /// the main resource of the page's web archive, else the address fetched
-    /// with this tab's cookies. Nil unless the bytes are a PDF.
-    private static func shownPDFFile(of webView: WKWebView, url: URL) async -> URL? {
+    /// with this tab's cookies unless `refetching` is false. Nil unless the
+    /// bytes are a PDF.
+    private static func shownPDFFile(of webView: WKWebView, url: URL, refetching: Bool = true) async -> URL? {
         var data: Data? = await withCheckedContinuation { continuation in
             webView.createWebArchiveData { result in
                 continuation.resume(returning: try? result.get())
             }
         }.flatMap(WebPagePolicy.mainResourceData(ofWebArchive:))
-        if data.map(WebPagePolicy.looksLikePDF) != true {
+        if refetching, data.map(WebPagePolicy.looksLikePDF) != true {
             let cookies = await webView.configuration.websiteDataStore.httpCookieStore.allCookies()
             var request = URLRequest(url: url)
             for (field, value) in HTTPCookie.requestHeaderFields(with: cookies.filter { cookie in
@@ -1756,6 +1794,7 @@ extension BrowserTabController: WKNavigationDelegate {
         Task {
             if tab?.showsPDF == true {
                 _ = await keepShownPDF(explicit: false, intoNotebook: nil)
+                await noteShownPDFIdentity()
             } else {
                 await fetchPaperPDFFromPage()
             }

@@ -1507,7 +1507,7 @@ struct SourceReaderPanel: View {
             return
         }
         vm.showToast(state.activationMessage)
-        guard state == .available else { return }
+        guard state == .available || state == .addToNotebook else { return }
 
         addingLibraryPageKey = pageKey
         Task {

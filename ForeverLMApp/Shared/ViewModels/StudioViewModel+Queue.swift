@@ -1150,6 +1150,15 @@ extension StudioViewModel {
             return
         }
 
+        // The same paper under another address (a lab's own copy of the PDF, the
+        // journal's page for one saved elsewhere): the check every Add to
+        // Library button makes, so no other way in adds it a second time.
+        if let held = librarySourceID(forURL: normalized).flatMap({ articlesById[$0] }),
+           held.sourceType == .paper, held.status == .active {
+            errorMessage = "This paper is already in your reading list: \"\(held.title.isEmpty ? held.domain : held.title)\""
+            return
+        }
+
         // An explicit Add to Sources click supersedes an older removal on any
         // device. Record that intent before insertion even when this Mac has not
         // received the old dismissal yet; otherwise its delayed CloudKit record

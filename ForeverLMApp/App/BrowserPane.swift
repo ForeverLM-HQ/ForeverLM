@@ -550,7 +550,7 @@ struct BrowserPane: View {
             return
         }
         guard state.isEnabled else { return }
-        vm.showToast(ReaderAddPageToolbarState.available.activationMessage)
+        vm.showToast((state == .addToNotebook ? state : .available).activationMessage)
 
         addingPageKey = key
         let webView = tab?.webView

@@ -759,7 +759,7 @@ private struct ReaderHighlightReferenceRow: View {
 
     var body: some View {
         // A memoized lookup by address and by DOI, cheap enough for a body.
-        let inLibrary = vm.libraryContainsSource(url: reference.url)
+        let inLibrary = vm.libraryContainsSource(url: reference.url, title: reference.title)
         HStack(spacing: 6) {
             Button(action: open) {
                 Label {
@@ -830,7 +830,7 @@ private struct ReaderHighlightReferenceRow: View {
         guard !isAdding, let url = URL(string: reference.url) else { return }
         isAdding = true
         Task {
-            await vm.addCitedPageToSources(url)
+            await vm.addCitedPageToSources(url, title: reference.title.isEmpty ? nil : reference.title)
             isAdding = false
         }
     }

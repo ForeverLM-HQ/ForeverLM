@@ -6,6 +6,7 @@ ForeverLM follows [semantic versioning](https://semver.org) against its public s
 
 ## Unreleased
 
+- **Add to Library only shows for what your library doesn't have.** Over a PDF on a lab's own site, the Browser offered to add a paper you already had, though a click on a link to it opened your copy. The button, adding and clicking now all ask the same question. A PDF is also recognized by the DOI printed in it, when its address and file name say nothing. In a notebook's window, a paper that is in your library but not in that notebook now says **Add to Notebook**.
 - **On the iPhone and iPad, a link to a slide opens the slide.** It said "Page Not Here", also when the slide was on the phone. It now opens the slide in its deck, so you can swipe on to the rest.
 - **On the iPhone and iPad, a deck with speaker notes opens with them showing** under the slide.
 - **The ForeverLM logo is on the opening screen of the iPhone and iPad app.** The screen shown while the app starts now names the logo itself instead of the app icon, which iOS may not draw there.
