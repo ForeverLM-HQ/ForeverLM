@@ -169,6 +169,23 @@ struct ReaderReferenceLinkTests {
         #expect(ReaderReferenceLink.displayText(for: try #require(URL(string: "https://doi.org/10.1016/j.cell.2020.01.001"))) == "doi.org/10.1016/j.cell.2020.01.001")
         #expect(ReaderReferenceLink.displayText(for: try #require(URL(string: "http://www.example.org/"))) == "example.org")
     }
+
+    @Test("A card's link is the stored entry's, else the DOI the words print")
+    func cardSeedLink() {
+        let stored = PaperReference(
+            sourceID: "paper-1", ordinal: 12, label: "12",
+            text: "Holt, Z. Segmenting organelle networks. Methods 2018.",
+            doi: "10.1016/j.example.2018.04.007",
+            url: "https://doi.org/10.1016/j.example.2018.04.007",
+            origin: .catalog
+        )
+        #expect(ReaderReferenceCardSeed.link(stored: stored, entryText: stored.text)?.absoluteString
+                == "https://doi.org/10.1016/j.example.2018.04.007")
+        let printed = "12. Holt, Z. Segmenting organelle networks. Methods 2018. https://doi.org/10.1016/j.example.2018.04.007."
+        #expect(ReaderReferenceCardSeed.link(stored: nil, entryText: printed)?.absoluteString
+                == "https://doi.org/10.1016/j.example.2018.04.007")
+        #expect(ReaderReferenceCardSeed.link(stored: nil, entryText: "12. Holt, Z. Segmenting organelle networks. Methods 2018.") == nil)
+    }
 }
 
 @Suite("A citation under a highlight")

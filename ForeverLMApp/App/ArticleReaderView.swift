@@ -820,8 +820,22 @@ private struct PaperReadingReferenceCard: View {
         .padding(12)
         .task(id: reference.id) {
             guard let href = reference.linkURL?.absoluteString else { return }
-            status = await vm.referenceLibraryStatuses(for: [href])[href]
+            // The in-memory answer is already on the card; storage confirms a miss.
+            if case .inLibrary = shownStatus?.state { return }
+            let confirmed = await vm.referenceLibraryStatuses(for: [href])[href]
+            if !isAdding, confirmed?.state == .inLibrary { status = confirmed }
         }
+    }
+
+    /// Open or Add to Library from the library in memory, so the card opens
+    /// with its action already on it.
+    private var shownStatus: ArtifactReferenceStatus? {
+        if let status { return status }
+        guard let link = reference.linkURL else { return nil }
+        if let id = vm.savedPaperID(forLink: link, title: reference.title) {
+            return .inLibrary(sourceID: id)
+        }
+        return .absent
     }
 
     @ViewBuilder
@@ -832,7 +846,7 @@ private struct PaperReadingReferenceCard: View {
                 Text("Adding…")
             }
             .fixedSize()
-        } else if let status {
+        } else if let status = shownStatus {
             switch status.state {
             case .inLibrary:
                 if let sourceID = status.sourceID {

@@ -113,6 +113,10 @@ final class ReaderPDFReferencePreview {
     /// What Crossref said an entry without a DOI names — a DOI address, or
     /// nil for nothing it could vouch for — so hovering it again asks nobody.
     private var identified: [String: String?] = [:]
+    /// Each paper's stored reference list, once this reader has read it, so a
+    /// citation card can show the DOI and Add to Library with the card.
+    private var referenceIndexes: [String: PaperReferenceIndex] = [:]
+    private var referenceIndexLoading: [String: Task<Void, Never>] = [:]
     /// Links laid over the citations a PDF prints but does not link, and the paper each names
     /// its stored entries from (`linkPrintedCitations`).
     private var printedCitations: [ObjectIdentifier: PrintedCitation] = [:]
@@ -169,6 +173,7 @@ final class ReaderPDFReferencePreview {
         if let referencesObserver { NotificationCenter.default.removeObserver(referencesObserver) }
         referencesObserver = nil
         clearPrintedCitations()
+        clearReferenceIndexes()
         pdfView = nil
     }
 
@@ -179,6 +184,7 @@ final class ReaderPDFReferencePreview {
         entriesDocument = nil
         entriesByFile = [:]
         clearPrintedCitations()
+        clearReferenceIndexes()
         linkPrintedCitations()
     }
 
@@ -437,6 +443,7 @@ final class ReaderPDFReferencePreview {
         _ cited: [PDFReferenceEntries.CitedEntry],
         firstPage: Int,
         sourceID: String? = nil,
+        stored: [PaperReference] = [],
         for annotation: PDFAnnotation
     ) {
         guard !cited.isEmpty, let pdfView, let page = annotation.page, pdfView.window != nil else { return }
@@ -452,7 +459,14 @@ final class ReaderPDFReferencePreview {
             }
             close()
         }
-        let items = cited.map { makeItem($0, firstPage: firstPage, sourceID: sourceID, in: pdfView.document) }
+        let items = cited.enumerated().map { offset, entry in
+            let item = makeItem(entry, firstPage: firstPage, sourceID: sourceID, in: pdfView.document)
+            // The stored link and whether the library holds it, when this
+            // reader already has them: the footer is on the card as it opens.
+            let known = stored.indices.contains(offset) ? stored[offset] : cachedReference(for: item)
+            settle(item, stored: known)
+            return item
+        }
         let card = ReaderReferenceCard(items: items)
         card.activate = { [weak self] item in self?.activate(item) }
         card.highlight = { [weak self] item, range, color in self?.highlight(range, of: item, color: color) }
@@ -460,8 +474,9 @@ final class ReaderPDFReferencePreview {
         card.openLink = { url in WebLinkOpening.open(url) }
         let content = NSHostingController(rootView: ReaderReferencePreviewCard(card: card))
         // Sized before it is shown: a popover that learns its height from
-        // SwiftUI afterwards grows away from the link it points at. Later
-        // changes (the footer arriving) resize it in place.
+        // SwiftUI afterwards grows away from the link it points at. A later
+        // change, such as a Crossref match filling an empty footer, resizes
+        // it in place.
         content.sizingOptions = .preferredContentSize
         let popover = NSPopover()
         popover.behavior = .applicationDefined
@@ -505,6 +520,8 @@ final class ReaderPDFReferencePreview {
         for item in items {
             Task { [weak self] in await self?.identify(item) }
         }
+        if let sourceID { warmReferenceIndex(sourceID) }
+        for item in items { if let sourceID = item.sourceID { warmReferenceIndex(sourceID) } }
     }
 
     // MARK: Citations the PDF prints but does not link
@@ -540,9 +557,11 @@ final class ReaderPDFReferencePreview {
         guard let pdfView, let document = pdfView.document, let sourceIDOfPage else { return }
         for page in pdfView.visiblePages {
             let index = document.index(for: page)
-            guard index != NSNotFound, !printedLinkedPages.contains(index),
+            guard index != NSNotFound,
                   let sourceID = sourceIDOfPage(index),
                   let source = source(ofPage: index, in: document) else { continue }
+            warmReferenceIndex(sourceID)
+            guard !printedLinkedPages.contains(index) else { continue }
             guard let reading = printedReadings[sourceID] else {
                 readPrintedCitations(sourceID, from: source.entries.origin)
                 continue
@@ -561,6 +580,7 @@ final class ReaderPDFReferencePreview {
             guard let library else { return }
             let references = await library.paperReferenceIndex(forSource: sourceID).references
             guard !Task.isCancelled else { return }
+            self?.remember(PaperReferenceIndex(sourceID: sourceID, references: references))
             var pages: [Int: [PrintedCitationReader.Citation]] = [:]
             if !references.isEmpty {
                 let work = Task.detached(priority: .userInitiated) {
@@ -621,7 +641,17 @@ final class ReaderPDFReferencePreview {
     }
 
     private func referencesChanged(of sourceID: String?) {
-        guard let sourceID, printedReadings[sourceID] != nil || printedLoading[sourceID] != nil else { return }
+        guard let sourceID else { return }
+        let known = referenceIndexes[sourceID] != nil || referenceIndexLoading[sourceID] != nil
+            || printedReadings[sourceID] != nil || printedLoading[sourceID] != nil
+        guard known else { return }
+        referenceIndexes[sourceID] = nil
+        referenceIndexLoading[sourceID]?.cancel()
+        referenceIndexLoading[sourceID] = nil
+        guard printedReadings[sourceID] != nil || printedLoading[sourceID] != nil else {
+            warmReferenceIndex(sourceID)
+            return
+        }
         // An open card stays: it has its entries, and the citation stands where it stood.
         clearPrintedCitations()
         linkPrintedCitations()
@@ -638,10 +668,16 @@ final class ReaderPDFReferencePreview {
     }
 
     private func show(_ printed: PrintedCitation, for annotation: PDFAnnotation) {
+        if let reading = printedReadings[printed.sourceID] {
+            remember(PaperReferenceIndex(
+                sourceID: printed.sourceID,
+                references: reading.references.values.sorted { $0.ordinal < $1.ordinal }
+            ))
+        }
         let cited = printed.references.map {
             PDFReferenceEntries.CitedEntry(number: $0.ordinal, text: $0.text, pieces: [])
         }
-        show(cited, firstPage: 0, sourceID: printed.sourceID, for: annotation)
+        show(cited, firstPage: 0, sourceID: printed.sourceID, stored: printed.references, for: annotation)
     }
 
     // MARK: The entry's words
@@ -661,7 +697,7 @@ final class ReaderPDFReferencePreview {
             firstPage: firstPage,
             sourceID: sourceID
         )
-        item.link = ReaderReferenceLink.printed(inReferenceEntry: cited.text)
+        item.link = ReaderReferenceCardSeed.link(stored: nil, entryText: cited.text)
         // The short form at once from the words; the stored entry refines it (`identify`).
         item.summary = PaperReferenceSummary(entryText: cited.text, stored: nil)
         guard let document, !cited.pieces.isEmpty else { return item }
@@ -733,30 +769,117 @@ final class ReaderPDFReferencePreview {
 
     // MARK: The cited paper
 
-    /// Which paper the card's entry is, and whether the library holds it. A
-    /// DOI printed in the entry settles it; an entry without one is matched
-    /// against the library's titles, and failing that, against Crossref.
-    private func identify(_ item: ReaderReferenceEntryItem) async {
-        let stored = await referenceForEntry?(ReaderReferenceEntryRef(sourceID: item.sourceID, number: item.number, text: item.text))
+    /// The stored list this reader already holds for the card's paper.
+    private func cachedReference(for item: ReaderReferenceEntryItem) -> PaperReference? {
+        guard let sourceID = item.sourceID else { return nil }
+        if let reading = printedReadings[sourceID] {
+            if let number = item.number, let byNumber = reading.references[number] { return byNumber }
+            return PaperReferenceIndex(sourceID: sourceID, references: reading.references.values.sorted { $0.ordinal < $1.ordinal })
+                .reference(matchingEntryText: item.text)
+        }
+        guard let index = referenceIndexes[sourceID] else { return nil }
+        if let number = item.number, let byNumber = index.reference(forNumber: number) { return byNumber }
+        return index.reference(matchingEntryText: item.text)
+    }
+
+    private func remember(_ index: PaperReferenceIndex) {
+        if let existing = referenceIndexes[index.sourceID], existing.references.count > index.references.count {
+            return
+        }
+        referenceIndexes[index.sourceID] = index
+    }
+
+    /// Reads a paper's stored list into memory before a citation is clicked.
+    private func warmReferenceIndex(_ sourceID: String) {
+        guard referenceIndexes[sourceID] == nil, referenceIndexLoading[sourceID] == nil, let library else { return }
+        referenceIndexLoading[sourceID] = Task { [weak self, weak library] in
+            guard let library else { return }
+            let index = await library.paperReferenceIndex(forSource: sourceID)
+            guard !Task.isCancelled, let self else { return }
+            self.remember(index)
+            self.referenceIndexLoading[sourceID] = nil
+        }
+    }
+
+    private func clearReferenceIndexes() {
+        referenceIndexes = [:]
+        for task in referenceIndexLoading.values { task.cancel() }
+        referenceIndexLoading = [:]
+    }
+
+    /// Puts on the card what is already known: the stored entry, the DOI the
+    /// words print, and whether the library holds that paper.
+    private func settle(_ item: ReaderReferenceEntryItem, stored: PaperReference?) {
+        switch item.library {
+        case .adding, .failed: return
+        case .checking, .notAPaper, .inLibrary, .absent: break
+        }
         // The stored entry is one reference, split from the list as the paper prints it, with
         // the link of that reference alone: it wins over an address read off the PDF's words.
-        if let url = stored?.linkURL { item.link = url }
+        if let url = ReaderReferenceCardSeed.link(stored: stored, entryText: item.text) { item.link = url }
         // The card shows the cited reference, whole and alone (product owner, 2027-01-01: "this
         // is a bug; cut off text in the popup"): words read off the page that start in the entry
         // above, or stop short, give way to the stored entry's.
         if let whole = stored?.text, PaperReferenceIdentity.text(item.text, cutsOff: whole) { item.show(whole) }
-        item.summary = PaperReferenceSummary(entryText: stored?.text ?? item.text, stored: stored)
+        if stored != nil || item.summary == nil {
+            item.summary = PaperReferenceSummary(entryText: stored?.text ?? item.text, stored: stored)
+        }
+        settleLibrary(item)
+    }
+
+    /// Open or Add to Library from the library in memory. An address the
+    /// memory index misses is confirmed against storage afterwards
+    /// (`confirmLibrary`).
+    private func settleLibrary(_ item: ReaderReferenceEntryItem) {
+        switch item.library {
+        case .adding, .failed: return
+        case .checking, .notAPaper, .inLibrary, .absent: break
+        }
         guard let library else {
             item.library = .notAPaper
             return
         }
-        if let href = stored?.linkURL?.absoluteString {
-            item.library = await status(ofReference: href, title: item.summary?.title, in: library)
+        guard let link = item.link else { return }
+        if let id = library.savedPaperID(forLink: link, title: item.summary?.title) {
+            item.library = .inLibrary(sourceID: id)
+        } else {
+            item.library = .absent(href: link.absoluteString)
+        }
+    }
+
+    /// Which paper the card's entry is, and whether the library holds it. A
+    /// DOI printed in the entry settles it; an entry without one is matched
+    /// against the library's titles, and failing that, against Crossref.
+    /// The card already shows what `settle` could know; this fills the rest.
+    private func identify(_ item: ReaderReferenceEntryItem) async {
+        switch item.library {
+        case .adding, .failed: return
+        case .checking, .notAPaper, .inLibrary, .absent: break
+        }
+        let stored: PaperReference?
+        if let sourceID = item.sourceID, let loading = referenceIndexLoading[sourceID] {
+            await loading.value
+        }
+        if let cached = cachedReference(for: item) {
+            stored = cached
+        } else {
+            stored = await referenceForEntry?(ReaderReferenceEntryRef(sourceID: item.sourceID, number: item.number, text: item.text))
+            if let sourceID = item.sourceID { warmReferenceIndex(sourceID) }
+        }
+        settle(item, stored: stored)
+        if item.link != nil {
+            await confirmLibrary(item)
+            return
+        }
+        guard let library else {
+            item.library = .notAPaper
             return
         }
         let text = item.text
         if let doi = PDFReferenceEntries.doi(inReferenceEntry: text) {
-            item.library = await status(ofReference: "https://doi.org/\(doi)", title: item.summary?.title, in: library)
+            item.link = URL(string: "https://doi.org/\(doi)")
+            settleLibrary(item)
+            await confirmLibrary(item)
             return
         }
         let titles = library.articles.map { (id: $0.id, title: $0.title) }
@@ -783,18 +906,18 @@ final class ReaderPDFReferencePreview {
         }
         // A paper Crossref matched is a link for an entry that prints none.
         if item.link == nil { item.link = URL(string: href) }
-        item.library = await status(ofReference: href, title: item.summary?.title, in: library)
+        settleLibrary(item)
+        await confirmLibrary(item)
     }
 
-    private func status(ofReference href: String, title: String?, in library: StudioViewModel) async -> ReaderReferenceEntryItem.Library {
-        // The one a click on any other link to this paper opens, a saved preprint of it included.
-        if let url = URL(string: href), let id = library.savedPaperID(forLink: url, title: title) {
-            return .inLibrary(sourceID: id)
-        }
+    /// A paper the in-memory index missed, found by the storage lookup the
+    /// other reference cards use.
+    private func confirmLibrary(_ item: ReaderReferenceEntryItem) async {
+        guard case .absent(let href) = item.library, let library else { return }
         if let id = await library.referenceLibraryStatuses(for: [href])[href]?.sourceID {
-            return .inLibrary(sourceID: id)
+            guard case .absent = item.library else { return }
+            item.library = .inLibrary(sourceID: id)
         }
-        return .absent(href: href)
     }
 
     /// "Open": the paper, adding it first when the library lacks it. The add
@@ -918,6 +1041,14 @@ final class ReaderReferenceEntryItem: Identifiable {
         map = nil
         marks = []
         text = whole
+    }
+}
+
+/// What a citation card can put on its footer without waiting: the stored
+/// entry's link, else the DOI or web address the words print.
+enum ReaderReferenceCardSeed {
+    static func link(stored: PaperReference?, entryText: String) -> URL? {
+        stored?.linkURL ?? ReaderReferenceLink.printed(inReferenceEntry: entryText)
     }
 }
 
