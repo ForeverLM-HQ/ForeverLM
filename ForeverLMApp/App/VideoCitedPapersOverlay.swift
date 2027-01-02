@@ -264,6 +264,7 @@ private struct CitedPaperTitle: View {
     let paper: VideoCitedPaper
     var font: Font = .system(size: 13, weight: .medium)
 
+    @ReaderCitedSourceRoute() private var citedSource
     @Environment(\.openURL) private var openURL
     @State private var isHovered = false
 
@@ -291,7 +292,7 @@ private struct CitedPaperTitle: View {
             Button {
                 if let vm = AppModelBridge.studio, let id = vm.savedPaperID(forLink: url, title: paper.title),
                    !vm.isPaywalledWithoutPDF(id) {
-                    vm.openSavedCopy(id, in: vm.activeWindowState)
+                    citedSource.opener(vm)(id, false)
                 } else {
                     openURL(url)
                 }

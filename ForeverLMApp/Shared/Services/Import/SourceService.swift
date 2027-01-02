@@ -124,7 +124,7 @@ actor SourceService {
                 throw SourceError.decodingFailed
             }
             
-            if SubstackPublications.isNote(urlString), let note = SubstackNote.parse(html: html, url: urlString) {
+            if let note = await SubstackNote.read(html: html, url: urlString) {
                 return extractTextFromHTML(note.archiveHTML)
             }
             let text = extractTextFromHTML(html)
@@ -1266,7 +1266,7 @@ actor SourceService {
     ) async throws -> ArchivedArticle {
         let decodedHTML = rawHTML.repairingUTF8Mojibake()
         // A short post on Substack is kept as the post, not as the feed around it.
-        if SubstackPublications.isNote(cacheKey), let note = SubstackNote.parse(html: decodedHTML, url: cacheKey) {
+        if let note = await SubstackNote.read(html: decodedHTML, url: cacheKey) {
             let document = note.archiveHTML
             let localPath = writeArchive
                 ? await archiveHTMLToDisk(rawHTML: document, sourceId: sourceId, baseURL: url)
@@ -1501,7 +1501,7 @@ actor SourceService {
         guard let rawHTML = try await fetchPageHTML(url: url) else { throw SourceError.fetchFailed }
 
         let decodedHTML = rawHTML.repairingUTF8Mojibake()
-        if SubstackPublications.isNote(urlString), let note = SubstackNote.parse(html: decodedHTML, url: urlString) {
+        if let note = await SubstackNote.read(html: decodedHTML, url: urlString) {
             return await archiveHTMLToDisk(rawHTML: note.archiveHTML, sourceId: sourceId, baseURL: url)
         }
         let pageMetadata = PaperService.extractWebArticleMetadata(from: decodedHTML)

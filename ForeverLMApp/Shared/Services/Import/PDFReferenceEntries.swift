@@ -1247,11 +1247,18 @@ extension PDFReferenceEntries {
     /// Crossref's inline markup (`<i>E. coli</i>`) do not matter; a title too
     /// short to identify anything by containment never matches.
     nonisolated static func entry(_ entry: String, printsTitle title: String) -> Bool {
+        self.entry(entry, printsTitle: title, minimumLetters: 16)
+    }
+
+    /// The same check with a shorter floor. A catalog match uses this when the
+    /// entry also prints the record's volume and first page: those two already
+    /// name the paper, so a short title ("Starvation in man") can still count.
+    nonisolated static func entry(_ entry: String, printsTitle title: String, minimumLetters: Int) -> Bool {
         // Markup is dropped from both sides: a reference list prints an
         // italicised species name as markup, and a tag left in would survive
         // the identity key as a stray letter and break the containment.
         let key = titleKey(title)
-        guard key.count >= 16 else { return false }
+        guard key.count >= minimumLetters else { return false }
         return titleKey(entry).contains(key)
     }
 

@@ -46,6 +46,9 @@ struct PaperReference: Identifiable, Equatable, Sendable {
     /// every request failed), so the entry is asked again; an answer of "no match" is dated too,
     /// so it is not asked again until the parser changes.
     var catalogCheckedAt: Date?
+    /// A web search is still owed for this entry: the catalogs left it without a link on the
+    /// paper's first list, and the search has not yet answered. Local only; it does not sync.
+    var webSearchOwed: Bool
     var updatedAt: Date
 
     init(
@@ -61,6 +64,7 @@ struct PaperReference: Identifiable, Equatable, Sendable {
         url: String? = nil,
         origin: LinkOrigin = .none,
         catalogCheckedAt: Date? = nil,
+        webSearchOwed: Bool = false,
         updatedAt: Date = Date()
     ) {
         self.sourceID = sourceID
@@ -75,6 +79,7 @@ struct PaperReference: Identifiable, Equatable, Sendable {
         self.url = url
         self.origin = origin
         self.catalogCheckedAt = catalogCheckedAt
+        self.webSearchOwed = webSearchOwed
         self.updatedAt = updatedAt
     }
 
@@ -301,8 +306,8 @@ struct PaperReferenceSummary: Equatable, Sendable {
             // Not a year after the title ("… Mitochondria and cancer. Cell (2016) 166:…"): no
             // sentence stands before it.
             #"^(?:(?!\.\s+\p{Lu}\p{Ll}+\s+\p{Ll})[^()]){3,}?\((?:19|20)\d{2}[a-z]?\)[.:,]?\s+(?=["“\p{L}\d])"#,
-            #"^.*?(?:&|\band\b)\s+(?:(?:de|van|von|der|den|la|le|del|di|da|du)\s)*\p{Lu}[\p{L}'’\-]+(?:\s\p{Lu}[\p{L}'’\-]+)?,?\s+\p{Lu}\.(?:\s?-?\p{Lu}\.)*\s+(?=["“\p{Lu}\d])"#,
-            #"^.*?\bet al\.?,?\s+(?=["“\p{Lu}\d])"#,
+            #"^.*?(?:&|\band\b)\s+(?:(?:de|van|von|der|den|la|le|del|di|da|du)\s)*\p{Lu}[\p{L}'’\-]+(?:\s\p{Lu}[\p{L}'’\-]+)?,?\s+\p{Lu}\.(?:\s?-?\p{Lu}\.)*\s+(?=["“\p{L}\d])"#,
+            #"^.*?\bet al\.?,?\s+(?=["“\p{L}\d])"#,
             // "Wyss-Coray, T. Ageing …", "… Lin, J. Recent Advances …": a surname and its initials,
             // then a word that is no surname (it is not followed by a comma).
             #"^.*?\p{Lu}[\p{L}'’\-]+,\s?\p{Lu}\.(?:\s?-?\p{Lu}\.)*\s+(?=["“]?(?:\p{Lu}[\p{Ll}\d\-]+|\d|\p{Lu}{2,})(?:[\s:\-]|$))(?![\p{L}'’\-]+,)"#,
@@ -312,7 +317,7 @@ struct PaperReferenceSummary: Equatable, Sendable {
             }
         }
         let ns = head as NSString
-        guard let stop = try? NSRegularExpression(pattern: #"(\S+)\.\s+(?=["“\p{Lu}\d(\[])"#) else { return ends }
+        guard let stop = try? NSRegularExpression(pattern: #"(\S+)\.\s+(?=["“\p{L}\d(\[])"#) else { return ends }
         for match in stop.matches(in: head, range: NSRange(location: 0, length: ns.length)) {
             let tokenRange = match.range(at: 1)
             let token = ns.substring(with: tokenRange)

@@ -16,6 +16,17 @@ struct SubstackNote: Equatable, Sendable {
     let imageURL: String?
     let permalink: String
 
+    /// The note at `url`, from the page already fetched or else from the page
+    /// as Substack shows it to anyone: to someone signed in, Substack sends a
+    /// page its scripts fill, without the record. Nil when `url` is no note.
+    static func read(html: String, url: String) async -> SubstackNote? {
+        guard SubstackPublications.isNote(url) else { return nil }
+        if let note = parse(html: html, url: url) { return note }
+        guard let address = URL(string: url),
+              let page = await SubstackAppLink.signedOutPageHTML(address) else { return nil }
+        return parse(html: page, url: url)
+    }
+
     /// The note on `html`, or nil when the page carries no such record.
     static func parse(html: String, url: String) -> SubstackNote? {
         for record in records(in: html) where record["@type"] as? String == "SocialMediaPosting" {

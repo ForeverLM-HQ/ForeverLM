@@ -125,6 +125,52 @@ enum PaperReferenceIdentity {
         }
         return String(body.prefix(400))
     }
+
+    /// The journal, year, volume, first page and first author a PubMed citation match needs.
+    /// Nil when the entry does not print enough of them to ask.
+    static func pubmedCitation(in entry: String) -> (journal: String, year: String, volume: String, page: String, author: String)? {
+        guard let author = PaperReferenceSummary.firstSurname(in: entry),
+              let year = years(in: entry).last.map(String.init),
+              let locator = volumeAndPage(in: entry),
+              let journal = journal(in: entry, year: year) else { return nil }
+        return (journal, year, locator.volume, locator.page, author)
+    }
+
+    /// Volume and first page as a list prints them: "2018; 5: 333-45", "29:1524–1532",
+    /// "Cell 184, 33–63".
+    static func volumeAndPage(in entry: String) -> (volume: String, page: String)? {
+        let patterns = [
+            #"(?:19|20)\d{2}[a-z]?\s*[;,:]\s*(\d+[A-Za-z]?)\s*[:;,]\s*([A-Za-z]?\d+)"#,
+            #"\b(\d+[A-Za-z]?)\s*:\s*([A-Za-z]?\d+)\b"#,
+            #"\b(\d+[A-Za-z]?)\s*,\s*(\d+)\s*[-–—]"#,
+        ]
+        for pattern in patterns {
+            if let volume = firstMatch(of: pattern, in: entry, group: 1),
+               let page = firstMatch(of: pattern, in: entry, group: 2) {
+                return (volume, page)
+            }
+        }
+        return nil
+    }
+
+    /// The venue between the printed title and the year.
+    private static func journal(in entry: String, year: String) -> String? {
+        guard let title = PaperReferenceSummary.printedTitle(in: entry),
+              let titleRange = entry.range(of: title) else { return nil }
+        let after = entry[titleRange.upperBound...]
+        guard let yearRange = after.range(of: year) else { return nil }
+        let journal = after[..<yearRange.lowerBound]
+            .trimmingCharacters(in: CharacterSet(charactersIn: " .,;:()[]"))
+        guard journal.count >= 2, journal.count <= 80 else { return nil }
+        return journal
+    }
+
+    private static func firstMatch(of pattern: String, in text: String, group: Int) -> String? {
+        guard let expression = try? NSRegularExpression(pattern: pattern),
+              let match = expression.firstMatch(in: text, range: NSRange(text.startIndex..., in: text)),
+              match.numberOfRanges > group, let range = Range(match.range(at: group), in: text) else { return nil }
+        return String(text[range])
+    }
 }
 
 // MARK: - Which catalog record an entry names
@@ -135,9 +181,10 @@ enum PaperReferenceIdentity {
 /// something. A record is accepted when the entry prints it — its title letter for letter, or
 /// its volume and first page beside its first author — and the year agrees. The first author
 /// must be printed too, unless the title, the year, the volume and the first page all agree:
-/// a catalog sometimes names a different first author than the list. Only when exactly one DOI
-/// (or, for a record with none, one PubMed id) is accepted. Anything looser puts a wrong link
-/// on a citation, which reads as a fact.
+/// a catalog sometimes names a different first author than the list. A record that names no
+/// authors is accepted only when the volume and first page agree. Only when exactly one paper
+/// is accepted. Two eLife versions of one paper count as one, and a published record is kept
+/// over its preprint. Anything looser puts a wrong link on a citation, which reads as a fact.
 enum PaperReferenceCatalogMatch {
 
     /// The one record `entry` names among `records`, or nil.
@@ -145,66 +192,125 @@ enum PaperReferenceCatalogMatch {
         entry: String,
         among records: [SlideCitationService.ResolvedPaper]
     ) -> SlideCitationService.ResolvedPaper? {
-        let matching = records.filter { accepts($0, entry: entry) }
-        let byIdentity = Dictionary(grouping: matching, by: \.identityKey)
-        if byIdentity.count == 1 { return byIdentity.values.first?.first }
+        let matching = preferringPublished(records.filter { accepts($0, entry: entry) })
+        if let one = uniquePaper(matching) { return one }
         // A paper and its preprint carry one title, one first author and years a year apart, so
         // both are accepted ("DunedinPACE …" in eLife 11 and on medRxiv). The entry says which
         // it cites: the one whose volume it prints. Still exactly one, or none.
         let issued = matching.filter { record in record.volume.map { printsToken($0, in: entry) } ?? false }
-        let issuedBy = Dictionary(grouping: issued, by: \.identityKey)
-        if issuedBy.count == 1 { return issuedBy.values.first?.first }
+        if let one = uniquePaper(issued) { return one }
         // Two papers can share a title. The one whose volume and first page the entry prints
         // is the one it cites.
-        let placed = Dictionary(
-            grouping: matching.filter { record in
-                guard let volume = record.volume, let page = record.firstPage else { return false }
-                return printsToken(volume, in: entry) && printsToken(page, in: entry)
-            },
-            by: \.identityKey
-        )
-        guard placed.count == 1 else { return nil }
-        return placed.values.first?.first
+        let placed = matching.filter { record in
+            guard let volume = record.volume, let page = record.firstPage else { return false }
+            return printsToken(volume, in: entry) && printsToken(page, in: entry)
+        }
+        return uniquePaper(placed)
     }
 
     static func accepts(_ record: SlideCitationService.ResolvedPaper, entry: String) -> Bool {
-        guard yearAgrees(record, entry: entry) else { return false }
-        let titlePrinted = SlideCitationService.referenceEntry(entry, printsTitle: record.title)
         let locatorPrinted: Bool = {
             guard let volume = record.volume, let page = record.firstPage else { return false }
             return printsToken(volume, in: entry) && printsToken(page, in: entry)
         }()
+        let titlePrinted = titleIsPrinted(record.title, in: entry, allowingShort: locatorPrinted)
+        guard yearAgrees(record, entry: entry, titlePrinted: titlePrinted) else { return false }
         // Title, year, volume and first page together name one paper. A catalog's first author
         // that the list does not print does not then refuse it.
         if titlePrinted && locatorPrinted { return true }
-        guard firstAuthorPrinted(record, entry: entry) else { return false }
+        guard firstAuthorPrinted(record, entry: entry, locatorPrinted: locatorPrinted) else { return false }
         if titlePrinted { return true }
         // The title is not printed in full (a subtitle a list leaves out, a word a line break
         // broke): the record's volume and first page, printed beside its author and year, name
         // the paper as surely.
-        guard locatorPrinted, record.authors != nil, !PaperReferenceIdentity.years(in: entry).isEmpty else { return false }
+        guard locatorPrinted, !PaperReferenceIdentity.years(in: entry).isEmpty else { return false }
         return true
     }
 
     /// The year agrees when the entry prints one within a year of the record's (an issue year
-    /// against an online-first one) or prints none to compare. A record with no year never
-    /// agrees: nothing then vouches for it.
-    private static func yearAgrees(_ record: SlideCitationService.ResolvedPaper, entry: String) -> Bool {
+    /// against an online-first one) or prints none to compare. When the title is printed too,
+    /// a gap of two years still agrees: a list sometimes prints the year a paper was accepted
+    /// and the catalog the year it was issued. A record with no year never agrees.
+    private static func yearAgrees(
+        _ record: SlideCitationService.ResolvedPaper, entry: String, titlePrinted: Bool
+    ) -> Bool {
         guard let recordYear = record.year.flatMap({ Int($0.trimmingCharacters(in: .whitespaces)) }) else { return false }
         let printed = PaperReferenceIdentity.years(in: entry)
         guard !printed.isEmpty else { return true }
-        return printed.contains { abs($0 - recordYear) <= 1 }
+        let slack = titlePrinted ? 2 : 1
+        return printed.contains { abs($0 - recordYear) <= slack }
+    }
+
+    /// The title is printed in the entry. A title shorter than 16 letters counts only when the
+    /// volume and first page also agree, and then only from 8 letters up.
+    private static func titleIsPrinted(_ title: String, in entry: String, allowingShort: Bool) -> Bool {
+        if SlideCitationService.referenceEntry(entry, printsTitle: title) { return true }
+        guard allowingShort else { return false }
+        return PDFReferenceEntries.entry(entry, printsTitle: title, minimumLetters: 8)
     }
 
     /// The first author's surname is printed somewhere in the entry. A record that names no
-    /// authors (a consortium) is not held to it.
-    private static func firstAuthorPrinted(_ record: SlideCitationService.ResolvedPaper, entry: String) -> Bool {
+    /// authors is accepted only when the volume and first page agree: a proceedings volume
+    /// with no authors is otherwise too easy to hang on a paper whose venue was read as the title.
+    private static func firstAuthorPrinted(
+        _ record: SlideCitationService.ResolvedPaper, entry: String, locatorPrinted: Bool
+    ) -> Bool {
         guard let surname = SlideCitationService.firstAuthorSurname(record.authors) else {
-            return record.authors == nil
+            return locatorPrinted
         }
         let key = foldedLetters(surname)
         guard key.count >= 2 else { return false }
         return foldedLetters(entry).contains(key)
+    }
+
+    /// When a published record and a preprint both fit, the published one is the paper.
+    private static func preferringPublished(
+        _ records: [SlideCitationService.ResolvedPaper]
+    ) -> [SlideCitationService.ResolvedPaper] {
+        let published = records.filter { !isPreprint($0) }
+        return published.isEmpty ? records : published
+    }
+
+    static func isPreprint(_ record: SlideCitationService.ResolvedPaper) -> Bool {
+        let doi = record.doi.lowercased()
+        if doi.hasPrefix("10.1101/") || doi.hasPrefix("10.21203/") { return true }
+        let journal = (record.journal ?? "").lowercased()
+        return journal.contains("biorxiv") || journal.contains("medrxiv") || journal.contains("arxiv")
+    }
+
+    /// Two eLife DOIs for one paper (the version of record and a later revision) are one paper.
+    private static func paperKey(_ record: SlideCitationService.ResolvedPaper) -> String {
+        if isELife(record) {
+            let title = foldedLetters(record.title)
+            let author = foldedLetters(SlideCitationService.firstAuthorSurname(record.authors) ?? "")
+            if title.count >= 8 { return "elife:\(title):\(author)" }
+        }
+        return record.identityKey
+    }
+
+    private static func isELife(_ record: SlideCitationService.ResolvedPaper) -> Bool {
+        record.doi.lowercased().hasPrefix("10.7554/elife.")
+    }
+
+    /// Exactly one paper among `records`, preferring the version that prints a volume and page.
+    private static func uniquePaper(
+        _ records: [SlideCitationService.ResolvedPaper]
+    ) -> SlideCitationService.ResolvedPaper? {
+        let grouped = Dictionary(grouping: records, by: paperKey)
+        guard grouped.count == 1, let group = grouped.values.first else { return nil }
+        return preferredVersion(group)
+    }
+
+    private static func preferredVersion(
+        _ records: [SlideCitationService.ResolvedPaper]
+    ) -> SlideCitationService.ResolvedPaper? {
+        records.min { left, right in
+            let leftPlaced = left.volume != nil && left.firstPage != nil
+            let rightPlaced = right.volume != nil && right.firstPage != nil
+            if leftPlaced != rightPlaced { return leftPlaced }
+            if left.doi.count != right.doi.count { return left.doi.count < right.doi.count }
+            return left.identityKey < right.identityKey
+        }
     }
 
     private static func foldedLetters(_ value: String) -> String {

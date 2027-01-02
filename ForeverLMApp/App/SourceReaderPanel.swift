@@ -121,6 +121,8 @@ struct SourceReaderPanel: View {
     @State private var savedPageRequestedFor: String?
     /// Go to Page, open from the overflow menu or its shortcut.
     @State private var isGoToPagePresented = false
+    /// This Reader, in the window's record of what its Readers show.
+    @State private var readerOnScreenKey = UUID()
     /// The displayed source's cited sources — a paper's cited papers, an article's linked
     /// sources — open from the overflow menu as a popover off the ⋯ button. Loaded here so
     /// the menu can title its item from the count.
@@ -497,9 +499,8 @@ struct SourceReaderPanel: View {
             guard !isDragging else { return }
             isArticleDropTargeted = false
         }
-        .onChange(of: readerSourceIDOnScreen, initial: true) { previous, current in
-            if let previous { windowState.readerSourceIDsOnScreen.remove(previous) }
-            if let current { windowState.readerSourceIDsOnScreen.insert(current) }
+        .onChange(of: readerSourceIDOnScreen, initial: true) { _, current in
+            windowState.reader(readerOnScreenKey, shows: current)
         }
         .onChange(of: readerPositionOnScreen, initial: true) { previous, current in
             if let previous { windowState.readerPositionsOnScreen.removeValue(forKey: previous.sourceID) }
@@ -515,9 +516,7 @@ struct SourceReaderPanel: View {
             swapExternalPageForSavedSourceIfNeeded()
         }
         .onDisappear {
-            if let current = readerSourceIDOnScreen {
-                windowState.readerSourceIDsOnScreen.remove(current)
-            }
+            windowState.reader(readerOnScreenKey, shows: nil)
             if let current = readerPositionOnScreen {
                 windowState.readerPositionsOnScreen.removeValue(forKey: current.sourceID)
             }

@@ -64,6 +64,7 @@ extension KnowledgeStore {
                 url TEXT,
                 link_origin TEXT NOT NULL DEFAULT 'none',
                 catalog_checked_at REAL,
+                web_search_owed INTEGER NOT NULL DEFAULT 0,
                 updated_at REAL NOT NULL,
                 PRIMARY KEY (source_id, ordinal)
             ) WITHOUT ROWID
@@ -104,8 +105,14 @@ extension KnowledgeStore {
                 enqueued_at = excluded.enqueued_at,
                 attempt_count = 0,
                 last_error = NULL,
-                entry_count = 0,
-                linked_count = 0
+                entry_count = CASE
+                    WHEN paper_reference_reads.pdf_path IS NOT excluded.pdf_path THEN 0
+                    ELSE paper_reference_reads.entry_count
+                END,
+                linked_count = CASE
+                    WHEN paper_reference_reads.pdf_path IS NOT excluded.pdf_path THEN 0
+                    ELSE paper_reference_reads.linked_count
+                END
             WHERE paper_reference_reads.pdf_path IS NOT excluded.pdf_path
                OR paper_reference_reads.parser_version < ?
                OR (paper_reference_reads.parser_version < ? AND paper_reference_reads.entry_count = 0)
@@ -131,6 +138,41 @@ extension KnowledgeStore {
             .integer(Int64(PaperReferenceParser.rereadsListsBefore)), .integer(Int64(PaperReferenceParser.version)),
         ])
         return Int(try scalarInteger("SELECT changes()", []) ?? 0)
+    }
+
+    /// Papers whose first list still owes a web search, queued again so a failed search is
+    /// retried. A library re-read never sets the flag, so this does not start a paid search
+    /// for papers already in the library.
+    @discardableResult
+    func requeuePaperReferenceWebSearches() throws -> Int {
+        try execute("""
+            UPDATE paper_reference_reads SET
+                state = 'queued', attempt_count = 0, last_error = NULL, enqueued_at = ?
+            WHERE state = 'read' AND COALESCE(authored_by, 'app') = 'app'
+              AND EXISTS (
+                SELECT 1 FROM paper_references e
+                WHERE e.source_id = paper_reference_reads.source_id
+                  AND e.web_search_owed = 1 AND e.url IS NULL
+              )
+        """, [.real(Date().timeIntervalSinceReferenceDate)])
+        return Int(try scalarInteger("SELECT changes()", []) ?? 0)
+    }
+
+    /// How many of a paper's entries still owe a web search.
+    func paperReferenceWebSearchOwedCount(sourceID: String) throws -> Int {
+        Int(try scalarInteger(
+            "SELECT COUNT(*) FROM paper_references WHERE source_id = ? AND web_search_owed = 1 AND url IS NULL",
+            [.text(sourceID)]
+        ) ?? 0)
+    }
+
+    /// Marks every unlinked catalog-answered entry of a paper's first list as owing a web search.
+    func markPaperReferenceWebSearchOwed(sourceID: String) throws {
+        try execute("""
+            UPDATE paper_references SET web_search_owed = 1, updated_at = ?
+            WHERE source_id = ? AND url IS NULL AND link_origin != 'agent'
+              AND catalog_checked_at IS NOT NULL
+        """, [.real(Date().timeIntervalSinceReferenceDate), .text(sourceID)])
     }
 
     /// A source that is no longer a paper has no list.
@@ -206,7 +248,9 @@ extension KnowledgeStore {
     /// Ends a read: `failure` nil finishes it; a failure (a catalog that did not answer) counts
     /// an attempt and leaves the paper queued until it has had its attempts. The counts are
     /// taken from the entries as stored.
-    func finishPaperReferenceRead(sourceID: String, pdfPath: String?, failure: String?, authoredBy: String) throws {
+    func finishPaperReferenceRead(
+        sourceID: String, pdfPath: String?, failure: String?, authoredBy: String, keepQueued: Bool = false
+    ) throws {
         try execute("""
             INSERT INTO paper_reference_reads (source_id, state, enqueued_at)
             VALUES (?, 'queued', ?)
@@ -216,7 +260,9 @@ extension KnowledgeStore {
             "SELECT attempt_count FROM paper_reference_reads WHERE source_id = ?", [.text(sourceID)]
         ) ?? 0)
         let nextAttempts = failure == nil ? 0 : attempts + 1
-        let finished = failure == nil || nextAttempts >= Self.maximumPaperReferenceReadAttempts
+        let finished = failure == nil
+            ? !keepQueued
+            : nextAttempts >= Self.maximumPaperReferenceReadAttempts
         try execute("""
             UPDATE paper_reference_reads SET
                 state = ?,
@@ -251,7 +297,7 @@ extension KnowledgeStore {
         var references: [PaperReference] = []
         try query("""
             SELECT ordinal, label, entry_text, title, authors, journal, year, doi, url,
-                   link_origin, catalog_checked_at, updated_at
+                   link_origin, catalog_checked_at, web_search_owed, updated_at
             FROM paper_references WHERE source_id = ? ORDER BY ordinal
         """, [.text(sourceID)]) { row in
             references.append(PaperReference(
@@ -267,7 +313,8 @@ extension KnowledgeStore {
                 url: row.text(8),
                 origin: row.text(9).flatMap(PaperReference.LinkOrigin.init(rawValue:)) ?? .none,
                 catalogCheckedAt: row.real(10).map(Date.init(timeIntervalSinceReferenceDate:)),
-                updatedAt: Date(timeIntervalSinceReferenceDate: row.real(11) ?? 0)
+                webSearchOwed: (row.integer(11) ?? 0) != 0,
+                updatedAt: Date(timeIntervalSinceReferenceDate: row.real(12) ?? 0)
             ))
         }
         return references
@@ -352,8 +399,8 @@ extension KnowledgeStore {
         try execute("""
             INSERT INTO paper_references
                 (source_id, ordinal, label, entry_text, title, authors, journal, year, doi, url,
-                 link_origin, catalog_checked_at, updated_at)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                 link_origin, catalog_checked_at, web_search_owed, updated_at)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             ON CONFLICT(source_id, ordinal) DO UPDATE SET
                 label = excluded.label,
                 entry_text = excluded.entry_text,
@@ -365,6 +412,7 @@ extension KnowledgeStore {
                 url = excluded.url,
                 link_origin = excluded.link_origin,
                 catalog_checked_at = excluded.catalog_checked_at,
+                web_search_owed = excluded.web_search_owed,
                 updated_at = excluded.updated_at
         """, [
             .text(reference.sourceID),
@@ -379,6 +427,7 @@ extension KnowledgeStore {
             .text(reference.url),
             .text(reference.origin.rawValue),
             .real(reference.catalogCheckedAt?.timeIntervalSinceReferenceDate),
+            .integer(reference.webSearchOwed ? 1 : 0),
             .real(reference.updatedAt.timeIntervalSinceReferenceDate),
         ])
     }

@@ -642,7 +642,7 @@ struct PaperReadingViewPane: View {
     let zoomScale: CGFloat
 
     @Environment(StudioViewModel.self) private var vm
-    @Environment(\.readerOpensCitedSource) private var opensCitedSource
+    @ReaderCitedSourceRoute() private var citedSource
     @State private var rows: [Row] = []
     @State private var index: PaperReferenceIndex?
     @State private var shown: Shown?
@@ -705,13 +705,9 @@ struct PaperReadingViewPane: View {
                     PaperReadingReferenceCard(
                         reference: reference,
                         number: shown.number,
-                        openSource: { sourceID in
+                        openSource: { sourceID, justAdded in
                             self.shown = nil
-                            if let opensCitedSource {
-                                opensCitedSource(sourceID)
-                            } else {
-                                Task { await vm.selectReaderSource(sourceID) }
-                            }
+                            citedSource.opener(vm)(sourceID, justAdded)
                         }
                     )
                     .environment(vm)
@@ -775,7 +771,8 @@ struct PaperReadingViewPane: View {
 private struct PaperReadingReferenceCard: View {
     let reference: PaperReference
     let number: Int
-    let openSource: (String) -> Void
+    /// Opens the paper beside the one being read; true when the card just added it.
+    let openSource: (String, Bool) -> Void
 
     @Environment(StudioViewModel.self) private var vm
     @State private var status: ArtifactReferenceStatus?
@@ -850,7 +847,7 @@ private struct PaperReadingReferenceCard: View {
             switch status.state {
             case .inLibrary:
                 if let sourceID = status.sourceID {
-                    Button { openSource(sourceID) } label: { Label("Open", systemImage: "arrow.up.right") }
+                    Button { openSource(sourceID, false) } label: { Label("Open", systemImage: "arrow.up.right") }
                         .buttonStyle(.hoverWash(cornerRadius: 6, inset: -4))
                         .fixedSize()
                 }
@@ -872,7 +869,7 @@ private struct PaperReadingReferenceCard: View {
             let added = await vm.addReferenceToLibrary(href)
             isAdding = false
             status = added
-            if added.state == .inLibrary, let sourceID = added.sourceID { openSource(sourceID) }
+            if added.state == .inLibrary, let sourceID = added.sourceID { openSource(sourceID, true) }
         }
     }
 }
