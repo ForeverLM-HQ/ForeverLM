@@ -7315,8 +7315,6 @@ ForeverLM follows [semantic versioning](https://semver.org) against its public s
 
 ## Unreleased
 
-- **A source's right-click menu is short.** It is down from 26 items to about a dozen, in the same order for papers, podcasts, books and videos. The rest is under **More**. On the Mac.
-- **References keep being looked up after a busy day.** OpenAlex, one of the free catalogs, allows about a hundred searches a day. Once they were used up, ForeverLM kept asking and then gave up on those papers. It now asks PubMed first, waits for the next day, and then carries on. On the Mac.
 - **On the iPhone and iPad, a link to a slide opens the slide.** It said "Page Not Here", also when the slide was on the phone. It now opens the slide in its deck, so you can swipe on to the rest.
 - **On the iPhone and iPad, a deck with speaker notes opens with them showing** under the slide.
 - **The ForeverLM logo is on the opening screen of the iPhone and iPad app.** The screen shown while the app starts now names the logo itself instead of the app icon, which iOS may not draw there.
@@ -7361,6 +7359,15 @@ ForeverLM follows [semantic versioning](https://semver.org) against its public s
 - **Links in a page on the iPhone are the app's blue**, not the web's old default.
 - **iPhone Home follows the text size you set in iOS.** Its menu, suggestions and composer stayed one size under Larger Text.
 - **iPhone Home in dark mode shows its edges:** the menu slides out from under a visible sheet, and the composer and round buttons are raised from the black. The composer grows up to five lines for a long question; Return starts a new line.
+
+## 1.7.71 (build 471) — 2027-01-02
+
+**Highlights:**
+- **A source's right-click menu is short,** about a dozen items instead of 26. The rest is under **More**.
+- **References keep being looked up after a busy day,** where ForeverLM used to give up on those papers.
+
+- **A source's right-click menu is short.** It is down from 26 items to about a dozen, in the same order for papers, podcasts, books and videos. The rest is under **More**. On the Mac.
+- **References keep being looked up after a busy day.** OpenAlex, one of the free catalogs, allows about a hundred searches a day. Once they were used up, ForeverLM kept asking and then gave up on those papers. It now asks PubMed first, waits for the next day, and then carries on. On the Mac.
 
 ## 1.7.70 (build 470) — 2027-01-02
 
