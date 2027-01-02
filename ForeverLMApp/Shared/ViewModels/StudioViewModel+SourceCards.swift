@@ -5,8 +5,8 @@ import Foundation
 // docs/memory-design.md, "Cards for every source" and "A source's status:
 // watered by recall" → "Where the list lives". The learner's goal is at
 // least one card for each source in the library and every source worth its
-// weight, so the Library's rows carry their kept cards and two verdicts under
-// the pointer — Make Cards, or Not Worth Keeping — and its **No Cards** pill
+// weight, so a row's right-click menu has Make Cards (under More) and Remove…,
+// for one not worth keeping, and its **No Cards** pill
 // lists what still waits for one. One list: Memory has no Sources
 // section of its own, which would be the same rows a second time in a bare
 // title list (product owner, 2026-10-16: "probably would be better if this was integrated into

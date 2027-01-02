@@ -6,6 +6,7 @@ ForeverLM follows [semantic versioning](https://semver.org) against its public s
 
 ## Unreleased
 
+- **A source's right-click menu is short.** It is down from 26 items to about a dozen, in the same order for papers, podcasts, books and videos. The rest is under **More**. On the Mac.
 - **References keep being looked up after a busy day.** OpenAlex, one of the free catalogs, allows about a hundred searches a day. Once they were used up, ForeverLM kept asking and then gave up on those papers. It now asks PubMed first, waits for the next day, and then carries on. On the Mac.
 - **On the iPhone and iPad, a link to a slide opens the slide.** It said "Page Not Here", also when the slide was on the phone. It now opens the slide in its deck, so you can swipe on to the rest.
 - **On the iPhone and iPad, a deck with speaker notes opens with them showing** under the slide.
