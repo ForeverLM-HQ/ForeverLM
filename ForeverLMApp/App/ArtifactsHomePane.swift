@@ -23,7 +23,8 @@ import SwiftUI
 /// `isListedOnlyInItsNotebook`).
 struct ArtifactsHomePane: View {
     @Environment(StudioViewModel.self) private var vm
-    /// The window this pane is in; the place it shows is the window's.
+    /// The window this pane is in, which holds the place this pane shows
+    /// (`StudioWindowState.spaceStay`).
     @Environment(StudioWindowState.self) private var windowState: StudioWindowState?
     /// The pane this Space shows in: a page opened from it opens here, beside
     /// one another pane already shows.
@@ -43,8 +44,10 @@ struct ArtifactsHomePane: View {
     @Environment(\.studioPaneIsLeading) private var paneIsLeading
 
     private var destination: SpaceDestination {
-        SpaceDestination(key: windowState?.spaceDestinationKey ?? "all")
+        SpaceDestination(key: stay?.key ?? "all")
     }
+
+    private var stay: StudioSideSpace? { windowState?.spaceStay(in: paneGroupID) }
 
     /// The sidebar shows unless the learner hid it or the pane is too narrow
     /// for it beside a readable list.
@@ -77,8 +80,8 @@ struct ArtifactsHomePane: View {
             }
             // Each place as it was left, for Back: its scroll, search, filters.
             KeptPlaces(
-                place: SpaceVisit(id: windowState?.spaceVisitID, destination: destination),
-                limit: max(3, min(6, windowState?.pageTabs(of: .artifacts, in: nil)?.tabs.count ?? 0))
+                place: SpaceVisit(id: stay?.visitID, destination: destination),
+                limit: max(3, min(6, windowState?.pageTabs(of: .artifacts, in: paneGroupID)?.tabs.count ?? 0))
             ) { visit, isShown in
                 KeptSpacePlace(paneText: $searchText, mark: "space.search:\(visit.destination.key)", isShown: isShown) { text in
                     SpaceBrowseView(
@@ -120,6 +123,7 @@ struct ArtifactsHomePane: View {
                 Spacer(minLength: 0)
             }
         }
+        .environment(\.studioSpacePane, paneGroupID)
         .studioCenterTabCloseChrome(for: .artifacts)
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Space")
@@ -163,7 +167,7 @@ struct ArtifactsHomePane: View {
 
     private func select(_ place: SpaceDestination) {
         guard let windowState else { return }
-        windowState.turnSpace(to: place.key)
+        windowState.turnSpace(to: place.key, in: paneGroupID)
     }
 
     /// The sidebar's search: every place at once, All with its field focused,

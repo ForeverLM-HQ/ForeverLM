@@ -271,14 +271,6 @@ extension StudioViewModel {
         destination.centerTabGroups = layout
     }
 
-    /// Where a drag or a split asking for pane `groupIndex` puts `tab`: the
-    /// first pane for the Space and the Courses list, which stand beside the
-    /// window's one sidebar (`StudioCenterTab.firstPaneOnlyPlaces`); anywhere
-    /// else, the pane asked for.
-    func firstPaneTarget(_ tab: StudioCenterTab, _ groupIndex: Int) -> Int {
-        tab.standsInFirstPaneOnly ? 0 : groupIndex
-    }
-
     /// Moves a tab into the pane at `groupIndex`, as its strip's tab at
     /// `position` (out-of-range values clamp), and shows it there: a tab
     /// dropped on a strip. A pane left with no tab dissolves, VS Code style.
@@ -293,7 +285,7 @@ extension StudioViewModel {
         var layout = window.centerTabGroups
         guard let source = layout.index(holding: tab, preferring: groupID) else { return }
         let sourceID = layout.groups[source].id
-        var destination = max(0, min(firstPaneTarget(tab, groupIndex), layout.groups.count - 1))
+        var destination = max(0, min(groupIndex, layout.groups.count - 1))
         var insertAt = position
         if source != destination,
            peelPageTab(of: tab, from: sourceID, toPaneAt: destination, position: position, in: window) { return }
@@ -387,8 +379,6 @@ extension StudioViewModel {
         let window = destinationWindowState ?? activeWindowState
         guard let source = window.centerTabGroups.index(holding: tab, preferring: groupID) else { return }
         let sourceID = window.centerTabGroups.groups[source].id
-        // The Space and Courses stay in the first pane (`firstPaneOnlyPlaces`).
-        if towardRight, tab.standsInFirstPaneOnly { return }
         if peelPageTab(of: tab, from: sourceID, toNewPaneAt: source + (towardRight ? 1 : 0), in: window) { return }
         if window.centerTabGroups.groups[source].openTabs == [tab] {
             moveCenterGroup(containing: tab, fromGroup: sourceID, by: towardRight ? 1 : -1, in: window)
@@ -428,6 +418,7 @@ extension StudioViewModel {
         let sideReaderSource = splitFrom.activeTab == .secondaryReader
             ? window.sideReaderSources[splitFrom.id]
             : window.readerSourceID(fallingBackTo: selectedArticleId)
+        let firstSpace = tab == .artifacts ? firstPage(of: tab, in: window) : nil
         if let layout = window.centerTabGroups.splitting(tab, besidePaneAt: groupIndex, towardRight: towardRight) {
             let newIndex = towardRight ? groupIndex + 1 : groupIndex
             let newID = layout.groups[newIndex].id
@@ -437,6 +428,7 @@ extension StudioViewModel {
             if tab == .secondaryReader, let sideReaderSource {
                 window.sideReaderSources[newID] = sideReaderSource
             }
+            if let firstSpace { window.showPage(firstSpace, in: tab, pane: newID) }
             // The copy opens on the list of pages, not on the page beside it.
             if tab == .notepad {
                 artifactIndexRequest = ArtifactIndexRequest(section: .docs, windowID: window.id, groupID: newID)
@@ -607,7 +599,7 @@ extension StudioViewModel {
         case .secondaryReader:
             return window.sideReaderSources[groupID].map { .source($0) }
         case .artifacts:
-            return spaceContents(of: window)
+            return spaceContents(at: window.spaceStay(in: groupID).key, of: window)
         case .notepad, .sites:
             let section: ArtifactSection = tab == .sites ? .sites : .docs
             if let shown = window.artifactsOnScreen.values.first(where: { $0.pane == groupID }) {
@@ -616,7 +608,7 @@ extension StudioViewModel {
             // In front with no page open, it draws the Space's own place.
             if SpaceDestination(key: window.spaceDestinationKey).deckID != nil,
                window.centerTabGroups.groups.contains(where: { $0.id == groupID && $0.activeTab == tab }) {
-                return spaceContents(of: window)
+                return spaceContents(at: window.spaceDestinationKey, of: window)
             }
             return tab == .notepad ? window.openArtifactID.map { .page($0, section) } : nil
         case .courses: return .course(window.coursePageID)
@@ -628,10 +620,10 @@ extension StudioViewModel {
         }
     }
 
-    private func spaceContents(of window: StudioWindowState) -> TabContents {
-        let deckID = SpaceDestination(key: window.spaceDestinationKey).deckID
+    private func spaceContents(at key: String, of window: StudioWindowState) -> TabContents {
+        let deckID = SpaceDestination(key: key).deckID
         let slide = window.deckSlideShown.flatMap { $0.deckID == deckID ? $0 : nil }
-        return .space(key: window.spaceDestinationKey, slide: slide)
+        return .space(key: key, slide: slide)
     }
 
     private func show(_ contents: TabContents, as place: StudioCenterTab, inPane paneID: UUID, of window: StudioWindowState) {
@@ -654,7 +646,7 @@ extension StudioViewModel {
             )
         case .space(let key, let slide):
             if let slide { window.deckSlideAsk = slide }
-            window.returnToSpace(key, visitID: UUID())
+            window.returnToSpace(key, visitID: UUID(), in: paneID)
         case .course(let id):
             if window.coursePageID != id { window.coursePageID = id }
         case .plugins(let location):
@@ -680,14 +672,6 @@ extension StudioViewModel {
     ) -> UUID? {
         if destination.isVoiceWorkspacePresented { destination.isVoiceWorkspacePresented = false }
         if destination.memoryCardSession != nil { leaveMemoryReviewFocus(in: destination) }
-        // The Space and Courses arrive in the first pane (`firstPaneOnlyPlaces`).
-        var arrival = arrival
-        if place.standsInFirstPaneOnly {
-            switch arrival {
-            case .strip(_, let position): arrival = .strip(group: 0, position: position)
-            case .edge: arrival = .edge(leading: true)
-            }
-        }
         let paneID: UUID?
         switch arrival {
         case .strip(let group, let position):
@@ -744,8 +728,6 @@ extension StudioViewModel {
             destination.isVoiceWorkspacePresented = false
         }
         if destination.memoryCardSession != nil { leaveMemoryReviewFocus(in: destination) }
-        // The Space and Courses go to the leading edge (`firstPaneOnlyPlaces`).
-        let leading = leading || tab.standsInFirstPaneOnly
         var layout = destination.centerTabGroups
         guard let source = layout.index(holding: tab, preferring: groupID) else { return }
         let edge = leading ? 0 : layout.groups.count
@@ -940,25 +922,28 @@ extension StudioViewModel {
             return
         }
         var layout = destination.centerTabGroups
-        guard let companionGroup = layout.groups.firstIndex(where: { $0.tabs.contains(companion) }),
-              let tabGroup = layout.groups.firstIndex(where: { $0.tabs.contains(tab) })
-        else { return }
+        // Where each is open, when it stands in several panes.
+        let standing: (StudioCenterTab) -> Int? = { tab in
+            layout.openIndex(of: tab, focusedGroupID: destination.focusedGroupID) ?? layout.groups.firstIndex { $0.tabs.contains(tab) }
+        }
+        guard let companionGroup = standing(companion), let tabGroup = standing(tab) else { return }
 
         if companionGroup == tabGroup {
             layout.groups[companionGroup].activeTab = companion
             layout.groups[companionGroup].remove(tab)
+            let pane = layout.groups[companionGroup].id
 
             if layout.canCreateGroup {
-                layout.groups.insert(
-                    .init(tabs: [tab], activeTab: tab),
-                    at: companionGroup + 1
-                )
+                let new = StudioCenterTabGroups.Group(tabs: [tab], activeTab: tab)
+                layout.groups.insert(new, at: companionGroup + 1)
+                if tab == .artifacts { destination.carrySideTab(tab, from: pane, to: new.id) }
             } else {
                 let neighbor = companionGroup < layout.groups.count - 1
                     ? companionGroup + 1
                     : companionGroup - 1
                 layout.groups[neighbor].tabs.insert(tab, at: 0)
                 layout.groups[neighbor].activeTab = tab
+                if tab == .artifacts { destination.carrySideTab(tab, from: pane, to: layout.groups[neighbor].id) }
             }
         } else {
             layout.groups[companionGroup].activeTab = companion
@@ -982,7 +967,6 @@ extension StudioViewModel {
         in destinationWindowState: StudioWindowState? = nil
     ) {
         let window = destinationWindowState ?? activeWindowState
-        let groupIndex = firstPaneTarget(tab, groupIndex)
         var layout = window.centerTabGroups
         guard let source = layout.index(holding: tab, preferring: groupID) else { return }
         if layout.groups[source].tabs == [tab] {

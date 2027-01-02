@@ -715,8 +715,6 @@ struct SpaceSidebar: View {
             shortcut.beginDrag()
             return shortcut.dragProvider()
         }
-        // Courses stands in the first pane only (`firstPaneOnlyPlaces`), so
-        // it has no Open Beside.
         .contextMenu {
             OtherWindowMenuItem(.courses)
         }
@@ -1827,6 +1825,7 @@ struct SpaceFrame<Content: View>: View {
     /// The window this pane is in. Absent outside a Studio window.
     @Environment(StudioWindowState.self) private var windowState: StudioWindowState?
     @Environment(\.studioCenterPaneHeaderLeadingInset) private var headerLeadingInset
+    @Environment(\.studioPaneGroupID) private var paneGroupID
     private var sidebarHiddenByLearner: Bool { windowState?.spaceSidebarHidden ?? false }
     /// The one pane a sidebar may stand beside (`StudioWindowState.allowsSpaceSidebar`).
     @Environment(\.studioPaneIsLeading) private var paneIsLeading
@@ -1918,8 +1917,10 @@ struct SpaceFrame<Content: View>: View {
     /// it.
     private func showPlace(_ place: SpaceDestination) {
         let window = windowState ?? vm.activeWindowState
-        window.turnSpace(to: place.key)
         vm.showSpaceTab(.space, in: window)
+        window.turnSpace(to: place.key, in: paneGroupID.flatMap { pane in
+            window.centerTabGroups.groups.contains { $0.id == pane && $0.activeTab == .artifacts } ? pane : nil
+        })
     }
 
     private func openRecent(_ item: SpaceRecents.Item) {

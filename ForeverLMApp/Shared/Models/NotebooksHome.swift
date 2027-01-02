@@ -72,7 +72,9 @@ extension StudioCenterTabGroups {
     func swapping(_ current: StudioCenterTab, for next: StudioCenterTab) -> StudioCenterTabGroups? {
         guard next != current, var target = groups.firstIndex(where: { $0.activeTab == current }) else { return nil }
         var layout = self
-        if let source = layout.groups.firstIndex(where: { $0.tabs.contains(next) }), source != target {
+        // A copy open in another pane stays there.
+        let staysThere = next.canStandInSeveralPanes && groups.contains { $0.openTabs.contains(next) }
+        if !staysThere, let source = layout.groups.firstIndex(where: { $0.tabs.contains(next) }), source != target {
             layout.groups[source].tabs.removeAll { $0 == next }
             if layout.groups[source].tabs.isEmpty {
                 layout.groups.remove(at: source)

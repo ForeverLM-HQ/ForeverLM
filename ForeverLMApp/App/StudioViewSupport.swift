@@ -1078,7 +1078,7 @@ struct StudioCenterTabGroupsView<TabContent: View>: View {
         .overlay {
             StudioPaneReplaceDropTarget(
                 paneID: group.id,
-                takesContent: opensDroppedContent(group.activeTab),
+                takesContent: opensDroppedContent(group.activeTab, in: group.id),
                 onTargeted: { fraction in
                     if let tab = draggingTab {
                         let target = fraction.flatMap { ownTabDropTarget(tab, onPaneAt: index, at: $0) }
@@ -1127,12 +1127,12 @@ struct StudioCenterTabGroupsView<TabContent: View>: View {
     /// it, a canvas sets it down and a page links it; the Space's lists,
     /// Courses, Goals, Ideas and the Library have rows that take one. Those are
     /// left to `StudioPaneItemDropDelegate`, which comes after them.
-    private func opensDroppedContent(_ tab: StudioCenterTab) -> Bool {
+    private func opensDroppedContent(_ tab: StudioCenterTab, in pane: UUID) -> Bool {
         switch tab {
         case .chat, .secondaryChat, .reader, .secondaryReader, .knowledgeMap, .notepad, .library, .courses, .goals, .ideas:
             return false
         case .artifacts:
-            return SpaceDestination(key: windowState.spaceDestinationKey).deckID != nil
+            return SpaceDestination(key: windowState.spaceStay(in: pane).key).deckID != nil
         default:
             return true
         }
@@ -1339,7 +1339,7 @@ struct StudioCenterTabGroupsView<TabContent: View>: View {
         hang: CGFloat
     ) -> some View {
         let readerShowsVideo = vm.readerShowsVideo(in: windowState)
-        let spaceTitle = vm.spaceTabTitle(in: windowState)
+        let spaceTitle = vm.spaceTabTitle(in: windowState, pane: group.id)
         // The leftmost pane's first tab starts after what the leading edge
         // holds: the traffic lights in the band, and in full screen ‹ › and
         // the sidebar toggle, which stand on this very row (the Chat tab would

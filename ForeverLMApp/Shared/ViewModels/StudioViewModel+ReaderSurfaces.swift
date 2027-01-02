@@ -189,6 +189,7 @@ extension StudioViewModel {
     ) {
         let destination = destinationWindowState ?? activeWindowState
         let place = placeAsking(forConceptCard: cardID, in: destination)
+        destination.focusSpace(showing: place.key)
         destination.turnSpace(to: place.key)
         // In its deck it stands beside a chat that is on screen, as a slide does
         // (`showSlideOrDeck`).
@@ -207,8 +208,8 @@ extension StudioViewModel {
         let id = cardID.lowercased()
         if activeTeamID == nil, conceptSlidesByID[id] != nil {
             let decks = libraryDecks.all.filter { !$0.isTrashed && $0.slideIDs.contains(id) }
-            let onScreen = SpaceDestination(key: destination.spaceDestinationKey).deckID
-            if let deck = decks.first(where: { $0.id == onScreen }) ?? decks.first {
+            let onScreen = destination.visibleDeckIDs
+            if let deck = decks.first(where: { onScreen.contains($0.id) }) ?? decks.first {
                 destination.conceptViewerNextCardID = nil
                 destination.deckSlideAsk = .init(deckID: deck.id, slideID: id)
                 return .deck(deck.id)

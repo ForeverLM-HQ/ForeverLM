@@ -952,13 +952,13 @@ struct StudioNavigationRail: View {
     /// notebook it opens in a pane of the notebook's window.
     /// The Space on Slides: the decks.
     private func slidesButton() -> some View {
-        let place = SpaceDestination(key: windowState.spaceDestinationKey)
+        let places = windowState.visibleSpaceKeys.map { SpaceDestination(key: $0) }
         return RailButtonRow(
             title: StudioRailItem.slides.title,
             systemImage: StudioRailItem.slides.systemImage,
             railItem: .slides,
             isSelected: vm.visibleCenterTabs(in: windowState).contains(.artifacts)
-                && (place == .slides || place == .animations || place.deckID != nil)
+                && places.contains { $0 == .slides || $0 == .animations || $0.deckID != nil }
                 && !windowState.isVoiceWorkspacePresented,
             openBeside: nil,
             help: "Open Slides",
@@ -1041,9 +1041,7 @@ struct StudioNavigationRail: View {
             systemImage: StudioRailItem.space.systemImage,
             railItem: .space,
             isSelected: windowState.showsSpace && !shortcutIsLit && !windowState.isVoiceWorkspacePresented,
-            // The Space stands in the first pane only, the one a sidebar
-            // stands beside (`StudioCenterTab.firstPaneOnlyPlaces`): no Open
-            // Beside.
+            // No Open Beside: the strip's + and split button open another.
             openBeside: nil,
             otherWindowDestination: .artifacts,
             help: "Open Spaces: your notebooks, pages, sites, pictures and ideas (⌘P)",
@@ -1150,7 +1148,7 @@ struct StudioNavigationRail: View {
         let activeTabs = windowState.centerTabGroups.groups.map(\.activeTab)
         switch shortcut {
         case .place(let place):
-            return activeTabs.contains(.artifacts) && windowState.spaceDestinationKey == place.key
+            return windowState.visibleSpaceKeys.contains(place.key)
         case .courses:
             return activeTabs.contains(.courses)
         // A start, not a place: never lit.
