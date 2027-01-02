@@ -620,7 +620,7 @@ enum InboundSourceFiles {
                 try connection.execute("""
                     UPDATE paper_references SET title = COALESCE(?, title), authors = COALESCE(?, authors),
                         journal = COALESCE(?, journal), year = COALESCE(?, year), doi = ?, url = ?, link_origin = ?,
-                        catalog_checked_at = COALESCE(?, catalog_checked_at), updated_at = ?
+                        catalog_checked_at = COALESCE(?, catalog_checked_at), web_search_owed = 0, updated_at = ?
                     WHERE source_id = ? AND ordinal = ? AND url IS NULL
                 """, [
                     .text(entry.title), .text(entry.authors), .text(entry.journal), .text(entry.year), .text(entry.doi), .text(entry.url),

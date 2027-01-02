@@ -123,12 +123,18 @@ struct MobileReaderReferenceCardView: View {
             .padding(MobileDesign.Spacing.large)
         }
         .frame(idealWidth: 360)
-        .task(id: card.id) { status = resolvedStatus() }
+    }
+
+    /// The library answer is a lookup in the sources already on the phone, so
+    /// the card opens with Open or Add to Library already on it.
+    private var shownStatus: Status {
+        if case .checking = status { return resolvedStatus() }
+        return status
     }
 
     @ViewBuilder
     private var footer: some View {
-        switch status {
+        switch shownStatus {
         case .checking, .notAPaper:
             EmptyView()
         case .inLibrary(let source):

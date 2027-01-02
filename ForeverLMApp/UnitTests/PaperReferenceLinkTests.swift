@@ -403,12 +403,96 @@ struct PaperReferenceLinkingTests {
         #expect(PaperReferenceCatalogMatch.accepted(entry: entry, among: [record(year: "2017")]) != nil)
     }
 
-    @Test("A record is refused when the title is not printed, the year is two off, or the author is not")
+    @Test("A record is refused when the title is not printed, the year is far off, or the author is not")
     func refuses() {
         #expect(PaperReferenceCatalogMatch.accepted(entry: entry, among: [record(title: "A different paper about something else entirely", volume: nil, firstPage: nil)]) == nil)
         #expect(PaperReferenceCatalogMatch.accepted(entry: entry, among: [record(year: "2014")]) == nil)
-        #expect(PaperReferenceCatalogMatch.accepted(entry: entry, among: [record(authors: "Zhang; Wei")]) == nil)
+        #expect(PaperReferenceCatalogMatch.accepted(entry: entry, among: [record(authors: "Zhang; Wei", volume: nil, firstPage: nil)]) == nil)
         #expect(PaperReferenceCatalogMatch.accepted(entry: entry, among: [record(year: nil)]) == nil)
+    }
+
+    @Test("A short title counts when the volume and first page agree, even if the catalog's first author is not printed")
+    func shortTitleWithLocator() {
+        let printed = "Holt ZA. Starvation in man. J Example Med 1970; 282: 668-75."
+        let listed = SlideCitationService.ResolvedPaper(
+            doi: "10.1000/starvation.man", title: "Starvation in man",
+            journal: "Journal of Example Medicine", year: "1970", authors: "Park; Holt",
+            volume: "282", firstPage: "668"
+        )
+        #expect(PaperReferenceCatalogMatch.accepted(entry: printed, among: [listed])?.doi == "10.1000/starvation.man")
+        #expect(PaperReferenceCatalogMatch.accepted(entry: printed, among: [
+            SlideCitationService.ResolvedPaper(
+                doi: "10.1000/starvation.man", title: "Starvation in man",
+                journal: "Journal of Example Medicine", year: "1970", authors: "Park; Holt"
+            )
+        ]) == nil)
+    }
+
+    @Test("When the title is printed, a year two off still agrees")
+    func titleAllowsWiderYear() {
+        let printed = "Holt ZA. A clock of moss aging in the wild. Aging Example 2013; 5: 12-20."
+        let listed = SlideCitationService.ResolvedPaper(
+            doi: "10.1000/moss.2011", title: "A clock of moss aging in the wild",
+            journal: "Aging Example", year: "2011", authors: "Holt",
+            volume: "5", firstPage: "12"
+        )
+        #expect(PaperReferenceCatalogMatch.accepted(entry: printed, among: [listed])?.doi == "10.1000/moss.2011")
+    }
+
+    @Test("Two eLife versions of one paper count as one, and the version with a page is kept")
+    func elifeVersionsAreOnePaper() {
+        let printed = "Holt ZA, Park M. A clock of moss aging in the wild. eLife 2023; 12: e12345."
+        let published = SlideCitationService.ResolvedPaper(
+            doi: "10.7554/elife.12345", title: "A clock of moss aging in the wild",
+            journal: "eLife", year: "2023", authors: "Holt; Park", volume: "12", firstPage: "e12345"
+        )
+        let revision = SlideCitationService.ResolvedPaper(
+            doi: "10.7554/elife.12345.2", title: "A clock of moss aging in the wild",
+            journal: "eLife", year: "2023", authors: "Holt; Park"
+        )
+        #expect(PaperReferenceCatalogMatch.accepted(entry: printed, among: [revision, published])?.doi == "10.7554/elife.12345")
+    }
+
+    @Test("A record with no authors is refused unless the volume and first page agree")
+    func authorlessNeedsLocator() {
+        let printed = "Holt ZA, Park M. moss representation learner for cell data. Advances in Example Processing Systems, 36, 2024."
+        let proceedings = SlideCitationService.ResolvedPaper(
+            doi: "10.52202/example.36", title: "Advances in Example Processing Systems",
+            journal: "Advances in Example Processing Systems", year: "2024", authors: nil, volume: "36"
+        )
+        #expect(PaperReferenceCatalogMatch.accepted(entry: printed, among: [proceedings]) == nil)
+        let placed = SlideCitationService.ResolvedPaper(
+            doi: "10.1000/placed", title: "A different paper about something else entirely",
+            journal: "J Example", year: "2024", authors: nil, volume: "36", firstPage: "12"
+        )
+        let withPage = "Holt ZA. A different paper about something else entirely. J Example 2024; 36: 12-20."
+        #expect(PaperReferenceCatalogMatch.accepted(entry: withPage, among: [placed])?.doi == "10.1000/placed")
+    }
+
+    @Test("A title, year, volume and first page that all agree name the paper even when the catalog's first author is not printed")
+    func acceptsWhenLocatorAgreesWithoutAuthor() {
+        #expect(PaperReferenceCatalogMatch.accepted(entry: entry, among: [record(authors: "Zhang; Wei")])?.doi == "10.1002/ana.51")
+        let holt = "Holt ZA. Starvation in mice. J Example Med 1970; 282: 668-75."
+        let listed = SlideCitationService.ResolvedPaper(
+            doi: "10.1000/starvation.1970", title: "Starvation in mice",
+            journal: "Journal of Example Medicine", year: "1970", authors: "Park; Holt",
+            volume: "282", firstPage: "668"
+        )
+        #expect(PaperReferenceCatalogMatch.accepted(entry: holt, among: [listed])?.doi == "10.1000/starvation.1970")
+    }
+
+    @Test("Two records that share a title are told apart by the volume and first page the entry prints")
+    func sameTitleToldByPage() {
+        let printed = "Holt ZA, Park M. Marks of health. Cell Example 2021; 184: 33-63."
+        let original = SlideCitationService.ResolvedPaper(
+            doi: "10.1000/health.33", title: "Marks of health",
+            journal: "Cell Example", year: "2021", authors: "Holt; Park", volume: "184", firstPage: "33"
+        )
+        let reprint = SlideCitationService.ResolvedPaper(
+            doi: "10.1000/health.1929", title: "Marks of health",
+            journal: "Cell Example", year: "2021", authors: "Holt; Park", volume: "184", firstPage: "1929"
+        )
+        #expect(PaperReferenceCatalogMatch.accepted(entry: printed, among: [original, reprint])?.doi == "10.1000/health.33")
     }
 
     @Test("Two different DOIs that both fit settle nothing; the same DOI twice is one")
@@ -478,6 +562,79 @@ struct PaperReferenceLinkingTests {
             initial, catalogs: catalogs(crossref: .answered([]), openAlex: .answered([record(doi: "10.1002/ana.77")]))
         )
         #expect(viaOpenAlex.doi == "10.1002/ana.77")
+        let viaTitle = PaperReferenceCatalogs(
+            recordForDOI: { _ in .answered(nil) },
+            crossrefCandidates: { _ in .answered([]) },
+            crossrefTitleCandidates: { _ in .answered([record(doi: "10.1002/ana.88")]) },
+            openAlexCandidates: { _ in .answered([]) }
+        )
+        let (fromTitle, _) = await PaperReferenceLinkService.resolved(initial, catalogs: viaTitle)
+        #expect(fromTitle.doi == "10.1002/ana.88")
+    }
+
+    @Test("A title search that did not answer leaves the entry unchecked")
+    func titleSearchUnavailable() async {
+        let catalogs = PaperReferenceCatalogs(
+            recordForDOI: { _ in .answered(nil) },
+            crossrefCandidates: { _ in .answered([]) },
+            crossrefTitleCandidates: { _ in .unavailable("offline") },
+            openAlexCandidates: { _ in .answered([]) }
+        )
+        let (unasked, answered) = await PaperReferenceLinkService.resolved(PaperLinkHarness.initial(entry), catalogs: catalogs)
+        #expect(!answered)
+        #expect(unasked.catalogCheckedAt == nil)
+    }
+
+    @Test("A web-search DOI is kept only when Crossref holds it and the entry prints the record")
+    func webDOIConfirmed() async {
+        let found = catalogs(record: .answered(record()))
+        guard case .answered(let kept) = await PaperReferenceLinkService.confirmedWebRecord(
+            doi: "10.1002/ana.51", entry: entry, catalogs: found
+        ) else {
+            Issue.record("Crossref answered")
+            return
+        }
+        #expect(kept?.doi == "10.1002/ana.51")
+        let wrong = catalogs(record: .answered(record(title: "A different paper about something else entirely", volume: nil, firstPage: nil)))
+        guard case .answered(let refused) = await PaperReferenceLinkService.confirmedWebRecord(
+            doi: "10.1002/ana.51", entry: entry, catalogs: wrong
+        ) else {
+            Issue.record("Crossref answered")
+            return
+        }
+        #expect(refused == nil)
+        guard case .answered(let bad) = await PaperReferenceLinkService.confirmedWebRecord(
+            doi: "not-a-doi", entry: entry, catalogs: found
+        ) else {
+            Issue.record("a non-DOI is answered, not unavailable")
+            return
+        }
+        #expect(bad == nil)
+    }
+
+    @Test("A web-search preprint DOI yields the published record when both fit")
+    func webDOIPrefersPublished() async {
+        let printed = "Holt ZA, Park M. A clock of moss aging in the wild. eLife 2022; 11: e73420."
+        let published = SlideCitationService.ResolvedPaper(
+            doi: "10.7554/elife.73420", title: "A clock of moss aging in the wild",
+            journal: "eLife", year: "2022", authors: "Holt; Park", volume: "11", firstPage: "e73420"
+        )
+        let preprint = SlideCitationService.ResolvedPaper(
+            doi: "10.1101/2021.08.30.21262858", title: "A clock of moss aging in the wild",
+            journal: "bioRxiv", year: "2021", authors: "Holt; Park"
+        )
+        let catalogs = PaperReferenceCatalogs(
+            recordForDOI: { _ in .answered(preprint) },
+            crossrefCandidates: { _ in .answered([preprint, published]) },
+            openAlexCandidates: { _ in .answered([]) }
+        )
+        guard case .answered(let kept) = await PaperReferenceLinkService.confirmedWebRecord(
+            doi: preprint.doi, entry: printed, catalogs: catalogs
+        ) else {
+            Issue.record("Crossref answered")
+            return
+        }
+        #expect(kept?.doi == "10.7554/elife.73420")
     }
 
     @Test("A catalog that did not answer leaves the entry unchecked; one that answered no match dates it")
@@ -489,11 +646,49 @@ struct PaperReferenceLinkingTests {
         let (none, answeredB) = await PaperReferenceLinkService.resolved(
             initial, catalogs: catalogs(crossref: .answered([]), openAlex: .unavailable("429"))
         )
-        #expect(answeredB, "Crossref answered; OpenAlex is a second chance, not a reason to ask again")
+        #expect(!answeredB, "OpenAlex did not answer, so the entry is asked again")
         #expect(none.url == nil)
-        #expect(none.catalogCheckedAt != nil)
-        #expect(!PaperReferenceLinkService.needsCatalog(none))
+        #expect(none.catalogCheckedAt == nil)
+        #expect(PaperReferenceLinkService.needsCatalog(none))
         #expect(PaperReferenceLinkService.needsCatalog(unasked))
+        let (empty, answeredC) = await PaperReferenceLinkService.resolved(
+            initial, catalogs: catalogs(crossref: .answered([]), openAlex: .answered([]))
+        )
+        #expect(answeredC)
+        #expect(empty.catalogCheckedAt != nil)
+        #expect(!PaperReferenceLinkService.needsCatalog(empty))
+    }
+
+    @Test("PubMed's citation matcher links a paper the other catalogs missed, including one with no DOI")
+    func pubmedCitationMatch() async {
+        let printed = "Holt ZA. Starvation in mice. J Example Med 1970; 282: 668-75."
+        #expect(PaperReferenceIdentity.pubmedCitation(in: printed)?.journal == "J Example Med")
+        #expect(PaperReferenceIdentity.pubmedCitation(in: printed)?.volume == "282")
+        #expect(PaperReferenceIdentity.pubmedCitation(in: printed)?.page == "668")
+        #expect(ReferenceCatalogClient.parseECitMatch("J Example Med|1970|282|668|Holt|ref|12345678\n") == "12345678")
+        #expect(ReferenceCatalogClient.parseECitMatch("J Example Med|1970|282|668|Holt|ref|NOT_FOUND\n") == nil)
+        let pubmed = SlideCitationService.ResolvedPaper(
+            doi: "", title: "Starvation in mice", journal: "J Example Med",
+            year: "1970", authors: "Holt", volume: "282", firstPage: "668", pubMedID: "12345678"
+        )
+        let catalogs = PaperReferenceCatalogs(
+            recordForDOI: { _ in .answered(nil) },
+            crossrefCandidates: { _ in .answered([]) },
+            openAlexCandidates: { _ in .answered([]) },
+            pubmedCitation: { _ in .answered([pubmed]) }
+        )
+        let (done, answered) = await PaperReferenceLinkService.resolved(PaperLinkHarness.initial(printed), catalogs: catalogs)
+        #expect(answered)
+        #expect(done.url == "https://pubmed.ncbi.nlm.nih.gov/12345678/")
+        #expect(done.doi == nil)
+        let summary = """
+        {"result":{"12345678":{"title":"Starvation in mice","source":"J Example Med","pubdate":"1970 Jan",
+         "authors":[{"name":"Holt ZA"}],"volume":"282","pages":"668-75","articleids":[]}}}
+        """
+        let parsed = ReferenceCatalogClient.parsePubMedSummary(Data(summary.utf8), pmid: "12345678")
+        #expect(parsed?.pubMedID == "12345678")
+        #expect(parsed?.firstPage == "668")
+        #expect(parsed?.doi.isEmpty == true)
     }
 
     @Test("OpenAlex is searched by the printed title, and a record PubMed alone indexes links to PubMed")
@@ -600,10 +795,32 @@ struct PaperReferenceStorageTests {
         // The save a reader makes again changes nothing.
         try store.enqueuePaperReferenceRead(sourceID: "p", pdfPath: "Papers/x.pdf")
         #expect(try store.paperReferenceReadState(sourceID: "p")?.state == .read)
+        // A parser re-read of the same file keeps the stored count, so the paper is not
+        // treated as one that has never had a list.
+        try store.execForTesting("UPDATE paper_reference_reads SET parser_version = 1, state = 'read' WHERE source_id = 'p'")
+        try store.enqueuePaperReferenceRead(sourceID: "p", pdfPath: "Papers/x.pdf")
+        #expect(try store.paperReferenceReadState(sourceID: "p")?.state == .queued)
+        #expect(try store.paperReferenceReadState(sourceID: "p")?.entryCount == 1)
         // A new file is read again, from scratch.
         try store.enqueuePaperReferenceRead(sourceID: "p", pdfPath: "Papers/y.pdf")
         #expect(try store.paperReferenceReadState(sourceID: "p")?.state == .queued)
         #expect(try store.paperReferenceReadState(sourceID: "p")?.entryCount == 0)
+    }
+
+    @Test("A web search owed on an unlinked entry is stored, and a finished paper that still owes one is queued again")
+    func webSearchOwed() throws {
+        let (store, root) = try store("paper-references-web-owed")
+        defer { try? FileManager.default.removeItem(at: root) }
+        try addPaper(store, "p")
+        var unlinked = PaperReference(sourceID: "p", ordinal: 1, label: "1", text: "Holt ZA. Starvation in mice. J Example Med 1970.")
+        unlinked.catalogCheckedAt = Date()
+        try store.savePaperReference(unlinked)
+        try store.markPaperReferenceWebSearchOwed(sourceID: "p")
+        #expect(try store.loadPaperReferences(sourceID: "p").first?.webSearchOwed == true)
+        #expect(try store.paperReferenceWebSearchOwedCount(sourceID: "p") == 1)
+        try store.finishPaperReferenceRead(sourceID: "p", pdfPath: "Papers/x.pdf", failure: nil, authoredBy: "app")
+        #expect(try store.requeuePaperReferenceWebSearches() == 1)
+        #expect(try store.paperReferenceReadCandidates(limit: 5).map(\.sourceID) == ["p"])
     }
 
     @Test("A failed read counts an attempt and stops being offered after the fifth; an archived paper is not offered")
@@ -1072,6 +1289,8 @@ struct PaperReferenceSummaryTests {
             // A lone author with no comma, whose title holds the entry's first comma.
             ("Schmidt-Nielsen K. 1970. Energy metabolism, body size, and the problems of scaling. FedProc. 29:1524–1532.",
              "Schmidt-Nielsen, 1970", "Energy metabolism, body size, and the problems of scaling"),
+            ("Holt ZA, Park M. moss representation learner for cell data. J Example 2024; 36: 12-20.",
+             "Holt et al., 2024", "moss representation learner for cell data"),
         ]
         for (text, byline, title) in cases {
             let summary = PaperReferenceSummary(entryText: text, stored: nil)
@@ -1378,6 +1597,23 @@ struct PaperReferenceModelStepTests {
             [reference(3, glued)], readAs: [invented], catalogs: catalogs(crossref: { _ in [other] })
         )
         #expect(linked.isEmpty)
+    }
+
+    @Test("Crossref is searched by the model's title when the whole-entry search held nothing the entry prints")
+    func titleSearchAfterReading() async {
+        let record = curves
+        let linked = await PaperReferenceLinkService.linked(
+            [reference(3, glued)], readAs: [cleanReading],
+            catalogs: PaperReferenceCatalogs(
+                recordForDOI: { _ in .answered(nil) },
+                crossrefCandidates: { _ in .answered([]) },
+                crossrefTitleCandidates: { title in
+                    .answered(title.contains("Precision-recall-gain") ? [record] : [])
+                },
+                openAlexCandidates: { _ in .answered([]) }
+            )
+        )
+        #expect(linked.first?.doi == "10.5555/prg.2015")
     }
 
     @Test("OpenAlex is asked by the title when Crossref held nothing the entry prints")

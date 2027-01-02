@@ -57,7 +57,11 @@ extension KnowledgeStore {
     // 183: episodes whose speakers are still numbers are looked at again (product owner, 2026-12-30:
     // "so that it doesn't say speaker 1 or 2"). `podcast_speaker_naming_queue` comes from the shared
     // CREATE TABLE IF NOT EXISTS, empty: DDL only.
-    static let schemaVersion: Int32 = 183
+    //
+    // 184: a paper's first reference list records which unlinked entries still owe a web search
+    // (`paper_references.web_search_owed`). ALTER only: DDL, no row is read.
+    static let schemaVersion: Int32 = 184
+    static let paperReferenceWebOwedSchemaVersion: Int32 = 184
     static let generation1RemovalSchemaVersion: Int32 = 175
     static let deadObjectsRemovalSchemaVersion: Int32 = 176
     static let boardListsSchemaVersion: Int32 = 177
@@ -192,6 +196,11 @@ extension KnowledgeStore {
                     try exec("ALTER TABLE source_highlights ADD COLUMN follow_up_at REAL")
                 }
                 try exec("UPDATE source_highlights SET follow_up_at = created_at WHERE follow_up_at IS NULL AND color IN ('blue', 'pink')")
+            }
+            if currentVersion < Self.paperReferenceWebOwedSchemaVersion {
+                if try scalarInteger("SELECT COUNT(*) FROM pragma_table_info('paper_references') WHERE name = 'web_search_owed'") == 0 {
+                    try exec("ALTER TABLE paper_references ADD COLUMN web_search_owed INTEGER NOT NULL DEFAULT 0")
+                }
             }
             // Preparing the projection catches an older, structurally incompatible
             // table before the version stamp commits. The transaction then rolls
