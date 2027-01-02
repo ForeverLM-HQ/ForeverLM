@@ -2712,7 +2712,10 @@ class StudioViewModel {
         self.paperReferenceLinkService = PaperReferenceLinkService(
             storage: storageService,
             readEntries: PaperReferenceModelReading.reader(aiService: ai, budget: backgroundBudget),
-            findDOI: PaperReferenceModelReading.doiFinder(aiService: ai, budget: backgroundBudget)
+            // The paid web search (`PaperReferenceModelReading.doiFinder`) is held back: a paper
+            // that still owes one stays queued with no attempt counted, so one drain runs past
+            // the cap of eight, and repeats the same search while Crossref does not answer.
+            findDOI: nil
         )
         self.youTubeTranscriptCheckService = YouTubeTranscriptCheckService(storage: storageService)
         self.sourceListenableContentPreparationService = SourceListenableContentPreparationService(
