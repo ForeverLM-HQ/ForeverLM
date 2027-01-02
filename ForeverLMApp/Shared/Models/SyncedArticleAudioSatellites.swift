@@ -157,6 +157,27 @@ enum NarrationFolder {
         return try? decoder.decode(SyncedArticleAudioManifest.self, from: bytes)
     }
 
+    /// A manifest's bytes with the source it names renamed: a Mac keeps a space's copy of a source under an id of
+    /// its own, while the record and every other device know it by its wire id. Only the id's own value changes, so
+    /// the same bytes always give the same bytes. Nil when they are not a manifest of `old`.
+    static func renamed(_ bytes: Data, from old: String, to new: String) -> Data? {
+        guard let manifest = decode(bytes), manifest.sourceID == old else { return nil }
+        if old == new { return bytes }
+        let text = String(decoding: bytes, as: UTF8.self).replacingOccurrences(of: "\"\(old)\"", with: "\"\(new)\"")
+        let result = Data(text.utf8)
+        return decode(result)?.sourceID == new ? result : nil
+    }
+
+    /// The replica's manifest hash in the folder's own terms: the hash of the manifest file here when that file was
+    /// last in step with `remote` under another name (`renamed`), else `remote` itself.
+    static func localHash(of remote: String?, sourceID: String) -> String? {
+        guard let remote,
+              let data = try? Data(contentsOf: SyncedArticleAudioStore.sourceDirectory(sourceID: sourceID).appendingPathComponent(pointerFileName)),
+              let object = try? JSONSerialization.jsonObject(with: data) as? [String: String],
+              object["sourceID"] == sourceID, object["remote"] == remote, let hash = object["hash"] else { return remote }
+        return hash
+    }
+
     private static func readPointer(in directory: URL) -> (hash: String, sourceID: String)? {
         guard let data = try? Data(contentsOf: directory.appendingPathComponent(pointerFileName)),
               let object = try? JSONSerialization.jsonObject(with: data) as? [String: String],
@@ -168,9 +189,12 @@ enum NarrationFolder {
         readPointer(in: SyncedArticleAudioStore.sourceDirectory(sourceID: sourceID)).flatMap { $0.sourceID == sourceID ? $0.hash : nil }
     }
 
-    static func writePointer(_ hash: String, sourceID: String) {
+    /// `remote` is the hash the replica names, when the manifest here is that one renamed.
+    static func writePointer(_ hash: String, sourceID: String, remote: String? = nil) {
         let directory = SyncedArticleAudioStore.sourceDirectory(sourceID: sourceID)
-        guard let data = try? JSONSerialization.data(withJSONObject: ["hash": hash, "sourceID": sourceID], options: [.sortedKeys]),
+        var object = ["hash": hash, "sourceID": sourceID]
+        if let remote, remote != hash { object["remote"] = remote }
+        guard let data = try? JSONSerialization.data(withJSONObject: object, options: [.sortedKeys]),
               (try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)) != nil else { return }
         try? data.write(to: directory.appendingPathComponent(pointerFileName), options: .atomic)
     }

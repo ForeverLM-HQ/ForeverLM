@@ -937,7 +937,11 @@ actor MacSyncSession {
     /// live in, the blobs the satellites move through, and a nudge to send what it wrote (§14.2 NARR3).
     func narrationSession() -> MacNarrationLibrary.Session? {
         guard let coordinator else { return nil }
-        return MacNarrationLibrary.Session(store: store, blobs: coordinator.blobs, wrote: { await coordinator.sendSoon() })
+        let rounds = rounds
+        return MacNarrationLibrary.Session(
+            store: store, blobs: coordinator.blobs, wrote: { await coordinator.sendSoon() },
+            wroteInSpace: { await rounds?.wrote(dueIn: 5) }
+        )
     }
 
     // MARK: - What the status shows

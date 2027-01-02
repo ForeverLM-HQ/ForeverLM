@@ -945,8 +945,8 @@ actor PrivateSyncEngine {
         guard stopped == nil, PrivateSyncZones.engineZones.contains(zone) else { return false }
         let zoneKey = PrivateSyncZones.key(zone)
         let salt = try await store.perform { state -> Data? in
-            guard let root = try state.replica.record(zoneKey: zoneKey, recordName: SyncSchema.rootRecordName) else { return nil }
-            return try SyncEnvelope(storedPayload: root.payload).fields["salt"]?.stringValue.flatMap(RecordNaming.salt(base64:))
+            // One root, in Library, names the records of every personal zone.
+            try state.replica.personalRoot()?.envelope.fields["salt"]?.stringValue.flatMap(RecordNaming.salt(base64:))
         }
         // No root yet: this device cannot name a record of the zone.
         guard let salt else { return false }

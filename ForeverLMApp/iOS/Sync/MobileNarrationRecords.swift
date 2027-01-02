@@ -118,8 +118,8 @@ actor MobileNarrationLibrary {
     private let clock: @Sendable () -> Date
     /// One sync round, waited for at most the given time (`MobileSyncSession.catchUp`).
     private let catchUpRound: @Sendable (Duration) async -> Void
-    /// Brings in one source as the server holds it now; false when the learner's own library has no such source,
-    /// an error when the server did not answer (`MobileSyncSession.fetchSource`).
+    /// Asks the server for one source's narration and brings in what it says; true when a shared space's copy names
+    /// one, an error when the server did not answer (`MobileSyncSession.askForNarration`).
     private let askServer: @Sendable (String) async throws -> Bool
     private var tail: Task<Void, Never>?
     private var waitingForFullPass = false
@@ -134,7 +134,7 @@ actor MobileNarrationLibrary {
     init(folder: Folder, session: @escaping @Sendable () async -> Session?, clock: @escaping @Sendable () -> Date = { Date() },
          catchUp: @escaping @Sendable (Duration) async -> Void = { await MobileSyncSession.startIfEnabled()?.catchUp(within: $0) },
          askServer: @escaping @Sendable (String) async throws -> Bool = {
-             try await MobileSyncSession.startIfEnabled()?.fetchSource($0, within: MobileNarrationLibrary.askWait) ?? false
+             try await MobileSyncSession.startIfEnabled()?.askForNarration(of: $0, within: MobileNarrationLibrary.askWait) ?? false
          }) {
         self.folder = folder
         self.session = session
@@ -176,8 +176,8 @@ actor MobileNarrationLibrary {
 
     /// The narration the account already has of `sourceID`, or nil when it has none and making one is right. Every
     /// Listen asks this before anything is generated. The replica answers first; when it names none, the server is
-    /// asked for this one source by name, then a round runs for a source that is not in the learner's own library,
-    /// and last a narration another device is still sending is waited for. An error means the question was not
+    /// asked for this one source by name, in the learner's own library and in every space that holds it, and last a
+    /// narration another device is still sending is waited for. An error means the question was not
     /// answered (iCloud did not reply, or the narration exists and its list of chunks did not arrive): nothing may
     /// be made, and paid for, on that.
     func existingNarration(
@@ -185,17 +185,18 @@ actor MobileNarrationLibrary {
     ) async throws -> SyncedArticleAudioManifest? {
         if let manifest = try await laidDownNarration(sourceID) { return manifest }
         guard try await !replicaNamesNarration(sourceID) else { return nil }
-        let isInOwnLibrary: Bool
+        let isInSpace: Bool
         do {
-            isInOwnLibrary = try await askServer(sourceID)
+            isInSpace = try await askServer(sourceID)
         } catch {
             try Task.checkCancellation()
             Self.logger.error("Asking the server for a source's narration failed: \(String(describing: error), privacy: .public)")
             throw MobileTextToSpeechPreparationError.existingAudioUnknown
         }
-        if !isInOwnLibrary { await catchUp() }
         try Task.checkCancellation()
         if let manifest = try await laidDownNarration(sourceID) { return manifest }
+        // A space's copy names one, and the round that was to bring it did not.
+        if isInSpace, try await !replicaNamesNarration(sourceID) { throw MobileTextToSpeechPreparationError.existingAudioNotFetched }
         if let manifest = await awaitNarrationOnItsWay(sourceID: sourceID, waiting: waiting) { return manifest }
         try Task.checkCancellation()
         // The wait also ends when the narration was named but not laid down.

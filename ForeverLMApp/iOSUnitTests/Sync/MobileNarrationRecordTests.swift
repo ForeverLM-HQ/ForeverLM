@@ -438,7 +438,13 @@ struct MobileNarrationRecordTests {
             _ = try await silent.existingNarration(sourceID: "src-1", waiting: {})
         }
 
-        let empty = library("empty") { _ in true }
+        let unfetched = library("unfetched") { _ in true }
+        rig.use(unfetched)
+        await #expect(throws: MobileTextToSpeechPreparationError.self, "a space names one that did not arrive") {
+            _ = try await unfetched.existingNarration(sourceID: "src-1", waiting: {})
+        }
+
+        let empty = library("empty") { _ in false }
         rig.use(empty)
         let none = try await empty.existingNarration(sourceID: "src-1", waiting: {})
         #expect(none == nil, "the server has none: one may be made")
@@ -446,14 +452,14 @@ struct MobileNarrationRecordTests {
         // The Mac's pointer is on the server and not in the replica until the source is asked for by name.
         let behind = library("behind") { id in
             try await writer.transaction { try $0.saveNarration(sourceID: id, zoneKey: F.catalog, manifest: file) }
-            return true
+            return false
         }
         rig.use(behind)
         let found = try await behind.existingNarration(sourceID: "src-1", waiting: {})
         #expect(found == expected)
 
         // A narration that reached the replica is laid down without a Listen, and told of once.
-        let arriving = library("arriving") { _ in true }
+        let arriving = library("arriving") { _ in false }
         rig.use(arriving)
         #expect(await arriving.layDownArrivals(known: []))
         #expect(SyncedArticleAudioStore.publishedManifest(sourceID: "src-1") == expected)

@@ -19,36 +19,65 @@ import OSLog
 // library, every whole narration there whose source the library holds and narrates nowhere yet is copied into
 // the working folder (`NarrationCarryOver`), where the next pass sends it like one this Mac just made.
 
-/// What the Mac's replica says of a source's narration: whether this Mac holds the learner's own copy of
-/// the record (so its silence about audio means something), and the pointer it names.
+// A paper can be in the library only as a shared space's copy. Its narration goes into that space: under the
+// source's wire id, which is how the record and every other device know it, with the bytes in the space's own zone.
+// The working folder keeps it under this Mac's own id of the copy, so the manifest is renamed on its way out and in
+// (`NarrationFolder.renamed`).
+
+/// What the Mac's replica says of a source's narration: whether this Mac holds the record (so its silence about
+/// audio means something), the pointer it names, and where the source lives.
 struct MacNarrationView: Equatable, Sendable {
     var held: Bool
     var file: FileRef?
+    /// The id every device knows the source by; a space's copy has another one on this Mac.
+    var wireID: String
+    /// The zone that keeps the narration's bytes: the learner's `Content`, or the copy's space.
+    var zoneKey: String
+    /// False in a space this member may only read: what this Mac made stays here.
+    var isWritable: Bool
 }
 
 extension KnowledgeStore {
-    /// The sources whose narration this Mac syncs: the learner's own copies, under the id every device knows
-    /// them by (a space's copy of a source keeps its narration where it is made).
-    private static let narratedSources = "s.team_id IS NULL AND s.wire_key = s.id"
+    /// The sources whose narration this Mac syncs: the learner's own, under the id every device knows them by, and
+    /// the copies a shared space holds.
+    private static let narratedSources = "(s.team_id IS NOT NULL OR s.wire_key = s.id)"
 
     /// What the replica says of each source in `sourceIDs`: held, and the narration its `files` name (the
-    /// first `audio.*` role by name; a source keeps one).
+    /// first `audio.*` role by name; a source keeps one). A copy in a team this Mac holds no space of is left out.
     func narrationViews(sourceIDs: [String]) throws -> [String: MacNarrationView] {
         var views: [String: MacNarrationView] = [:]
+        let content = PrivateSyncZones.key(PrivateSyncZones.content)
+        let spaces = try narrationSpaces()
         for start in stride(from: 0, to: sourceIDs.count, by: 400) {
             let slice = Array(sourceIDs[start ..< min(start + 400, sourceIDs.count)])
             let marks = slice.map { _ in "?" }.joined(separator: ", ")
             try query("""
-                SELECT s.id, f.file_ref FROM sources s
+                SELECT s.id, f.file_ref, s.wire_key, s.team_id FROM sources s
                 LEFT JOIN source_files f ON f.source_id = s.id AND substr(f.role, 1, 6) = 'audio.'
                 WHERE \(Self.narratedSources) AND s.id IN (\(marks)) ORDER BY s.id, f.role
             """, slice.map { .text($0) }) { row in
-                guard let id = row.text(0) else { return }
+                guard let id = row.text(0), views[id] == nil else { return }
                 let file = ArtifactBody.fileRef(row.text(1))
-                if views[id] == nil { views[id] = MacNarrationView(held: true, file: file) }
+                if let team = row.text(3) {
+                    guard let space = spaces[team] else { return }
+                    views[id] = MacNarrationView(held: true, file: file, wireID: row.text(2) ?? id, zoneKey: space.key, isWritable: space.isWritable)
+                } else {
+                    views[id] = MacNarrationView(held: true, file: file, wireID: id, zoneKey: content, isWritable: true)
+                }
             }
         }
         return views
+    }
+
+    /// The space of each team this Mac holds one of, and whether this member may write in it.
+    private func narrationSpaces() throws -> [String: (key: String, isWritable: Bool)] {
+        var spaces: [String: (key: String, isWritable: Bool)] = [:]
+        for (team, key) in try teamZoneKeys() {
+            guard let zone = try replica.zone(key: key) else { continue }
+            let isOwned = zone.role == "owner" || zone.database == .private
+            spaces[team] = (key, isOwned || zone.permission == CloudShare.Permission.readWrite.rawValue)
+        }
+        return spaces
     }
 
     /// The manifest hash each narrated source's pointer names: one read of every `audio.*` row, so a round
@@ -137,6 +166,16 @@ actor MacNarrationLibrary {
         let store: MacPrivateSyncStore
         let blobs: BlobStore
         let wrote: @Sendable () async -> Void
+        /// The same for a pointer in a shared space, which only a whole round sends.
+        var wroteInSpace: (@Sendable () async -> Void)?
+
+        func didWrite(_ view: MacNarrationView?) async {
+            if let view, view.zoneKey != PrivateSyncZones.key(PrivateSyncZones.content), let wroteInSpace {
+                await wroteInSpace()
+            } else {
+                await wrote()
+            }
+        }
     }
 
     /// Where the working copy lives: Application Support, beside the Mac's `Content` folder and out of
@@ -297,11 +336,12 @@ actor MacNarrationLibrary {
         for id in sorted where !uploading.contains(id) {
             guard let view = views[id] else { continue }
             let local = locals[id]
-            var action = NarrationPlan.action(local: local, replica: NarrationReplica(held: view.held, hash: view.file?.hash))
+            let named = NarrationFolder.localHash(of: view.file?.hash, sourceID: id)
+            var action = NarrationPlan.action(local: local, replica: NarrationReplica(held: view.held, hash: named))
             if action == .compare, let local, let file = view.file {
                 let remote: SyncedArticleAudioManifest?
                 do {
-                    remote = try await Self.manifest(file, session: session)
+                    remote = NarrationFolder.decode(try await session.blobs.fetch(file, from: try await Self.zone(of: view, session: session)))
                 } catch {
                     Self.logger.error("Reading a narration manifest from the replica failed: \(String(describing: error), privacy: .public)")
                     remote = nil
@@ -318,9 +358,9 @@ actor MacNarrationLibrary {
                 try? FileManager.default.removeItem(at: SyncedArticleAudioStore.sourceDirectory(sourceID: id))
                 didChange(id)
             case .mirror:
-                if let file = view.file { await mirror(sourceID: id, file: file, session: session) }
+                if let file = view.file { await mirror(sourceID: id, file: file, view: view, session: session) }
             case .publish:
-                uploads.append(id)
+                if view.isWritable { uploads.append(id) }
             }
         }
         switch publishing {
@@ -371,22 +411,26 @@ actor MacNarrationLibrary {
         try await session.store.onStore { try $0.narrationViews(sourceIDs: sourceIDs) }
     }
 
-    private static func contentZone(_ session: Session) async throws -> BlobZone {
-        let zone = try await session.store.perform { try BlobZone.resolve(zoneKey: PrivateSyncZones.key(PrivateSyncZones.content), in: $0) }
-        guard let zone else { throw CloudError(.zoneNotFound, message: "the library's root is not held yet") }
+    /// The zone a source's narration is kept in.
+    private static func zone(of view: MacNarrationView, session: Session) async throws -> BlobZone {
+        let key = view.zoneKey
+        let zone = try await session.store.perform { try BlobZone.resolve(zoneKey: key, in: $0) }
+        guard let zone else { throw CloudError(.zoneNotFound, message: "the root of the narration's zone is not held yet") }
         return zone
-    }
-
-    private static func manifest(_ file: FileRef, session: Session) async throws -> SyncedArticleAudioManifest? {
-        NarrationFolder.decode(try await session.blobs.fetch(file, from: try await contentZone(session)))
     }
 
     /// Lays the replica's manifest down in the folder, as the file the audio store reads, and drops chunk
     /// files the new manifest does not name. The chunks themselves wait until something plays them.
-    private func mirror(sourceID: String, file: FileRef, session: Session) async {
+    private func mirror(sourceID: String, file: FileRef, view: MacNarrationView, session: Session) async {
         do {
-            let bytes = try await session.blobs.fetch(file, from: try await Self.contentZone(session))
-            if try NarrationFolder.lay(manifest: bytes, sourceID: sourceID) { didChange(sourceID) }
+            let fetched = try await session.blobs.fetch(file, from: try await Self.zone(of: view, session: session))
+            guard let bytes = NarrationFolder.renamed(fetched, from: view.wireID, to: sourceID) else {
+                Self.logger.error("A narration in the replica names another source and was not laid down")
+                return
+            }
+            guard try NarrationFolder.lay(manifest: bytes, sourceID: sourceID) else { return }
+            if view.wireID != sourceID { NarrationFolder.writePointer(SyncIdentity.sha256Hex(bytes), sourceID: sourceID, remote: file.hash) }
+            didChange(sourceID)
         } catch {
             Self.logger.error("A narration was not laid down from the replica: \(String(describing: error), privacy: .public)")
         }
@@ -396,8 +440,8 @@ actor MacNarrationLibrary {
 
     /// Uploads a narration this Mac made: every chunk as a child satellite, then the manifest, each
     /// acknowledged before anything points at it, then the source's pointer (§3.5.30 rule 2). Returns whether
-    /// a pointer was written. A source this Mac does not hold as the learner's own keeps its narration here
-    /// alone.
+    /// a pointer was written. A source this Mac does not hold, or one in a space it may not write, keeps its
+    /// narration here alone.
     @discardableResult
     func publish(sourceID: String) async throws -> Bool {
         guard uploading.insert(sourceID).inserted else { return false }
@@ -413,8 +457,10 @@ actor MacNarrationLibrary {
         // them in the ledger and send nothing again; only a chunk that did not get up goes now.
         await aheadSettled(sourceID)
 
-        guard let view = try await Self.views(sourceIDs: [sourceID], session: session)[sourceID] else { return false }
-        let zone = try await Self.contentZone(session)
+        guard let view = try await Self.views(sourceIDs: [sourceID], session: session)[sourceID], view.isWritable,
+              let named = NarrationFolder.renamed(bytes, from: sourceID, to: view.wireID) else { return false }
+        let owner = view.wireID
+        let zone = try await Self.zone(of: view, session: session)
         let role = NarrationSatellites.role(model: manifest.model, voice: manifest.voice)
         let current = view.file?.role == role ? view.file : nil
         let known = Dictionary((current?.children ?? []).compactMap { child in child.key.map { ($0, child) } }, uniquingKeysWith: { first, _ in first })
@@ -429,7 +475,7 @@ actor MacNarrationLibrary {
                     group.addTask {
                         let body = try Data(contentsOf: directory.appendingPathComponent(chunk.fileName), options: .mappedIfSafe)
                         let file = try await blobs.upload(
-                            body, owner: sourceID, ownerType: .source, role: NarrationSatellites.chunkRole,
+                            body, owner: owner, ownerType: .source, role: NarrationSatellites.chunkRole,
                             mime: NarrationSatellites.chunkMime(fileName: chunk.fileName), encoding: .identity, into: zone,
                             keeping: known[chunk.fileName]
                         )
@@ -443,14 +489,14 @@ actor MacNarrationLibrary {
             children += uploaded
         }
         let file = try await blobs.upload(
-            bytes, owner: sourceID, ownerType: .source, role: role, mime: "application/json", encoding: .gzip, into: zone,
+            named, owner: owner, ownerType: .source, role: role, mime: "application/json", encoding: .gzip, into: zone,
             keeping: current, children: children
         )
         // The Mac may have been told to drop this narration while its bytes went up.
         guard !removals.contains(sourceID) else { return false }
         guard try await session.store.onStore({ try $0.pointNarration(sourceID: sourceID, to: file) }) else { return false }
-        NarrationFolder.writePointer(file.hash, sourceID: sourceID)
-        await session.wrote()
+        NarrationFolder.writePointer(hash, sourceID: sourceID, remote: file.hash)
+        await session.didWrite(view)
         return true
     }
 
@@ -467,7 +513,7 @@ actor MacNarrationLibrary {
     /// Waiting for the whole narration first held a 48-chunk paper back for two and a half minutes after its last
     /// chunk (2026-11-27), long enough for the iPhone to find nothing and make it again. Bytes before pointer still
     /// holds (§3.5.30 rule 2): nothing names a chunk until the manifest that lists it is acknowledged. A chunk of a
-    /// source this Mac does not narrate (a space's copy, an audio overview's carrier) is not sent, and one whose
+    /// source this Mac does not narrate (an audio overview's carrier, a space it may only read) is not sent, and one whose
     /// narration is never finished is an unreachable satellite the maintenance sweep collects.
     nonisolated func sendAhead(sourceID: String, chunk: URL) {
         Task(priority: .utility) { [self] in await queueAhead(AheadChunk(sourceID: sourceID, file: chunk)) }
@@ -515,24 +561,25 @@ actor MacNarrationLibrary {
     /// left to `publish`, which sends every chunk the ledger does not show acknowledged.
     private func sendAhead(_ window: [AheadChunk]) async {
         guard let session = await session() else { return }
-        let narrated: [String: MacNarrationView]
-        let zone: BlobZone
+        var places: [String: (owner: String, zone: BlobZone)] = [:]
         do {
-            narrated = try await Self.views(sourceIDs: Array(Set(window.map(\.sourceID))).sorted(), session: session)
-            zone = try await Self.contentZone(session)
+            let narrated = try await Self.views(sourceIDs: Array(Set(window.map(\.sourceID))).sorted(), session: session)
+            for (id, view) in narrated where view.isWritable && !removals.contains(id) {
+                places[id] = (view.wireID, try await Self.zone(of: view, session: session))
+            }
         } catch {
             Self.logger.error("Narration chunks were not sent ahead: \(String(describing: error), privacy: .public)")
             return
         }
-        let sending = window.filter { narrated[$0.sourceID] != nil && !removals.contains($0.sourceID) }
         let blobs = session.blobs
         await withTaskGroup(of: Void.self) { group in
-            for chunk in sending {
+            for chunk in window {
+                guard let (owner, zone) = places[chunk.sourceID] else { continue }
                 group.addTask {
                     do {
                         let body = try Data(contentsOf: chunk.file, options: .mappedIfSafe)
                         _ = try await blobs.upload(
-                            body, owner: chunk.sourceID, ownerType: .source, role: NarrationSatellites.chunkRole,
+                            body, owner: owner, ownerType: .source, role: NarrationSatellites.chunkRole,
                             mime: NarrationSatellites.chunkMime(fileName: chunk.file.lastPathComponent), encoding: .identity, into: zone
                         )
                     } catch {
@@ -557,10 +604,10 @@ actor MacNarrationLibrary {
         if last.isComplete { return }
         onProgress(last)
         guard let session = await session(),
-              let file = try await Self.views(sourceIDs: [manifest.sourceID], session: session)[manifest.sourceID]?.file else {
+              let view = try await Self.views(sourceIDs: [manifest.sourceID], session: session)[manifest.sourceID], let file = view.file else {
             throw SyncedArticleAudioStoreError.missingAudioChunk(manifest.sourceID)
         }
-        let zone = try await Self.contentZone(session)
+        let zone = try await Self.zone(of: view, session: session)
         var inOrder = manifest
         inOrder.chunks = ordered
         let children = NarrationSatellites.children(of: file, manifest: inOrder)
@@ -673,8 +720,12 @@ actor MacNarrationLibrary {
         defer { removals.remove(sourceID) }
         guard let session = await session() else { return }
         do {
-            try await session.store.onStore { try $0.clearNarration(sourceID: sourceID) }
-            await session.wrote()
+            let view = try await Self.views(sourceIDs: [sourceID], session: session)[sourceID]
+            // In a space this member may only read, the narration is taken off this Mac alone.
+            if view?.isWritable != false {
+                try await session.store.onStore { try $0.clearNarration(sourceID: sourceID) }
+                await session.didWrite(view)
+            }
         } catch {
             Self.logger.error("A narration's pointer was not cleared: \(String(describing: error), privacy: .public)")
         }
