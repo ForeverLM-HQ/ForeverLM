@@ -42,12 +42,17 @@ enum PaperReferenceParser {
     /// publisher deposited with Crossref (`DepositedReferenceList`).
     /// 8 (2026-12-30): so is the heading beside a head too short to count as a running line by
     /// its letters ("J Example 592.15 References"), when three pages print that same head.
-    static let version = 8
+    /// 9 (2027-01-02): an entry the whole-entry catalog search left without a link is searched
+    /// again by the title it prints, two records that share a title are told apart by volume
+    /// and first page, and a title, year, volume and first page that all agree no longer need
+    /// the catalog's first author. Every list the app read is read again, and its unlinked
+    /// entries are asked of the catalogs again.
+    static let version = 9
 
     /// The last version that changed what a list already read holds. A list an older one read is
     /// read again; a version since then only finds lists where none was found, so only a paper
     /// without a list is.
-    static let rereadsListsBefore = 5
+    static let rereadsListsBefore = 9
 
     struct Entry: Equatable, Sendable {
         /// The citation number of a numbered list; the position of an author-year one.

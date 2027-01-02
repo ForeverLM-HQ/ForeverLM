@@ -58,6 +58,15 @@ enum SubstackPublications {
         return parts[2].hasPrefix("c-") && parts[2].dropFirst(2).allSatisfy(\.isNumber) && parts[2].count > 2
     }
 
+    /// An address on Substack without what follows the page's path. Substack
+    /// names a post by its path alone; the rest says who shared it.
+    static func pageAddress(_ address: String) -> String {
+        guard let host = host(of: address), let scheme = address.range(of: "://") else { return address }
+        let rest = address[scheme.upperBound...].prefix { $0 != "?" && $0 != "#" }
+        let path = rest.firstIndex(of: "/").map { String(rest[$0...]) } ?? ""
+        return host + (path.hasSuffix("/") ? String(path.dropLast()) : path)
+    }
+
     /// The domain to ask about, for an article that could be on a publication's
     /// own domain: every Substack article's path is `/p/<slug>`. Nil when the
     /// address already says what it is, or cannot be one.

@@ -20,6 +20,10 @@ struct PaperReferenceCatalogs: Sendable {
     var recordForDOI: @Sendable (String) async -> ReferenceCatalogAnswer<SlideCitationService.ResolvedPaper?>
     /// Crossref's best matches for a whole reference entry.
     var crossrefCandidates: @Sendable (String) async -> ReferenceCatalogAnswer<[SlideCitationService.ResolvedPaper]>
+    /// Crossref's best matches for the title the entry prints, asked only when the whole-entry
+    /// search held no accepted record. A bibliographic query ranks commentaries and preprints
+    /// above the paper; a title query finds the paper.
+    var crossrefTitleCandidates: @Sendable (String) async -> ReferenceCatalogAnswer<[SlideCitationService.ResolvedPaper]> = { _ in .answered([]) }
     /// OpenAlex's best matches for the entry's printed title (its search reads titles and
     /// abstracts, so a whole entry, authors and pages and all, finds nothing), asked only when
     /// Crossref held no accepted record.
@@ -31,6 +35,7 @@ struct PaperReferenceCatalogs: Sendable {
     static let live = PaperReferenceCatalogs(
         recordForDOI: { await ReferenceCatalogClient.record(forDOI: $0) },
         crossrefCandidates: { await ReferenceCatalogClient.crossrefCandidates(forEntry: $0) },
+        crossrefTitleCandidates: { await ReferenceCatalogClient.crossrefTitleCandidates(forTitle: $0) },
         openAlexCandidates: { await ReferenceCatalogClient.openAlexCandidates(forEntry: $0) },
         depositedReferences: { await ReferenceCatalogClient.depositedReferences(forDOI: $0) }
     )
@@ -101,6 +106,28 @@ enum ReferenceCatalogClient {
         guard var components = URLComponents(string: "https://api.crossref.org/works") else { return .answered([]) }
         components.queryItems = [
             URLQueryItem(name: "query.bibliographic", value: text),
+            URLQueryItem(name: "rows", value: "5"),
+            URLQueryItem(name: "select", value: workFields),
+        ]
+        guard let url = components.url else { return .answered([]) }
+        switch await fetch(url) {
+        case .failure(let reason):
+            return .unavailable(reason)
+        case .success(let status, let data):
+            guard (200...299).contains(status) else { return .unavailable("Crossref answered HTTP \(status)") }
+            guard let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+                  let message = json["message"] as? [String: Any],
+                  let items = message["items"] as? [[String: Any]] else {
+                return .unavailable("Crossref answered with something that is not a search result")
+            }
+            return .answered(items.compactMap(SlideCitationService.parseCrossrefItem))
+        }
+    }
+
+    static func crossrefTitleCandidates(forTitle title: String) async -> ReferenceCatalogAnswer<[SlideCitationService.ResolvedPaper]> {
+        guard var components = URLComponents(string: "https://api.crossref.org/works") else { return .answered([]) }
+        components.queryItems = [
+            URLQueryItem(name: "query.title", value: title),
             URLQueryItem(name: "rows", value: "5"),
             URLQueryItem(name: "select", value: workFields),
         ]
@@ -191,8 +218,9 @@ enum ReferenceCatalogClient {
 ///
 /// Free and deterministic apart from the catalogs: the entries come from the PDF's own text
 /// (`PaperReferenceParser`), an entry's printed DOI or address is its link, and one that prints
-/// none is looked up in Crossref and OpenAlex and takes a record only when the entry prints it
-/// (`PaperReferenceCatalogMatch`). It never decides what an entry is by guessing.
+/// none is looked up in Crossref (the whole entry, then the printed title) and OpenAlex and
+/// takes a record only when the entry prints it (`PaperReferenceCatalogMatch`). It never
+/// decides what an entry is by guessing.
 ///
 /// One model step follows a paper's first list (product owner, 2026-11-11, asked whether a
 /// model should read what the free pass leaves unlinked: "Yes, add it"): the entries still
@@ -203,6 +231,11 @@ enum ReferenceCatalogClient {
 /// finds a search and never a link. It is the learner's to turn off
 /// (`PaperReferenceModelReading`), stops at the daily background limit, and is not run for
 /// lists a new parser version reads again: that is a whole library at once.
+///
+/// A last step, on that same first list and the same switch, searches the web for an entry
+/// the catalogs still left without a link (product owner, 2027-01-02: a paper a Google search
+/// finds must get a link). The model returns only a DOI; Crossref confirms it, and the entry
+/// must print the record, so the model never supplies a link.
 ///
 /// Durable and resumable: the list is stored before any catalog is asked, each answer is stored
 /// as it comes, and a catalog that does not answer leaves its entries to be asked again at the
@@ -234,6 +267,9 @@ actor PaperReferenceLinkService {
     /// The model's reading of entries left without a link, one entry a line: nil when the
     /// model may not be asked now (switched off, no model chosen, the daily limit reached).
     typealias EntryReader = @Sendable (StudioArticle, String) async throws -> [SlideCitationService.ExtractedCitation]?
+    /// A web search for one unlinked entry: a DOI the model found, or nil when it found none
+    /// or may not be asked. The DOI is confirmed against Crossref and the printed entry.
+    typealias DOIFinder = @Sendable (StudioArticle, String) async throws -> String?
 
     /// Entries asked at once. The pacers hold the rate; this holds the load.
     static let concurrentLookups = 3
@@ -242,6 +278,7 @@ actor PaperReferenceLinkService {
     private let catalogs: PaperReferenceCatalogs
     private let readText: TextReader
     private let readEntries: EntryReader?
+    private let findDOI: DOIFinder?
     private var isDraining = false
     private static let running = RunningSources()
 
@@ -249,12 +286,14 @@ actor PaperReferenceLinkService {
         storage: StorageService,
         catalogs: PaperReferenceCatalogs = .live,
         readText: @escaping TextReader = PaperReferenceLinkService.pdfText,
-        readEntries: EntryReader? = nil
+        readEntries: EntryReader? = nil,
+        findDOI: DOIFinder? = nil
     ) {
         self.storage = storage
         self.catalogs = catalogs
         self.readText = readText
         self.readEntries = readEntries
+        self.findDOI = findDOI
     }
 
     /// One paper at a time anywhere in the process: the app's drain and an assistant's
@@ -330,6 +369,7 @@ actor PaperReferenceLinkService {
         let unanswered = try await askCatalogs(sourceID: sourceID) + (listUnanswered ? 1 : 0)
         if hadNoList, readCount > 0 {
             await askModel(about: article)
+            await askWeb(about: article)
         }
         try await storage.finishPaperReferenceRead(
             sourceID: sourceID,
@@ -484,6 +524,55 @@ actor PaperReferenceLinkService {
         return linked.sorted { $0.ordinal < $1.ordinal }
     }
 
+    /// The most web searches one paper's first list gets. Find Cited Papers uses the same cap.
+    static let maximumWebLookups = 8
+
+    /// Searches the web for entries still without a link, confirms each DOI against Crossref,
+    /// and keeps it only when the entry prints the record. A failure costs only those links.
+    private func askWeb(about article: StudioArticle) async {
+        guard let findDOI else { return }
+        do {
+            let unlinked = try await storage.loadPaperReferences(sourceID: article.id).filter(Self.needsModel)
+            guard !unlinked.isEmpty else { return }
+            var linked = 0
+            for reference in unlinked.prefix(Self.maximumWebLookups) {
+                guard !Task.isCancelled else { return }
+                guard let raw = try await findDOI(article, reference.text),
+                      let record = await Self.confirmedWebRecord(doi: raw, entry: reference.text, catalogs: catalogs)
+                else { continue }
+                var updated = reference
+                let now = Date()
+                Self.apply(record, to: &updated)
+                updated.catalogCheckedAt = now
+                updated.updatedAt = now
+                try await storage.savePaperReference(updated)
+                linked += 1
+            }
+            if linked > 0 {
+                referenceLinkLogger.info(
+                    "The web search linked \(linked) entry(ies) of \(article.id, privacy: .public)"
+                )
+            }
+        } catch {
+            referenceLinkLogger.error(
+                "The web search for \(article.id, privacy: .public) failed: \(error.localizedDescription, privacy: .public)"
+            )
+        }
+    }
+
+    /// The Crossref record a web-search DOI names, when the entry prints it. Nil when the DOI
+    /// is not one, Crossref holds no record, or the entry does not print that record.
+    static func confirmedWebRecord(
+        doi raw: String,
+        entry: String,
+        catalogs: PaperReferenceCatalogs
+    ) async -> SlideCitationService.ResolvedPaper? {
+        guard let doi = PaperReferenceIdentity.normalizedDOI(raw) else { return nil }
+        guard case .answered(let record) = await catalogs.recordForDOI(doi), let record else { return nil }
+        guard PaperReferenceCatalogMatch.accepts(record, entry: entry) else { return nil }
+        return record
+    }
+
     /// Whether the entry opens with the record's first author: the surname stands in its
     /// first words. A record that names no authors is not held to it.
     static func opens(_ entry: String, withFirstAuthorOf record: SlideCitationService.ResolvedPaper) -> Bool {
@@ -517,8 +606,9 @@ actor PaperReferenceLinkService {
 
     /// The entry after the catalogs were asked, and whether they answered. An entry that prints a
     /// DOI keeps it and takes the record's title, authors, venue and year; one that prints
-    /// nothing is matched against Crossref, then OpenAlex; one that prints another address (an
-    /// arXiv id, a web page) has nothing to look up.
+    /// nothing is matched against Crossref's whole-entry search, then Crossref by the printed
+    /// title, then OpenAlex; one that prints another address (an arXiv id, a web page) has
+    /// nothing to look up.
     static func resolved(
         _ reference: PaperReference,
         catalogs: PaperReferenceCatalogs
@@ -547,6 +637,14 @@ actor PaperReferenceLinkService {
             return (reference, false)
         case .answered(let pool):
             var match = PaperReferenceCatalogMatch.accepted(entry: reference.text, among: pool)
+            if match == nil, let title = PaperReferenceSummary.printedTitle(in: reference.text) {
+                switch await catalogs.crossrefTitleCandidates(title) {
+                case .unavailable:
+                    return (reference, false)
+                case .answered(let more):
+                    match = PaperReferenceCatalogMatch.accepted(entry: reference.text, among: more)
+                }
+            }
             if match == nil, case .answered(let more) = await catalogs.openAlexCandidates(Self.openAlexSearchText(of: reference.text)) {
                 match = PaperReferenceCatalogMatch.accepted(entry: reference.text, among: more)
             }
@@ -698,6 +796,32 @@ enum PaperReferenceModelReading {
                         content: entries,
                         config: candidate
                     )
+                }
+            }
+        }
+    }
+
+    /// The web search the app runs for an entry the catalogs left without a link: on the
+    /// Citation Resolution task, with web search, charged to the paper, and nil while the
+    /// unlinked-reference switch is off, no model is chosen, or the daily background limit is
+    /// reached. The reply is a DOI; `confirmedWebRecord` decides whether the entry takes it.
+    static func doiFinder(aiService: AIService, budget: BackgroundAIBudget) -> PaperReferenceLinkService.DOIFinder {
+        { article, entry in
+            guard isEnabled,
+                  let config = KeychainService.resolveConfig(for: .citationResolution),
+                  await budget.check().allowsBackgroundSpend else { return nil }
+            return try await AIUsageAttribution.withSource(AIUsageSource(source: article)) {
+                try await AIBackgroundRetry.run(config: config) { candidate in
+                    var accumulated = ""
+                    let stream = await aiService.streamChat(
+                        system: Prompts.paperReferenceWebLookup,
+                        messages: [(role: "user", content: "Find this paper and return its DOI.\n\n\(entry)")],
+                        config: candidate,
+                        maxTokens: 2_000,
+                        webSearch: true
+                    )
+                    for try await chunk in stream { accumulated += chunk }
+                    return SlideCitationService.decodeWebLookup(accumulated)
                 }
             }
         }
