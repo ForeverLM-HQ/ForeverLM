@@ -9,7 +9,7 @@ extension ArtifactCanvas {
     /// A place chosen in the sidebar: the list shows beside it, here, in the
     /// pane the page was in.
     func showSpacePlace(_ place: SpaceDestination) {
-        if windowState.spaceDestinationKey != place.key { windowState.spaceDestinationKey = place.key }
+        windowState.turnPagesList(to: place.key)
         spaceSearchText = ""
         withAnimation(.easeInOut(duration: 0.15)) {
             selectedArtifactID = nil

@@ -398,7 +398,11 @@ extension StudioViewModel {
         } else {
             article = windowState.readerSourceID(fallingBackTo: selectedArticleId).flatMap { articlesById[$0] }
         }
-        guard let article else { return false }
+        return article.map { readsAsVideo($0) } ?? false
+    }
+
+    /// Whether `article` is one the Reader plays.
+    func readsAsVideo(_ article: StudioArticle) -> Bool {
         if article.offersWatchedMarks || article.isYouTubeURL || GeneratedExplainerVideo.isVideoURL(article.url) {
             return true
         }
@@ -431,8 +435,43 @@ extension StudioViewModel {
     /// title, maybe it should show what the exact space is"). All, the
     /// landing list, keeps the name Space.
     func spaceTabTitle(in windowState: StudioWindowState) -> String {
-        let destination = SpaceDestination(key: windowState.spaceDestinationKey)
+        spaceTabTitle(at: windowState.spaceBehind?.key ?? windowState.spaceDestinationKey)
+    }
+
+    private func spaceTabTitle(at key: String) -> String {
+        let destination = SpaceDestination(key: key)
         return destination == .all ? StudioCenterTab.artifacts.title : spacePlaceTitle(destination)
+    }
+
+    /// What one of several tabs of `place` is called: what it shows, so they
+    /// read apart.
+    func pageTabTitle(_ page: StudioTabPage?, of place: StudioCenterTab) -> String {
+        switch page {
+        case .space(let key, _): return spaceTabTitle(at: key)
+        case .source(_, _, let web?): return web.title.isEmpty ? place.title : web.title
+        case .source(let visit?, _, nil): return articlesById[visit.sourceID].map { displayTitle(for: $0) } ?? place.title
+        case .sideSource(let id?, _): return articlesById[id].map { displayTitle(for: $0) } ?? place.title
+        case .artifact(let page):
+            guard let id = page.artifactID, let title = artifacts.first(where: { $0.id == id })?.title, !title.isEmpty else { return place.title }
+            return title
+        case .canvas(let canvas): return canvases.canvas(canvas.id)?.name ?? KnowledgeMap.unnamedCanvasName
+        case .atlas(let atlas, _): return atlas.topic.isEmpty ? place.title : atlas.topic
+        case .course(let id?): return courseDisplayName(id)
+        case .library(let tab, let showsRecent, _): return showsRecent ? place.title : tab.rawValue
+        case .plugin(let raw?): return PluginPage(rawValue: raw)?.title ?? place.title
+        default: return place.title
+        }
+    }
+
+    /// The glyph of one of them: a player for a video.
+    func pageTabSystemImage(_ page: StudioTabPage?, of place: StudioCenterTab) -> String {
+        let sourceID: String? = switch page {
+        case .source(let visit, _, nil): visit?.sourceID
+        case .sideSource(let id, _): id
+        default: nil
+        }
+        let isVideo = place == .reader && (sourceID.flatMap { articlesById[$0] }.map { readsAsVideo($0) } ?? false)
+        return place.stripSystemImage(readerShowsVideo: isVideo)
     }
 }
 
@@ -549,6 +588,8 @@ enum StudioCenterTabWindowDrag {
         var chatStore: StudioAssistantSessionStore?
         var chatTabID: UUID?
         var chatSessionID: String?
+        /// The tab dragged, of a place that has several (`StudioPageTabs`).
+        var pageTabID: UUID?
     }
 
     private static var current: Origin?

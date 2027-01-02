@@ -776,6 +776,7 @@ extension ArtifactCanvas {
               answers(paneOf: request.groupID),
               artifacts.contains(where: { $0.id == request.artifactID }) else { return }
         vm.artifactRevealRequest = nil
+        dropPageAsk()
         searchText = ""
         isShowingIndex = false
         selectedArtifactID = request.artifactID
@@ -784,6 +785,7 @@ extension ArtifactCanvas {
 
     /// A doc this window asked this canvas for that it has not opened yet.
     var isAwaitingRevealedArtifact: Bool {
+        if isAwaitingPage { return true }
         guard let request = vm.artifactRevealRequest else { return false }
         return request.windowID == windowState.id && request.section == section
             && answers(paneOf: request.groupID)
@@ -796,6 +798,7 @@ extension ArtifactCanvas {
     /// shared-doc CloudKit round trip included — left the pane saying "Select
     /// a doc" in the meantime (product owner, 2026-09-29).
     func answerRequestsBeforeLoad() {
+        answerPageAsk()
         answerRevealRequestIfListed()
         openPendingArtifactIfNeeded()
         showIndexIfRequested()
@@ -808,6 +811,7 @@ extension ArtifactCanvas {
     }
 
     func reconcileSelection() {
+        answerPageAsk()
         answerRevealRequestIfListed()
         if let selectedArtifactID, artifacts.contains(where: { $0.id == selectedArtifactID }) { return }
         // The open record changed section under the pane — published from
@@ -850,10 +854,11 @@ extension ArtifactCanvas {
               request.section == section,
               answers(paneOf: request.groupID) else { return }
         vm.artifactIndexRequest = nil
+        dropPageAsk()
         searchText = ""
         // The Space shows the section's own place: Pages, or Sites.
         let place: SpaceDestination = section == .sites ? .sites : .pages
-        if windowState.spaceDestinationKey != place.key { windowState.spaceDestinationKey = place.key }
+        windowState.turnPagesList(to: place.key)
         isShowingIndex = true
         selectedArtifactID = nil
     }

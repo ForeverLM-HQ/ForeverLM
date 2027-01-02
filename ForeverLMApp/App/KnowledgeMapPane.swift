@@ -657,7 +657,7 @@ struct KnowledgeMapPane: View {
 
     /// A place chosen in the sidebar: the window's Space shows it, here.
     private func showSpacePlace(_ place: SpaceDestination) {
-        if windowState.spaceDestinationKey != place.key { windowState.spaceDestinationKey = place.key }
+        windowState.turnSpace(to: place.key)
         vm.openArtifactsInReader(in: windowState)
     }
 

@@ -1918,7 +1918,7 @@ struct SpaceFrame<Content: View>: View {
     /// it.
     private func showPlace(_ place: SpaceDestination) {
         let window = windowState ?? vm.activeWindowState
-        if window.spaceDestinationKey != place.key { window.spaceDestinationKey = place.key }
+        window.turnSpace(to: place.key)
         vm.showSpaceTab(.space, in: window)
     }
 

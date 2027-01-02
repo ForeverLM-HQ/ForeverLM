@@ -61,7 +61,7 @@ extension StudioViewModel {
     /// the ordinary rules.
     func showSpace(_ place: SpaceDestination, in destinationWindowState: StudioWindowState? = nil) {
         let destination = destinationWindowState ?? activeWindowState
-        if destination.spaceDestinationKey != place.key { destination.spaceDestinationKey = place.key }
+        destination.turnSpace(to: place.key)
         activateCenterTab(.artifacts, in: destination)
     }
 
@@ -94,7 +94,7 @@ extension StudioViewModel {
     /// card review or Voice keeps it; the Space is underneath when it ends.
     func presentSpace(in window: StudioWindowState) {
         guard window.notebook == nil else { return }
-        if window.spaceDestinationKey != SpaceDestination.all.key { window.spaceDestinationKey = SpaceDestination.all.key }
+        window.turnSpace(to: SpaceDestination.all.key)
         window.activateCenterTabForThisWindowOnly(.artifacts)
     }
 

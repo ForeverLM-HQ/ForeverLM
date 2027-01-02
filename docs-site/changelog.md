@@ -6,6 +6,7 @@ ForeverLM follows [semantic versioning](https://semver.org) against its public s
 
 ## Unreleased
 
+- **Open as many tabs as you like, of every kind.** **+** now always adds a tab: a second deck of slides, page, paper, Library or Memory beside the one that is open, each named after what it shows. Right-click a deck, canvas, page, course or source for **Open in New Tab**. Back and a restart bring every tab back on its page. On the Mac.
 - **On the iPhone and iPad, a link to a slide opens the slide.** It said "Page Not Here", also when the slide was on the phone. It now opens the slide in its deck, so you can swipe on to the rest.
 - **On the iPhone and iPad, a deck with speaker notes opens with them showing** under the slide.
 - **The ForeverLM logo is on the opening screen of the iPhone and iPad app.** The screen shown while the app starts now names the logo itself instead of the app icon, which iOS may not draw there.

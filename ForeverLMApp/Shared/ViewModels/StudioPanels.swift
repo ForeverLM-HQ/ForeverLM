@@ -759,10 +759,29 @@ final class StudioWindowState: Identifiable {
             }
             noteReaderCover(from: oldValue)
             noteFullScreenPane(from: oldValue)
+            noteSpaceInFront()
             recordPersistentChange {
                 Preferences.set(reconciled.persistedRepresentation, for: Prefs.Studio.centerTabGroups)
             }
         }
+    }
+
+    /// The tabs of each place that has had more than one (`StudioPageTabs`).
+    var pageTabs: [StudioPageTabs] = []
+    /// What each Pages and Sites pane last showed, as it says itself.
+    var artifactPages: [StudioPageTabs.Key: StudioArtifactPage] = [:]
+    /// What a Pages or Sites pane is asked to show: a tab of it came to the
+    /// front. The pane takes it away again.
+    var pageAsks: [StudioPageTabs.Key: StudioArtifactPage] = [:]
+    /// The Space's place while it waits behind a Pages pane that shows another.
+    var spaceBehind: StudioSpaceBehind?
+
+    /// The Space is on screen again, and on its own place, unless it was asked
+    /// for at another.
+    private func noteSpaceInFront() {
+        guard let held = spaceBehind, centerTabGroups.groups.contains(where: { $0.activeTab == .artifacts }) else { return }
+        spaceBehind = nil
+        if spaceDestinationKey == held.over { returnToSpace(held.key, visitID: held.visitID) }
     }
 
     /// What the Reader covered when it took a pane that showed something else:
@@ -1418,18 +1437,22 @@ final class StudioWindowState: Identifiable {
     }
     /// A side pane's tab goes to another pane, and takes along what it shows,
     /// which is kept by pane: its source, chat or web pages. Called before the
-    /// layout changes, so the new pane never draws empty. A side reader already
-    /// in that pane shows the source, with its own one ‹ back.
+    /// layout changes, so the new pane never draws empty. A side reader or a
+    /// page already in that pane keeps a tab of its own.
     func carrySideTab(_ tab: StudioCenterTab, from pane: UUID, to newPane: UUID) {
         guard pane != newPane else { return }
         switch tab {
         case .secondaryReader:
             guard let source = sideReaderSources[pane] else { return }
             let back = sideReaderBackSources[pane] ?? []
-            let isNewThere = sideReaderSources[newPane] == nil
-            sideReaderSources[newPane] = source
+            // One already there stays, a tab beside it.
+            if sideReaderSources[newPane] != nil { addPageTab(to: tab, in: newPane) }
             sideReaderSources[pane] = nil
-            if isNewThere { sideReaderBackSources[newPane] = back }
+            resumeSideReader(inPane: newPane, source: source, back: back)
+        case .notepad:
+            let page = pageShown(by: tab, in: pane)
+            if centerTabGroups.groups.contains(where: { $0.id == newPane && $0.openTabs.contains(tab) }) { addPageTab(to: tab, in: newPane) }
+            if let page { showPage(page, in: tab, pane: newPane) }
         case .secondaryChat, .secondaryBrowser:
             if let chat = sideChatSessions.removeValue(forKey: pane) { sideChatSessions[newPane] = chat }
             if let page = sideBrowserPages.removeValue(forKey: pane) { sideBrowserPages[newPane] = page }
@@ -1649,7 +1672,7 @@ final class StudioWindowState: Identifiable {
 
     /// One stay at a source in this window's Reader. The same source opened
     /// twice is two visits, as a page is in a browser's history.
-    struct ReaderVisit: Equatable {
+    struct ReaderVisit: Codable, Equatable {
         let id: UUID
         let sourceID: String
         let shareKey: String
@@ -1756,6 +1779,24 @@ final class StudioWindowState: Identifiable {
         if !keptReaderPanels.isEmpty { keptReaderPanels = [] }
     }
 
+    var currentReaderVisit: ReaderVisit? {
+        readerArticleID.map { ReaderVisit(id: readerPanel.visitID, sourceID: $0, shareKey: readerPanel.shareKey) }
+    }
+
+    /// The Reader turns to another of its tabs: a visit as it was left, or
+    /// nothing, with the visits behind it. Adds no step.
+    func showReaderVisit(_ visit: ReaderVisit?, back: [ReaderVisit]) {
+        if let visit {
+            if readerPanel.visitID != visit.id || readerArticleID != visit.sourceID { returnToReaderVisit(visit) }
+        } else if readerArticleID != nil || !ownsReaderSelection {
+            isNavigatingReaderHistory = true
+            readerArticleID = nil
+            isNavigatingReaderHistory = false
+        }
+        readerBackVisits = back
+        readerCover = nil
+    }
+
     /// The Reader of a place ‹ or › returns to, and what is behind it.
     func returnToReader(of place: StudioWindowPlace) {
         guard let visit = place.readerVisit else { return }
@@ -1766,6 +1807,12 @@ final class StudioWindowState: Identifiable {
     /// The Space's place on screen as one visit (`SpaceVisits`): another one
     /// each time a place is chosen, the same one when Back returns to it.
     private(set) var spaceVisitID = UUID()
+
+    /// The Space at `key`, in the stay there that `visitID` names.
+    func returnToSpace(_ key: String, visitID: UUID) {
+        turnSpace(to: key)
+        if spaceVisitID != visitID { spaceVisitID = visitID }
+    }
 
     /// The Space's place `key` as it was left, for a page's own way back to
     /// the list it was opened from.
@@ -1784,6 +1831,8 @@ final class StudioWindowState: Identifiable {
         returningArtifactID = nil
         return true
     }
+
+    func noteReturn(toArtifact id: String) { returningArtifactID = id }
 
     @ObservationIgnored private var isRestoringSnapshot = false
     @ObservationIgnored private var isNavigatingReaderHistory = false
@@ -1815,10 +1864,13 @@ final class StudioWindowState: Identifiable {
             pluginsLocation: pluginsLocation,
             canvasID: canvasIfMade?.mapID,
             spaceVisitID: spaceVisitID,
-            readerVisit: readerArticleID.map {
-                ReaderVisit(id: readerPanel.visitID, sourceID: $0, shareKey: readerPanel.shareKey)
-            },
-            readerBackVisits: readerBackVisits
+            readerVisit: currentReaderVisit,
+            readerBackVisits: readerBackVisits,
+            frontTabs: pageTabs.map { tabs in
+                let key = tabs.key
+                let isKeptWithThePlace = ![.notepad, .sites, .secondaryReader, .memory, .library].contains(key.place)
+                return .init(key: key, id: tabs.frontID, page: isKeptWithThePlace ? nil : pageShown(by: key.place, in: key.pane))
+            }
         )
     }
 
@@ -1864,13 +1916,26 @@ final class StudioWindowState: Identifiable {
     /// on it, so the chat and the source arriving after are no new step.
     private func restorePlace(_ place: StudioWindowPlace) {
         if notebook != place.notebook { notebook = place.notebook }
-        if spaceDestinationKey != place.spaceDestinationKey { spaceDestinationKey = place.spaceDestinationKey }
+        bringPageTabsBack(of: place)
+        let isShown: (StudioCenterTab) -> Bool = { tab in place.centerTabGroups.groups.contains { $0.activeTab == tab } }
+        // A tab that waits behind, and is not the one it was then, keeps its page.
+        let stands: (StudioCenterTab) -> Bool = { [pageTabs] tab in
+            pageTabs.allSatisfy { $0.key.place != tab || $0.frontID == place.frontTab(of: $0) }
+        }
+        if !isShown(.artifacts), isShown(.notepad) || isShown(.sites) {
+            if spaceDestinationKey != place.spaceDestinationKey {
+                let held = spaceBehind ?? .init(key: spaceDestinationKey, visitID: spaceVisitID, over: "")
+                returnToSpace(place.spaceDestinationKey, visitID: place.spaceVisitID)
+                spaceBehind = .init(key: held.key, visitID: held.visitID, over: place.spaceDestinationKey)
+            }
+        } else if isShown(.artifacts) || (spaceBehind == nil && stands(.artifacts)) {
+            returnToSpace(place.spaceDestinationKey, visitID: place.spaceVisitID)
+        }
         if let sessionID = place.identity.chatSessionID, sessionID != chatSessionID { returnToMark(Self.chatScrollMark(of: sessionID)) }
-        if spaceVisitID != place.spaceVisitID { spaceVisitID = place.spaceVisitID }
-        if coursePageID != place.coursePageID { coursePageID = place.coursePageID }
-        if pluginsLocation != place.pluginsLocation { pluginsLocation = place.pluginsLocation }
+        if coursePageID != place.coursePageID, stands(.courses) { coursePageID = place.coursePageID }
+        if pluginsLocation != place.pluginsLocation, stands(.plugins) { pluginsLocation = place.pluginsLocation }
         if centerTabGroups != place.centerTabGroups { centerTabGroups = place.centerTabGroups }
-        if let artifactID = place.openArtifactID, openArtifactID != artifactID {
+        if let artifactID = place.openArtifactID, openArtifactID != artifactID, stands(.notepad), pageAsks.isEmpty {
             // Both, as a resume does: the request switches a canvas already
             // on screen, the remembered doc is what one built later opens on.
             pendingArtifactID = artifactID
@@ -1878,6 +1943,29 @@ final class StudioWindowState: Identifiable {
             returningArtifactID = artifactID
         }
         settledPlace = place
+    }
+
+    /// The tab each place on screen showed then comes to the front of its
+    /// others, opened again when it was closed since.
+    private func bringPageTabsBack(of place: StudioWindowPlace) {
+        for tabs in pageTabs {
+            let key = tabs.key
+            let id = place.frontTab(of: tabs)
+            guard id != tabs.frontID, place.centerTabGroups.groups.contains(where: {
+                $0.activeTab == key.place && (key.pane == nil || key.pane == $0.id)
+            }) else { continue }
+            let left = turnPageTab(to: id, of: key.place, in: key.pane)
+            guard let page = place.frontTabs.first(where: { $0.key == key })?.page ?? left else { continue }
+            if key.place == .reader, place.readerArticleID != nil {
+                // Its source is reopened with the place (`returnToReader`).
+                externalReaderPage = nil
+            } else if key.place == .reader {
+                showReaderVisit(nil, back: place.readerBackVisits)
+                if case .source(_, _, let web) = page { externalReaderPage = web }
+            } else {
+                showPage(page, in: key.place, pane: key.pane)
+            }
+        }
     }
 
     // MARK: The way back, over a restart
@@ -1912,7 +2000,8 @@ final class StudioWindowState: Identifiable {
                 canvasID: place.canvasID,
                 spaceVisitID: place.spaceVisitID,
                 readerVisit: place.readerVisit.map(number),
-                readerBackVisits: place.readerBackVisits.map(number)
+                readerBackVisits: place.readerBackVisits.map(number),
+                frontTabs: place.frontTabs.isEmpty ? nil : place.frontTabs
             )
         }
         history.panes = centerTabGroups.restartedGroups.map(\.id)
@@ -1962,17 +2051,24 @@ final class StudioWindowState: Identifiable {
                 canvasID: kept.canvasID,
                 spaceVisitID: kept.spaceVisitID,
                 readerVisit: kept.readerVisit.flatMap(history.visit),
-                readerBackVisits: kept.readerBackVisits.compactMap(history.visit)
+                readerBackVisits: kept.readerBackVisits.compactMap(history.visit),
+                frontTabs: (kept.frontTabs ?? []).map { front in
+                    var front = front
+                    front.key.pane = front.key.pane.map { panes[$0] ?? $0 }
+                    return front
+                }
             )
         }
         placeHistory = StudioWindowPlaceHistory(back: history.back.compactMap(place), forward: history.forward.compactMap(place))
     }
 
     /// The panes of the last run by their identity then, as the panes they are now.
-    private func panesNow(of history: StudioWindowHistory) -> [UUID: UUID] {
+    private func panesNow(of history: StudioWindowHistory) -> [UUID: UUID] { panesNow(of: history.panes) }
+
+    func panesNow(of then: [UUID]) -> [UUID: UUID] {
         let now = centerTabGroups.groups.map(\.id)
-        guard now.count == history.panes.count else { return [:] }
-        return Dictionary(zip(history.panes, now), uniquingKeysWith: { first, _ in first })
+        guard now.count == then.count else { return [:] }
+        return Dictionary(zip(then, now), uniquingKeysWith: { first, _ in first })
     }
 
     init(id: UUID = UUID(), snapshot: Snapshot? = nil) {
@@ -2226,6 +2322,13 @@ struct StudioWindowPlace: Equatable {
     var spaceVisitID = UUID()
     var readerVisit: StudioWindowState.ReaderVisit?
     var readerBackVisits: [StudioWindowState.ReaderVisit] = []
+    /// The tab in front of each place that had several.
+    var frontTabs: [StudioPageTabs.Front] = []
+
+    /// The tab of `tabs` in front then: with one tab only, its first.
+    func frontTab(of tabs: StudioPageTabs) -> UUID {
+        frontTabs.first { $0.key == tabs.key }?.id ?? tabs.originID
+    }
 
     /// What makes two places two to the learner: which panes are in front
     /// and what they show. A fold, a pin or what waits behind another pane
@@ -2334,6 +2437,7 @@ struct StudioWindowHistory: Codable, Equatable {
         var spaceVisitID: UUID
         var readerVisit: Int?
         var readerBackVisits: [Int]
+        var frontTabs: [StudioPageTabs.Front]?
     }
 
     /// Every stay in the Reader named below, once.
@@ -2379,6 +2483,10 @@ struct StudioWindowContent: Codable, Equatable {
     /// Where ‹ and › lead, in the window, its Reader and its Canvas.
     var history: StudioWindowHistory? = nil
     var canvasHistory: CanvasHistory? = nil
+    /// The places with several tabs, and the panes of then, in order.
+    var pageTabs: [StudioPageTabs]? = nil
+    var panes: [UUID]? = nil
+    var spaceBehind: StudioSpaceBehind? = nil
 
     struct CanvasHistory: Codable, Equatable {
         var stack: [String]

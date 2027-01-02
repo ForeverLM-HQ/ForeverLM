@@ -93,6 +93,8 @@ extension StudioViewModel {
         let destination = destinationWindowState ?? activeWindowState
         var layout = destination.centerTabGroups
         guard let index = layout.index(holding: tab, preferring: groupID, openOnly: true) else { return }
+        // One of several tabs of the place: that page alone.
+        if closeFrontPageTab(of: tab, in: layout.groups[index].id, of: destination) { return }
         guard layout.groups[index].closeTab(tab) else {
             dismissCenterSurface(tab, fromGroup: layout.groups[index].id, in: destination)
             return
@@ -235,7 +237,10 @@ extension StudioViewModel {
             session.besideSourceID = nil
             return
         }
-        if destination.centerTabGroups.groups.count > 1 {
+        let groups = destination.centerTabGroups.groups
+        if let index = destination.centerTabGroups.index(holding: tab, preferring: groupID, openOnly: true),
+           closeFrontPageTab(of: tab, in: groups[index].id, of: destination) { return }
+        if groups.count > 1 {
             closeCenterPane(containing: tab, fromGroup: groupID, in: destination)
         } else if tab == .chat, leaveWalkthroughForNewChat(in: destination) {
             // The walk was the chat's content; the pane stays on Chat.
@@ -290,6 +295,8 @@ extension StudioViewModel {
         let sourceID = layout.groups[source].id
         var destination = max(0, min(firstPaneTarget(tab, groupIndex), layout.groups.count - 1))
         var insertAt = position
+        if source != destination,
+           peelPageTab(of: tab, from: sourceID, toPaneAt: destination, position: position, in: window) { return }
         if source == destination {
             let open = layout.groups[source].openTabs
             if let current = open.firstIndex(of: tab), current < insertAt { insertAt -= 1 }
@@ -382,6 +389,7 @@ extension StudioViewModel {
         let sourceID = window.centerTabGroups.groups[source].id
         // The Space and Courses stay in the first pane (`firstPaneOnlyPlaces`).
         if towardRight, tab.standsInFirstPaneOnly { return }
+        if peelPageTab(of: tab, from: sourceID, toNewPaneAt: source + (towardRight ? 1 : 0), in: window) { return }
         if window.centerTabGroups.groups[source].openTabs == [tab] {
             moveCenterGroup(containing: tab, fromGroup: sourceID, by: towardRight ? 1 : -1, in: window)
         } else {
@@ -561,6 +569,16 @@ extension StudioViewModel {
         var own = tab
         if case .space? = contents { own = .artifacts }
         let place = destination.centerTabGroups.arrivingPlace(for: own)
+        // Open there already: what it shows keeps its tab.
+        if contents != nil {
+            let groups = destination.centerTabGroups.groups
+            let landing: UUID? = switch arrival {
+            case .strip(let group, _): groups.isEmpty ? nil : groups[max(0, min(group, groups.count - 1))].id
+            case .edge(let leading): destination.centerTabGroups.canCreateDraggedGroup ? nil : (leading ? groups.first : groups.last)?.id
+            }
+            let standing = groups.first { $0.openTabs.contains(place) && (!place.canStandInSeveralPanes || $0.id == landing) }
+            if let standing { destination.addPageTab(to: place, in: standing.id) }
+        }
         guard let paneID = receiveCenterTab(place, arriving: arrival, in: destination) else { return nil }
         closeCenterTab(tab, fromGroup: originGroupID, in: origin)
         if let contents { show(contents, as: place, inPane: paneID, of: destination) }
@@ -636,7 +654,7 @@ extension StudioViewModel {
             )
         case .space(let key, let slide):
             if let slide { window.deckSlideAsk = slide }
-            if window.spaceDestinationKey != key { window.spaceDestinationKey = key }
+            window.returnToSpace(key, visitID: UUID())
         case .course(let id):
             if window.coursePageID != id { window.coursePageID = id }
         case .plugins(let location):
@@ -734,6 +752,7 @@ extension StudioViewModel {
         let isPaneOfItsOwn = layout.groups[source].openTabs == [tab]
         let sourceID = layout.groups[source].id
         var paneID = sourceID
+        if peelPageTab(of: tab, from: sourceID, toNewPaneAt: edge, in: destination) { return }
 
         if isPaneOfItsOwn, layout.groups.count > 1 || layout.groups[source].tabs == [tab] {
             let group = layout.groups.remove(at: source)

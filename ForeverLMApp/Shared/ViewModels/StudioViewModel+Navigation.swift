@@ -274,10 +274,9 @@ extension StudioViewModel {
     /// one tab back: a talk's slides stay open on the slide the paper was
     /// clicked on.
     func openLinkedSourceInNewTab(_ sourceID: String, inPane paneID: UUID?, in window: StudioWindowState) async {
-        // A review draws no tabs, and a side reader is its pane's only one:
-        // there the source opens in the window's Reader.
+        // A review draws no tabs: there the source opens in the window's Reader.
         let pane = window.centerTabGroups.groups.first { $0.id == paneID }
-        guard window.memoryReviewFocus == nil, pane?.activeTab != .secondaryReader else {
+        guard window.memoryReviewFocus == nil else {
             await openLinkedSourceInReader(sourceID, beside: pane?.activeTab ?? .library)
             return
         }
@@ -301,37 +300,29 @@ extension StudioViewModel {
             return
         }
         guard let article = await linkedSource(sourceID) else { return }
-        showCitedSourceTab(article.id, inPane: paneID, in: window)
+        showInNewReaderTab(article.id, inPane: paneID, in: window)
         await loadContentOnOpen(of: article.id)
     }
 
-    /// The tab for `openCitedSourceInNewTab`. A pane holds one side reader, so
-    /// when that is what is being read, the tab opens in another pane, or in a
-    /// new one at the trailing edge.
-    func showCitedSourceTab(_ articleID: String, inPane paneID: UUID?, in window: StudioWindowState) {
-        let groups = window.centerTabGroups.groups
-        guard groups.first(where: { $0.id == paneID })?.activeTab == .secondaryReader else {
-            showInNewReaderTab(articleID, inPane: paneID, in: window)
-            return
-        }
-        if let other = groups.first(where: { !$0.openTabs.contains(.secondaryReader) }) {
-            showInNewReaderTab(articleID, inPane: other.id, in: window)
-        } else if let shown = receiveCenterTab(.secondaryReader, arriving: .edge(leading: false), in: window) {
-            window.sideReaderSources[shown] = articleID
-        }
-    }
-
-    /// The pane's side reader, right after the tab in front, on `articleID`.
+    /// A side reader in the pane, right after the tab in front, on `articleID`:
+    /// another tab beside the ones it has (`StudioPageTabs`).
     /// Without a pane (the Reader in its own window) it goes where the
     /// window's Reader stands.
     func showInNewReaderTab(_ articleID: String, inPane paneID: UUID?, in window: StudioWindowState) {
         let groups = window.centerTabGroups.groups
         guard let index = groups.firstIndex(where: { $0.id == paneID })
             ?? groups.firstIndex(where: { $0.tabs.contains(.reader) }) else { return }
+        if groups[index].openTabs.contains(.secondaryReader) {
+            window.addPageTab(to: .secondaryReader, in: groups[index].id)
+            window.resumeSideReader(inPane: groups[index].id, source: articleID, back: [])
+            window.focusedGroupID = groups[index].id
+            activateCenterTab(.secondaryReader, in: window)
+            return
+        }
         let open = groups[index].openTabs.filter { $0 != .secondaryReader }
         let position = open.firstIndex(of: groups[index].activeTab).map { $0 + 1 } ?? open.count
         guard let shown = receiveCenterTab(.secondaryReader, arriving: .strip(group: index, position: position), in: window) else { return }
-        window.sideReaderSources[shown] = articleID
+        window.resumeSideReader(inPane: shown, source: articleID, back: [])
     }
 
     /// A link's `figure=`: the figure outlined in the Reader that just opened
