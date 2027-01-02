@@ -201,53 +201,37 @@ extension StudioSidebar {
             OtherWindowSourceMenuItem(chapter)
             Divider()
         }
-        if assistantIntegrationsEnabled {
-            // Add all items in this group to MCP context
-            Button {
-                vm.addSourcesToContext(vm.sourceIDsForGroupInOrder(groupName))
-            } label: {
-                Label("Add All to MCP Context", systemImage: "sparkles")
-            }
-        }
-
-        // Show all review sessions linked to any item in this group
-        let groupItemIds = vm.sourceIdsForGroup(groupName)
-        // Counted without a Set per session: this menu is built with each
-        // group row, and the Sets were a third of those rows' cost in a
-        // stalled second (2026-12-15).
-        let groupSessionCount = vm.reviewSessionLinks.reduce(0) { count, link in
-            link.sourceIDs.contains(where: groupItemIds.contains) ? count + 1 : count
-        }
-        Button {
-            vm.showReviewSessionsForGroup(groupName)
-        } label: {
-            Label(groupSessionCount > 0 ? "Show Review Sessions (\(groupSessionCount))" : "Show Review Sessions",
-                  systemImage: "brain.head.profile")
-        }
-        Button {
-            Task { await vm.scheduleGroup(groupName) }
-        } label: {
-            Label("Add Group to Schedule", systemImage: "calendar")
-        }
-        Divider()
-
+        // The order of a source's own menu (`articleContextMenu`): where it
+        // goes, what is done with it, its details, More, Remove.
         if sidebar.sidebarTab == .videos {
+            Button {
+                Task { await vm.scheduleGroup(groupName) }
+            } label: {
+                Label("Add Group to Schedule", systemImage: "calendar")
+            }
             Button {
                 Task { await vm.refreshVideoPlaylist(groupName: groupName) }
             } label: {
                 Label("Refresh Playlist", systemImage: "arrow.clockwise")
             }
             .disabled(vm.refreshingVideoPlaylistIDs.contains(groupName))
+            Divider()
             Button {
                 alertText = vm.videoPlaylistDisplayName(groupName)
                 activeAlert = .renameVideoPlaylist(groupName)
             } label: {
                 Label("Rename", systemImage: "pencil")
             }
-            Button {
-                Task { await vm.setVideoPlaylistHidden(groupName, hidden: true) }
+            Menu {
+                groupSharedMoreMenuItems(groupName)
+                Divider()
+                Button {
+                    Task { await vm.setVideoPlaylistHidden(groupName, hidden: true) }
+                } label: {
+                    Label("Hide Playlist", systemImage: "eye.slash")
+                }
             } label: {
-                Label("Hide Playlist", systemImage: "eye.slash")
+                Label("More", systemImage: "ellipsis.circle")
             }
             Divider()
             Button(role: .destructive) {
@@ -256,6 +240,11 @@ extension StudioSidebar {
                 Label("Remove Playlist", systemImage: "trash")
             }
         } else if sidebar.sidebarTab == .meetings {
+            Button {
+                Task { await vm.scheduleGroup(groupName) }
+            } label: {
+                Label("Add Group to Schedule", systemImage: "calendar")
+            }
             // Recordings whose transcript has never been made. Opening
             // each recording in the reader and waiting there is a poor fit for
             // a folder of forty, so the group starts them all.
@@ -274,60 +263,66 @@ extension StudioSidebar {
                 }
                 .disabled(isTranscribingGroup)
                 .help("Transcribe every recording in this folder that has no transcript yet")
-                Divider()
             }
+            Divider()
             Button {
                 alertText = vm.meetingDisplayName(groupName)
                 activeAlert = .renameMeeting(groupName)
             } label: {
                 Label("Rename", systemImage: "pencil")
             }
-            let mergeTargets = vm.visibleMeetingGroupNames.filter { $0 != groupName }
-            if !mergeTargets.isEmpty {
-                Menu {
-                    ForEach(mergeTargets, id: \.self) { target in
-                        Button(vm.meetingDisplayName(target)) {
-                            activeAlert = .mergeMeeting(source: groupName, target: target)
-                        }
-                    }
-                } label: {
-                    Label("Merge Into", systemImage: "arrow.triangle.merge")
-                }
-            }
-            // One sitting, one session: a standup a free Zoom account cut in
-            // two arrives as two sessions of one day. New pairs fold as they
-            // land; this folds the ones already there.
-            let sameDaySurplus = vm.sameDayMeetingSessionSurplus(for: groupName)
-            if sameDaySurplus > 0 {
-                Button {
-                    activeAlert = .mergeSameDayMeetingSessions(groupName)
-                } label: {
-                    Label("Merge Same-Day Sessions (\(sameDaySurplus))", systemImage: "arrow.triangle.merge")
-                }
-                .help("Fold the sessions that share a day into one session per day")
-            }
             Button {
                 meetingScheduleTarget = MeetingScheduleTarget(groupName: groupName)
             } label: {
                 Label(vm.meetingMetadata[groupName]?.schedule == nil ? "Schedule…" : "Edit Schedule…", systemImage: "clock")
             }
-            Button {
-                alertText = vm.meetingFolderImageURL(groupName) ?? ""
-                activeAlert = .editMeetingFolderImage(groupName)
-            } label: {
-                Label("Set Folder Image…", systemImage: "photo")
-            }
-            if vm.meetingFolderImageURL(groupName) != nil {
-                Button {
-                    vm.setMeetingFolderImageURL(nil, for: groupName)
-                } label: {
-                    Label("Use Default Image", systemImage: "arrow.uturn.backward")
+            Menu {
+                let mergeTargets = vm.visibleMeetingGroupNames.filter { $0 != groupName }
+                if !mergeTargets.isEmpty {
+                    Menu {
+                        ForEach(mergeTargets, id: \.self) { target in
+                            Button(vm.meetingDisplayName(target)) {
+                                activeAlert = .mergeMeeting(source: groupName, target: target)
+                            }
+                        }
+                    } label: {
+                        Label("Merge Into", systemImage: "arrow.triangle.merge")
+                    }
                 }
-            }
-            Button {
-                Task { await vm.setMeetingHidden(groupName, hidden: true) }
+                // One sitting, one session: a standup a free Zoom account cut in
+                // two arrives as two sessions of one day. New pairs fold as they
+                // land; this folds the ones already there.
+                let sameDaySurplus = vm.sameDayMeetingSessionSurplus(for: groupName)
+                if sameDaySurplus > 0 {
+                    Button {
+                        activeAlert = .mergeSameDayMeetingSessions(groupName)
+                    } label: {
+                        Label("Merge Same-Day Sessions (\(sameDaySurplus))", systemImage: "arrow.triangle.merge")
+                    }
+                    .help("Fold the sessions that share a day into one session per day")
+                }
+                Button {
+                    alertText = vm.meetingFolderImageURL(groupName) ?? ""
+                    activeAlert = .editMeetingFolderImage(groupName)
+                } label: {
+                    Label("Set Folder Image…", systemImage: "photo")
+                }
+                if vm.meetingFolderImageURL(groupName) != nil {
+                    Button {
+                        vm.setMeetingFolderImageURL(nil, for: groupName)
+                    } label: {
+                        Label("Use Default Image", systemImage: "arrow.uturn.backward")
+                    }
+                }
+                groupSharedMoreMenuItems(groupName)
+                Divider()
+                Button {
+                    Task { await vm.setMeetingHidden(groupName, hidden: true) }
+                } label: {
+                    Label("Hide Meeting Group", systemImage: "eye.slash")
+                }
             } label: {
-                Label("Hide Meeting Group", systemImage: "eye.slash")
+                Label("More", systemImage: "ellipsis.circle")
             }
             Divider()
             Button(role: .destructive) {
@@ -336,25 +331,22 @@ extension StudioSidebar {
                 Label("Delete Meeting Group", systemImage: "trash")
             }
         } else {
-            // Cached-only: this menu is built with the group row, and the
-            // uncached lookup enumerates an iCloud-backed book directory.
-            if let epubURL = vm.cachedOriginalEPUBURL(forBookGroup: groupName) {
+            Menu {
                 Button {
-                    if assistantIntegrationsEnabled {
-                        vm.addSourcesToContext(vm.sourceIDsForGroupInOrder(groupName))
+                    Task { await vm.scheduleGroup(groupName) }
+                } label: {
+                    Label("Schedule", systemImage: "calendar")
+                }
+                // The Board is the learner's own, so a team's library has no list to add to.
+                if vm.activeTeamID == nil {
+                    Button {
+                        Task { await vm.addBookToWantToRead(groupName) }
+                    } label: {
+                        Label("Want to Read", systemImage: "bookmark")
                     }
-                    openEPUBInAppleBooks(epubURL)
-                } label: {
-                    Label("Open EPUB in Apple Books", systemImage: "book.pages")
                 }
-            }
-            // The Board is the learner's own, so a team's library has no list to add to.
-            if vm.activeTeamID == nil {
-                Button {
-                    Task { await vm.addBookToWantToRead(groupName) }
-                } label: {
-                    Label("Add to Want to Read", systemImage: "bookmark")
-                }
+            } label: {
+                Label("Add to…", systemImage: "folder.badge.plus")
             }
             // The row's play button, which shows under the pointer.
             Button {
@@ -369,80 +361,131 @@ extension StudioSidebar {
             // chapter was the only route, and a forty-chapter book made
             // that forty clicks and forty price dialogs.
             GenerateAudiobookMenuItem(groupName: groupName)
-            // A book's walkthrough is one a chapter (product owner, 2026-09-19:
-            // "books (or chapters thereof)"): this writes the chapters that
-            // have none, one after another, steps only — one writing call a
-            // chapter, no animations — so a forty-chapter book is one click
-            // and a bounded bill. A chapter's own Write Walkthrough draws them.
-            let walkthroughRemaining = walkthroughCoordinator.batchRemaining(forGroup: groupName)
-            Button {
-                let chapters = vm.bookChapterArticlesInOrder(for: groupName)
-                Task { await walkthroughCoordinator.generateMissing(for: chapters, group: groupName, in: vm) }
-            } label: {
-                Label(
-                    walkthroughRemaining > 0
-                        ? "Writing Walkthroughs… (\(walkthroughRemaining) left)"
-                        : "Write Walkthroughs for All Chapters",
-                    systemImage: "figure.walk.motion"
-                )
-            }
-            .disabled(walkthroughRemaining > 0)
-            .help("Write a step-by-step walkthrough for every chapter that does not have one yet; steps only, no animations")
             Divider()
-            Button {
-                Task { await vm.setBookHidden(groupName, hidden: true) }
+            Menu {
+                Button {
+                    alertText = vm.bookDisplayName(groupName)
+                    activeAlert = .renameBook(groupName)
+                } label: {
+                    Label("Rename", systemImage: "pencil")
+                }
+                Button {
+                    alertText = vm.bookDisplayAuthor(groupName) ?? ""
+                    activeAlert = .editBookAuthor(groupName)
+                } label: {
+                    Label(vm.bookDisplayAuthor(groupName) != nil ? "Edit Author" : "Add Author", systemImage: "person")
+                }
+                Button {
+                    alertText = vm.bookDisplaySubtitle(groupName) ?? ""
+                    activeAlert = .editBookSubtitle(groupName)
+                } label: {
+                    Label(vm.bookDisplaySubtitle(groupName) != nil ? "Edit Subtitle" : "Add Subtitle", systemImage: "text.quote")
+                }
+                Button {
+                    alertText = vm.bookDisplayEdition(groupName) ?? ""
+                    activeAlert = .editBookEdition(groupName)
+                } label: {
+                    Label(vm.bookDisplayEdition(groupName) != nil ? "Edit Edition" : "Add Edition", systemImage: "books.vertical")
+                }
+                Button {
+                    alertText = vm.bookDisplayKind(groupName) ?? ""
+                    activeAlert = .editBookKind(groupName)
+                } label: {
+                    Label(vm.bookDisplayKind(groupName) != nil ? "Edit Category" : "Set Category", systemImage: "tag")
+                }
             } label: {
-                Label("Hide Book", systemImage: "eye.slash")
+                Label("Edit Details", systemImage: "pencil")
             }
-            Button {
-                alertText = vm.bookDisplayName(groupName)
-                activeAlert = .renameBook(groupName)
+            Menu {
+                // A book's walkthrough is one a chapter (product owner, 2026-09-19:
+                // "books (or chapters thereof)"): this writes the chapters that
+                // have none, one after another, steps only — one writing call a
+                // chapter, no animations — so a forty-chapter book is one click
+                // and a bounded bill. A chapter's own Write Walkthrough draws them.
+                let walkthroughRemaining = walkthroughCoordinator.batchRemaining(forGroup: groupName)
+                Button {
+                    let chapters = vm.bookChapterArticlesInOrder(for: groupName)
+                    Task { await walkthroughCoordinator.generateMissing(for: chapters, group: groupName, in: vm) }
+                } label: {
+                    Label(
+                        walkthroughRemaining > 0
+                            ? "Writing Walkthroughs… (\(walkthroughRemaining) left)"
+                            : "Write Walkthroughs for All Chapters",
+                        systemImage: "figure.walk.motion"
+                    )
+                }
+                .disabled(walkthroughRemaining > 0)
+                .help("Write a step-by-step walkthrough for every chapter that does not have one yet; steps only, no animations")
+                // Cached-only: this menu is built with the group row, and the
+                // uncached lookup enumerates an iCloud-backed book directory.
+                if let epubURL = vm.cachedOriginalEPUBURL(forBookGroup: groupName) {
+                    Button {
+                        if assistantIntegrationsEnabled {
+                            vm.addSourcesToContext(vm.sourceIDsForGroupInOrder(groupName))
+                        }
+                        openEPUBInAppleBooks(epubURL)
+                    } label: {
+                        Label("Open EPUB in Apple Books", systemImage: "book.pages")
+                    }
+                }
+                groupSharedMoreMenuItems(groupName)
+                Divider()
+                Button {
+                    chapterManagerTarget = ManageChaptersTarget(groupName: groupName)
+                } label: {
+                    Label("Manage Chapters…", systemImage: "list.bullet.rectangle")
+                }
+                // A book is the same book only when it is the same file, so a
+                // fresh copy of a damaged book, or the book on a Mac its file
+                // never reached, becomes this book's file only when asked for here.
+                Button {
+                    Task { await replaceBookFile(groupName) }
+                } label: {
+                    Label("Replace Book File…", systemImage: "doc.badge.arrow.up")
+                }
+                .help("Use another copy of this book's file; its chapters are found again in it")
+                Divider()
+                Button {
+                    Task { await vm.setBookHidden(groupName, hidden: true) }
+                } label: {
+                    Label("Hide Book", systemImage: "eye.slash")
+                }
             } label: {
-                Label("Rename", systemImage: "pencil")
-            }
-            Button {
-                alertText = vm.bookDisplayAuthor(groupName) ?? ""
-                activeAlert = .editBookAuthor(groupName)
-            } label: {
-                Label(vm.bookDisplayAuthor(groupName) != nil ? "Edit Author" : "Add Author", systemImage: "person")
-            }
-            Button {
-                alertText = vm.bookDisplaySubtitle(groupName) ?? ""
-                activeAlert = .editBookSubtitle(groupName)
-            } label: {
-                Label(vm.bookDisplaySubtitle(groupName) != nil ? "Edit Subtitle" : "Add Subtitle", systemImage: "text.quote")
-            }
-            Button {
-                alertText = vm.bookDisplayEdition(groupName) ?? ""
-                activeAlert = .editBookEdition(groupName)
-            } label: {
-                Label(vm.bookDisplayEdition(groupName) != nil ? "Edit Edition" : "Add Edition", systemImage: "books.vertical")
-            }
-            Button {
-                alertText = vm.bookDisplayKind(groupName) ?? ""
-                activeAlert = .editBookKind(groupName)
-            } label: {
-                Label(vm.bookDisplayKind(groupName) != nil ? "Edit Category" : "Set Category", systemImage: "tag")
+                Label("More", systemImage: "ellipsis.circle")
             }
             Divider()
-            Button {
-                chapterManagerTarget = ManageChaptersTarget(groupName: groupName)
-            } label: {
-                Label("Manage Chapters…", systemImage: "list.bullet.rectangle")
-            }
-            // A book is the same book only when it is the same file, so a
-            // fresh copy of a damaged book, or the book on a Mac its file
-            // never reached, becomes this book's file only when asked for here.
-            Button {
-                Task { await replaceBookFile(groupName) }
-            } label: {
-                Label("Replace Book File…", systemImage: "doc.badge.arrow.up")
-            }
-            .help("Use another copy of this book's file; its chapters are found again in it")
             Button(role: .destructive) {
                 activeAlert = .deleteBook(groupName)
             } label: {
                 Label("Remove Book", systemImage: "trash")
+            }
+        }
+    }
+
+    /// What every group's More has: its review sessions and, with assistants
+    /// on, Add All to MCP Context.
+    @ViewBuilder
+    private func groupSharedMoreMenuItems(_ groupName: String) -> some View {
+        // Show all review sessions linked to any item in this group
+        let groupItemIds = vm.sourceIdsForGroup(groupName)
+        // Counted without a Set per session: this menu is built with each
+        // group row, and the Sets were a third of those rows' cost in a
+        // stalled second (2026-12-15).
+        let groupSessionCount = vm.reviewSessionLinks.reduce(0) { count, link in
+            link.sourceIDs.contains(where: groupItemIds.contains) ? count + 1 : count
+        }
+        Button {
+            vm.showReviewSessionsForGroup(groupName)
+        } label: {
+            Label(groupSessionCount > 0 ? "Show Review Sessions (\(groupSessionCount))" : "Show Review Sessions",
+                  systemImage: "brain.head.profile")
+        }
+        if assistantIntegrationsEnabled {
+            // Add all items in this group to MCP context
+            Button {
+                vm.addSourcesToContext(vm.sourceIDsForGroupInOrder(groupName))
+            } label: {
+                Label("Add All to MCP Context", systemImage: "sparkles")
             }
         }
     }

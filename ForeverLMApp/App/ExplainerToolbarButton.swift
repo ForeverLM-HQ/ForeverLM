@@ -119,9 +119,13 @@ struct LinkedInMenuItems: View {
     let article: StudioArticle
     /// The window the artifact opens in; nil means the key window.
     var windowState: StudioWindowState? = nil
+    /// The links, when the host already looked them up (`SourceMoreMenu`).
+    var knownLinks: [StorageService.SourceArtifactLink]? = nil
 
     @Environment(StudioViewModel.self) private var vm
-    @State private var links: [StorageService.SourceArtifactLink] = []
+    @State private var lookedUpLinks: [StorageService.SourceArtifactLink] = []
+
+    private var links: [StorageService.SourceArtifactLink] { knownLinks ?? lookedUpLinks }
 
     var body: some View {
         Group {
@@ -140,7 +144,8 @@ struct LinkedInMenuItems: View {
             }
         }
         .task(id: article.id) {
-            links = await vm.linkedArtifacts(forSource: article.id)
+            guard knownLinks == nil else { return }
+            lookedUpLinks = await vm.linkedArtifacts(forSource: article.id)
         }
     }
 

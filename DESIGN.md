@@ -22,6 +22,10 @@ Rules for what the learner sees, on every client (Mac, iPhone, web). The general
 - **The learner says what got done; the app asks once** (`DayTrack`). When a block of their own ends, one notification and one card under the bell ask, with Done and Move. Nothing is marked done or moved without a click, and meetings and recurring events are not asked about. Why: the app sees only what happens in it, and a wrong "you are behind" is worse than a question.
 - **A review can be done where the learner likes** (`ReviewPlace`): ForeverLM, Claude or ChatGPT, chosen in a small menu beside the button that starts it, one choice for every review. The other apps open on a click, with the prompt filled in and not sent, and results come back through the ForeverLM tools. Why: the same review should count the same wherever it is done.
 
+## Menus
+
+- **A source's right-click menu is short,** about a dozen items, in one order for every kind of source: open it, put it somewhere or make its audio, mark it read or plan it, Edit Details…, More, Remove…. A book, a playlist and a meeting group follow it too. What a kind lacks is left out, and what a source needs before it can be used (a paper's PDF, a recording's transcript) is at the top only while it is missing. Everything else, and every new item unless it is used daily, goes in More (`StudioSidebar.articleContextMenu`, `groupContextMenuItems`). No two items do nearly the same thing. Why: "too many options here" (product owner, 2027-01-02).
+
 ## A sent message looks sent
 
 - **A message sent in Chat is in the conversation from that moment,** as an ordinary bubble, also while a reply is being written: no "Queued" label, no line of its own above the composer, no buttons to send it again. The chat reads it at its next step. Why: follow-ups should "just go through", not sit "in this pending state" (product owner, 2026-12-30).
