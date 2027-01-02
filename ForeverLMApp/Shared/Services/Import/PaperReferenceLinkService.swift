@@ -28,6 +28,10 @@ struct PaperReferenceCatalogs: Sendable {
     /// abstracts, so a whole entry, authors and pages and all, finds nothing), asked only when
     /// Crossref held no accepted record.
     var openAlexCandidates: @Sendable (String) async -> ReferenceCatalogAnswer<[SlideCitationService.ResolvedPaper]>
+    /// PubMed's citation matcher for the journal, year, volume, page and author the entry
+    /// prints, asked when Crossref and OpenAlex held no accepted record. A record with no DOI
+    /// links to its PubMed page.
+    var pubmedCitation: @Sendable (String) async -> ReferenceCatalogAnswer<[SlideCitationService.ResolvedPaper]> = { _ in .answered([]) }
     /// The reference list the publisher deposited with Crossref for a paper's own DOI, asked only
     /// when the PDF's list can't be read; empty when it deposited none.
     var depositedReferences: @Sendable (String) async -> ReferenceCatalogAnswer<[DepositedReference]> = { _ in .answered([]) }
@@ -37,6 +41,7 @@ struct PaperReferenceCatalogs: Sendable {
         crossrefCandidates: { await ReferenceCatalogClient.crossrefCandidates(forEntry: $0) },
         crossrefTitleCandidates: { await ReferenceCatalogClient.crossrefTitleCandidates(forTitle: $0) },
         openAlexCandidates: { await ReferenceCatalogClient.openAlexCandidates(forEntry: $0) },
+        pubmedCitation: { await ReferenceCatalogClient.pubmedCitation(forEntry: $0) },
         depositedReferences: { await ReferenceCatalogClient.depositedReferences(forDOI: $0) }
     )
 }
@@ -62,6 +67,9 @@ enum ReferenceCatalogClient {
         }
     }
     private static let openAlexPacer = Pacer()
+    /// NCBI asks for no more than three requests a second without a key.
+    private static let pubmedInterval: TimeInterval = 0.35
+    private static let pubmedPacer = Pacer()
 
     static func record(forDOI doi: String) async -> ReferenceCatalogAnswer<SlideCitationService.ResolvedPaper?> {
         switch await work(forDOI: doi) {
@@ -168,6 +176,105 @@ enum ReferenceCatalogClient {
         }
     }
 
+    /// PubMed's citation matcher, then the record it named. An entry that does not print the
+    /// journal, year, volume, page and first author is answered with nothing: the matcher
+    /// cannot be asked. A matcher or PubMed that does not answer is unavailable, never "no match".
+    static func pubmedCitation(forEntry text: String) async -> ReferenceCatalogAnswer<[SlideCitationService.ResolvedPaper]> {
+        guard let citation = PaperReferenceIdentity.pubmedCitation(in: text) else { return .answered([]) }
+        await pubmedPacer.wait(interval: pubmedInterval)
+        let bdata = [citation.journal, citation.year, citation.volume, citation.page, citation.author, "ref"]
+            .joined(separator: "|") + "|"
+        guard var components = URLComponents(string: "https://eutils.ncbi.nlm.nih.gov/entrez/eutils/ecitmatch.cgi") else {
+            return .answered([])
+        }
+        components.queryItems = [
+            URLQueryItem(name: "db", value: "pubmed"),
+            URLQueryItem(name: "rettype", value: "xml"),
+            URLQueryItem(name: "bdata", value: bdata),
+            URLQueryItem(name: "tool", value: "ForeverLM"),
+            URLQueryItem(name: "email", value: "support@foreverlm.com"),
+        ]
+        guard let url = components.url else { return .answered([]) }
+        switch await fetch(url) {
+        case .failure(let reason):
+            return .unavailable(reason)
+        case .success(let status, let data):
+            guard (200...299).contains(status) else { return .unavailable("PubMed answered HTTP \(status)") }
+            guard let body = String(data: data, encoding: .utf8) else {
+                return .unavailable("PubMed answered with something that is not a citation match")
+            }
+            guard let pmid = parseECitMatch(body) else { return .answered([]) }
+            return await pubmedRecord(pmid: pmid)
+        }
+    }
+
+    /// The PubMed id an ecitmatch answer names, or nil when it found none.
+    static func parseECitMatch(_ body: String) -> String? {
+        for line in body.split(whereSeparator: \.isNewline) {
+            let parts = line.split(separator: "|", omittingEmptySubsequences: false).map(String.init)
+            guard let last = parts.last?.trimmingCharacters(in: .whitespacesAndNewlines),
+                  !last.isEmpty, last != "NOT_FOUND", last.allSatisfy(\.isNumber) else { continue }
+            return last
+        }
+        return nil
+    }
+
+    static func pubmedRecord(pmid: String) async -> ReferenceCatalogAnswer<[SlideCitationService.ResolvedPaper]> {
+        await pubmedPacer.wait(interval: pubmedInterval)
+        guard var components = URLComponents(string: "https://eutils.ncbi.nlm.nih.gov/entrez/eutils/esummary.fcgi") else {
+            return .answered([])
+        }
+        components.queryItems = [
+            URLQueryItem(name: "db", value: "pubmed"),
+            URLQueryItem(name: "id", value: pmid),
+            URLQueryItem(name: "retmode", value: "json"),
+            URLQueryItem(name: "tool", value: "ForeverLM"),
+            URLQueryItem(name: "email", value: "support@foreverlm.com"),
+        ]
+        guard let url = components.url else { return .answered([]) }
+        switch await fetch(url) {
+        case .failure(let reason):
+            return .unavailable(reason)
+        case .success(let status, let data):
+            guard (200...299).contains(status) else { return .unavailable("PubMed answered HTTP \(status)") }
+            guard let record = parsePubMedSummary(data, pmid: pmid) else {
+                return .unavailable("PubMed answered with something that is not a record")
+            }
+            return .answered([record])
+        }
+    }
+
+    /// A PubMed esummary record as a catalog record a reference entry can name.
+    static func parsePubMedSummary(_ data: Data, pmid: String) -> SlideCitationService.ResolvedPaper? {
+        guard let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let result = json["result"] as? [String: Any],
+              let item = result[pmid] as? [String: Any],
+              let title = item["title"] as? String, !title.isEmpty else { return nil }
+        let authors = (item["authors"] as? [[String: Any]])?
+            .compactMap { $0["name"] as? String }
+            .joined(separator: "; ")
+        let year = (item["pubdate"] as? String).flatMap { text -> String? in
+            let digits = text.prefix(4)
+            return digits.count == 4 && digits.allSatisfy(\.isNumber) ? String(digits) : nil
+        }
+        let pages = item["pages"] as? String
+        let firstPage = pages?.split(whereSeparator: { "-–—".contains($0) }).first.map(String.init)
+        let doi = (item["articleids"] as? [[String: Any]])?
+            .first { ($0["idtype"] as? String)?.lowercased() == "doi" }
+            .flatMap { $0["value"] as? String }
+            .flatMap(PaperReferenceIdentity.normalizedDOI)
+        return SlideCitationService.ResolvedPaper(
+            doi: doi ?? "",
+            title: title,
+            journal: PaperReferenceSummary.nonBlank(item["source"] as? String),
+            year: year,
+            authors: PaperReferenceSummary.nonBlank(authors),
+            volume: PaperReferenceSummary.nonBlank(item["volume"] as? String),
+            firstPage: PaperReferenceSummary.nonBlank(firstPage),
+            pubMedID: pmid
+        )
+    }
+
     /// An OpenAlex work as a record a reference entry can name: one with a DOI as
     /// `SlideCitationService.parseOpenAlexWork` reads it, else one PubMed indexes (an article
     /// from before DOIs, "Fed Proc" 1970), with its PubMed id and no DOI. Its venue is left out
@@ -235,7 +342,8 @@ enum ReferenceCatalogClient {
 /// A last step, on that same first list and the same switch, searches the web for an entry
 /// the catalogs still left without a link (product owner, 2027-01-02: a paper a Google search
 /// finds must get a link). The model returns only a DOI; Crossref confirms it, and the entry
-/// must print the record, so the model never supplies a link.
+/// must print the record, so the model never supplies a link. Each such entry stores that a
+/// web search is owed, so a failed search is asked again and a library re-read never starts one.
 ///
 /// Durable and resumable: the list is stored before any catalog is asked, each answer is stored
 /// as it comes, and a catalog that does not answer leaves its entries to be asked again at the
@@ -325,12 +433,13 @@ actor PaperReferenceLinkService {
         }
         let state = try await storage.paperReferenceReadState(sourceID: sourceID)
         let pdfPath = article.localFilePath.map { StorageService.relativeSourcePath($0) }
+        // A paper's first list: none was stored before this read. `entry_count` is not used:
+        // a save that queues a re-read used to zero it and start the paid steps on the library.
+        let hadNoList = try await storage.loadPaperReferences(sourceID: sourceID).isEmpty
 
         var readCount = 0
         // Crossref did not answer for the paper's list: asked again at the next drain.
         var listUnanswered = false
-        // A paper's first list: none was stored before this read.
-        let hadNoList = (state?.entryCount ?? 0) == 0
         let readByOlderParser = state.map {
             $0.parserVersion < PaperReferenceParser.rereadsListsBefore && ($0.authoredBy ?? "app") == "app"
         } ?? false
@@ -369,13 +478,16 @@ actor PaperReferenceLinkService {
         let unanswered = try await askCatalogs(sourceID: sourceID) + (listUnanswered ? 1 : 0)
         if hadNoList, readCount > 0 {
             await askModel(about: article)
-            await askWeb(about: article)
+            try await storage.markPaperReferenceWebSearchOwed(sourceID: sourceID)
         }
+        await askWeb(about: article)
+        let webOwed = try await storage.paperReferenceWebSearchOwedCount(sourceID: sourceID)
         try await storage.finishPaperReferenceRead(
             sourceID: sourceID,
             pdfPath: pdfPath,
             failure: unanswered == 0 ? nil : "\(unanswered) reference(s) were not answered by a catalog",
-            authoredBy: "app"
+            authoredBy: "app",
+            keepQueued: findDOI != nil && webOwed > 0
         )
         let stored = try await storage.loadPaperReferences(sourceID: sourceID)
         return Outcome(
@@ -516,10 +628,26 @@ actor PaperReferenceLinkService {
             guard !open.isEmpty, !Task.isCancelled else { break }
             guard let query = catalogQuery(for: citation) else { continue }
             if case .answered(let pool) = await catalogs.crossrefCandidates(query), take(pool) { continue }
-            if let title = PaperReferenceSummary.nonBlank(citation.title),
-               case .answered(let more) = await catalogs.openAlexCandidates(title) {
-                _ = take(more)
+            if let title = PaperReferenceSummary.nonBlank(citation.title) {
+                if case .answered(let byTitle) = await catalogs.crossrefTitleCandidates(title), take(byTitle) {
+                    continue
+                }
+                if case .answered(let more) = await catalogs.openAlexCandidates(title) {
+                    _ = take(more)
+                }
             }
+        }
+        for index in open.indices.reversed() {
+            guard !Task.isCancelled else { break }
+            guard case .answered(let pool) = await catalogs.pubmedCitation(open[index].text),
+                  let record = PaperReferenceCatalogMatch.accepted(entry: open[index].text, among: pool),
+                  opens(open[index].text, withFirstAuthorOf: record) else { continue }
+            var reference = open.remove(at: index)
+            let now = Date()
+            apply(record, to: &reference)
+            reference.catalogCheckedAt = now
+            reference.updatedAt = now
+            linked.append(reference)
         }
         return linked.sorted { $0.ordinal < $1.ordinal }
     }
@@ -527,26 +655,49 @@ actor PaperReferenceLinkService {
     /// The most web searches one paper's first list gets. Find Cited Papers uses the same cap.
     static let maximumWebLookups = 8
 
-    /// Searches the web for entries still without a link, confirms each DOI against Crossref,
-    /// and keeps it only when the entry prints the record. A failure costs only those links.
+    /// Searches the web for entries that still owe a search, confirms each DOI against Crossref
+    /// and the other records the catalogs hold for the entry, and keeps a link only when the
+    /// entry prints the record. A failure leaves that entry owed, so the next drain asks again.
+    /// At most `maximumWebLookups` searches a drain; the rest stay owed.
     private func askWeb(about article: StudioArticle) async {
         guard let findDOI else { return }
         do {
-            let unlinked = try await storage.loadPaperReferences(sourceID: article.id).filter(Self.needsModel)
-            guard !unlinked.isEmpty else { return }
+            let owed = try await storage.loadPaperReferences(sourceID: article.id)
+                .filter { $0.webSearchOwed && Self.needsModel($0) }
+            guard !owed.isEmpty else { return }
             var linked = 0
-            for reference in unlinked.prefix(Self.maximumWebLookups) {
+            for reference in owed.prefix(Self.maximumWebLookups) {
                 guard !Task.isCancelled else { return }
-                guard let raw = try await findDOI(article, reference.text),
-                      let record = await Self.confirmedWebRecord(doi: raw, entry: reference.text, catalogs: catalogs)
-                else { continue }
-                var updated = reference
-                let now = Date()
-                Self.apply(record, to: &updated)
-                updated.catalogCheckedAt = now
-                updated.updatedAt = now
-                try await storage.savePaperReference(updated)
-                linked += 1
+                do {
+                    guard let raw = try await findDOI(article, reference.text) else {
+                        var settled = reference
+                        settled.webSearchOwed = false
+                        settled.updatedAt = Date()
+                        try await storage.savePaperReference(settled)
+                        continue
+                    }
+                    switch await Self.confirmedWebRecord(doi: raw, entry: reference.text, catalogs: catalogs) {
+                    case .unavailable:
+                        continue
+                    case .answered(nil):
+                        var settled = reference
+                        settled.webSearchOwed = false
+                        settled.updatedAt = Date()
+                        try await storage.savePaperReference(settled)
+                    case .answered(let record?):
+                        var updated = reference
+                        let now = Date()
+                        Self.apply(record, to: &updated)
+                        updated.catalogCheckedAt = now
+                        updated.updatedAt = now
+                        try await storage.savePaperReference(updated)
+                        linked += 1
+                    }
+                } catch {
+                    referenceLinkLogger.error(
+                        "The web search for an entry of \(article.id, privacy: .public) failed: \(error.localizedDescription, privacy: .public)"
+                    )
+                }
             }
             if linked > 0 {
                 referenceLinkLogger.info(
@@ -560,17 +711,43 @@ actor PaperReferenceLinkService {
         }
     }
 
-    /// The Crossref record a web-search DOI names, when the entry prints it. Nil when the DOI
-    /// is not one, Crossref holds no record, or the entry does not print that record.
+    /// The catalog record a web-search DOI names, when the entry prints it and no other
+    /// accepted record names a different paper. A preprint DOI is refused when the published
+    /// version also fits. Unavailable when Crossref could not be asked.
     static func confirmedWebRecord(
         doi raw: String,
         entry: String,
         catalogs: PaperReferenceCatalogs
-    ) async -> SlideCitationService.ResolvedPaper? {
-        guard let doi = PaperReferenceIdentity.normalizedDOI(raw) else { return nil }
-        guard case .answered(let record) = await catalogs.recordForDOI(doi), let record else { return nil }
-        guard PaperReferenceCatalogMatch.accepts(record, entry: entry) else { return nil }
-        return record
+    ) async -> ReferenceCatalogAnswer<SlideCitationService.ResolvedPaper?> {
+        guard let doi = PaperReferenceIdentity.normalizedDOI(raw) else { return .answered(nil) }
+        let record: SlideCitationService.ResolvedPaper
+        switch await catalogs.recordForDOI(doi) {
+        case .unavailable(let reason):
+            return .unavailable(reason)
+        case .answered(let found):
+            guard let found else { return .answered(nil) }
+            record = found
+        }
+        guard PaperReferenceCatalogMatch.accepts(record, entry: entry) else { return .answered(nil) }
+        var pool = [record]
+        switch await catalogs.crossrefCandidates(PaperReferenceIdentity.searchText(of: entry)) {
+        case .unavailable(let reason):
+            return .unavailable(reason)
+        case .answered(let more):
+            pool += more
+        }
+        if let title = PaperReferenceSummary.printedTitle(in: entry) {
+            switch await catalogs.crossrefTitleCandidates(title) {
+            case .unavailable(let reason):
+                return .unavailable(reason)
+            case .answered(let more):
+                pool += more
+            }
+        }
+        guard let accepted = PaperReferenceCatalogMatch.accepted(entry: entry, among: pool) else {
+            return .answered(nil)
+        }
+        return .answered(accepted)
     }
 
     /// Whether the entry opens with the record's first author: the surname stands in its
@@ -645,8 +822,21 @@ actor PaperReferenceLinkService {
                     match = PaperReferenceCatalogMatch.accepted(entry: reference.text, among: more)
                 }
             }
-            if match == nil, case .answered(let more) = await catalogs.openAlexCandidates(Self.openAlexSearchText(of: reference.text)) {
-                match = PaperReferenceCatalogMatch.accepted(entry: reference.text, among: more)
+            if match == nil {
+                switch await catalogs.openAlexCandidates(Self.openAlexSearchText(of: reference.text)) {
+                case .unavailable:
+                    return (reference, false)
+                case .answered(let more):
+                    match = PaperReferenceCatalogMatch.accepted(entry: reference.text, among: more)
+                }
+            }
+            if match == nil {
+                switch await catalogs.pubmedCitation(reference.text) {
+                case .unavailable:
+                    return (reference, false)
+                case .answered(let more):
+                    match = PaperReferenceCatalogMatch.accepted(entry: reference.text, among: more)
+                }
             }
             if let match { apply(match, to: &reference) }
             reference.catalogCheckedAt = now
@@ -671,6 +861,7 @@ actor PaperReferenceLinkService {
             reference.url = PaperReferenceIdentity.url(forDOI: doi)
         }
         reference.origin = .catalog
+        reference.webSearchOwed = false
         fillMetadata(of: &reference, from: record)
     }
 
@@ -710,6 +901,9 @@ actor PaperReferenceLinkService {
         // A paper read by an older parser version is read again by this one.
         do {
             try await storage.requeueOlderPaperReferenceReads()
+            if findDOI != nil {
+                try await storage.requeuePaperReferenceWebSearches()
+            }
         } catch {
             referenceLinkLogger.error("Could not queue empty reference reads again: \(error.localizedDescription, privacy: .public)")
         }

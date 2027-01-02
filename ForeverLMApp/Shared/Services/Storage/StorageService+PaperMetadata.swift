@@ -22,6 +22,22 @@ extension StorageService {
         return try knowledgeStore().requeueOlderPaperReferenceReads()
     }
 
+    @discardableResult
+    func requeuePaperReferenceWebSearches() throws -> Int {
+        try ensureStoreExists()
+        return try knowledgeStore().requeuePaperReferenceWebSearches()
+    }
+
+    func paperReferenceWebSearchOwedCount(sourceID: String) throws -> Int {
+        try ensureStoreExists()
+        return try knowledgeStore().paperReferenceWebSearchOwedCount(sourceID: sourceID)
+    }
+
+    func markPaperReferenceWebSearchOwed(sourceID: String) throws {
+        try ensureStoreExists()
+        try knowledgeStore().markPaperReferenceWebSearchOwed(sourceID: sourceID)
+    }
+
     func paperReferenceReadQueueCount() throws -> Int {
         try ensureStoreExists()
         return try knowledgeStore().paperReferenceReadQueueCount()
@@ -68,10 +84,12 @@ extension StorageService {
         )
     }
 
-    func finishPaperReferenceRead(sourceID: String, pdfPath: String?, failure: String?, authoredBy: String) throws {
+    func finishPaperReferenceRead(
+        sourceID: String, pdfPath: String?, failure: String?, authoredBy: String, keepQueued: Bool = false
+    ) throws {
         try ensureStoreExists()
         try knowledgeStore().finishPaperReferenceRead(
-            sourceID: sourceID, pdfPath: pdfPath, failure: failure, authoredBy: authoredBy
+            sourceID: sourceID, pdfPath: pdfPath, failure: failure, authoredBy: authoredBy, keepQueued: keepQueued
         )
     }
 
