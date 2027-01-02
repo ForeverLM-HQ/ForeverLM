@@ -25,6 +25,7 @@
   .card .words { flex: 1; overflow: auto; font-size: 24px }
   .card .words p { margin: 0 0 12px }
   .card footer { font-size: 16px; color: #6e6e73 }
+  .card footer a { color: inherit; text-underline-offset: .2em }
   .card.alone { justify-content: center; text-align: center }
   .card.alone .inside { display: none }
   .card.whole { padding: 0 }
@@ -289,7 +290,11 @@
     if (slide.body.length) { const words = make('div', 'words'); words.append(...slide.body.map((line) => make('p', '', line))); inside.append(words) }
     if (!inside.childNodes.length) el.classList.add('alone')
     el.append(inside)
-    if (slide.source) el.append(make('footer', '', slide.source))
+    if (slide.source) {
+      const from = make('footer', '', slide.sourceURL ? '' : slide.source)
+      if (slide.sourceURL) from.append(Object.assign(make('a', '', slide.source), { href: slide.sourceURL, target: '_blank', rel: 'noopener' }))
+      el.append(from)
+    }
     return el
   }
 

@@ -383,6 +383,41 @@ struct KnowledgeMapSlidesTests {
         }
     }
 
+    @Test("In a file for others, links into the library are web addresses, and one to something only the library has opens nothing")
+    func webLinks() throws {
+        func source(_ id: String, _ type: StudioSourceType, url: String, doi: String? = nil) -> StudioArticle {
+            var made = StudioArticle(url: url, title: id, sourceType: type, id: id)
+            made.doi = doi
+            return made
+        }
+        let web = SlideWebLinks([
+            source("src_paper", .paper, url: "/Papers/a.pdf", doi: "10.1000/a"),
+            source("src_talk", .video, url: "https://www.youtube.com/watch?v=abc"),
+            source("src_call", .meeting, url: "/Recordings/call.m4a"),
+        ])
+        #expect(web.text("['A','foreverlm://source/src_paper?figure=3'],[\"B\",\"https:\\/\\/foreverlm.com\\/open\\/source\\/src_talk?t=95\"]")
+            == "['A','https://doi.org/10.1000/a'],[\"B\",\"https://www.youtube.com/watch?v=abc&t=95s\"]")
+        #expect(web.text("<a href=\"foreverlm://source/src_call\">").contains("href=\"foreverlm:unlinked/"))
+        let same = "href.startsWith('https://foreverlm.com/open/') || 'foreverlm://image/generated/x' || 'https://example.com/a.pdf#page=7'"
+        #expect(web.text(same) == same)
+
+        let box = CGRect(x: 0.75, y: 0.9, width: 0.2, height: 0.05)
+        let links = ["https://foreverlm.com/open/source/src_paper", "foreverlm://source/src_call"].compactMap { web.outside(.init(box: box, url: $0)) }
+        #expect(links.map(\.url) == ["https://doi.org/10.1000/a"])
+        let slides: [KnowledgeMapSlide] = [
+            .init(ref: "slide:a", title: "A", picture: .init(data: Data([1]), format: "jpeg", width: 1600, height: 900), links: links, notes: "Say.", isWhole: true),
+            web.sourced(.init(ref: "source:src_talk", title: "Talk", source: "Someone 2024")),
+        ]
+        let parts = KnowledgeMapSlides.package(slides, title: "Talk")
+        let text = Dictionary(uniqueKeysWithValues: parts.map { ($0.name, String(decoding: $0.data, as: UTF8.self)) })
+        #expect(text["ppt/slides/_rels/slide1.xml.rels"]?.contains("Id=\"rId4\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/hyperlink\" Target=\"https://doi.org/10.1000/a\" TargetMode=\"External\"") == true)
+        #expect(text["ppt/slides/slide1.xml"]?.contains("<a:off x=\"9144000\" y=\"6172200\"/>") == true)
+        #expect(text["ppt/slides/_rels/slide2.xml.rels"]?.contains("watch?v=abc") == true && text["ppt/slides/slide2.xml"]?.contains("<a:hlinkClick r:id=\"rId4\"/>") == true)
+        for part in parts where part.name.hasSuffix(".xml") || part.name.hasSuffix(".rels") {
+            #expect(XMLParser(data: part.data).parse(), "\(part.name)")
+        }
+    }
+
     @Test("Speaker notes go into PowerPoint's own notes, a line a paragraph, and a deck without any has no notes parts")
     func speakerNotes() throws {
         let slides: [KnowledgeMapSlide] = [

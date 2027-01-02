@@ -37,13 +37,24 @@ struct KnowledgeMapSlide: Equatable, Sendable {
         var figureID: String?
     }
 
+    /// A link on a whole slide's picture, for PowerPoint: where it stands, as
+    /// parts of the slide from its top left, and the web address it opens.
+    struct Link: Equatable, Sendable {
+        var box: CGRect
+        var url: String
+        var name = ""
+    }
+
     var ref: String
     var title: String
     /// Paragraphs, top to bottom.
     var body: [String] = []
     /// Where it comes from: a paper's authors and year, a figure's page.
     var source: String?
+    /// The web page of that source.
+    var sourceURL: String?
     var picture: Picture?
+    var links: [Link] = []
     /// What the speaker says with it (`SlideNotes`), for PowerPoint's own notes.
     var notes: String?
     var isHidden = false
@@ -282,6 +293,7 @@ enum KnowledgeMapSlides {
             var small: Int?
             var body: [String]
             var source: String?
+            var sourceURL: String?
             var picture: Int?
             var pictureType: String?
             var whole: Bool
@@ -307,7 +319,7 @@ enum KnowledgeMapSlides {
             return Entry(
                 title: slide.title, hidden: slide.isHidden, entry: slide.page?.entry, figure: slide.page?.figureID,
                 files: slide.page.map { page in Dictionary(page.files.map { ($0.path, number($0.data)) }, uniquingKeysWith: { first, _ in first }) },
-                small: slide.thumbnail.map(number), body: slide.body, source: slide.source,
+                small: slide.thumbnail.map(number), body: slide.body, source: slide.source, sourceURL: slide.sourceURL,
                 picture: picture.map { number($0.data) }, pictureType: picture.map { "image/" + $0.format }, whole: slide.isWhole
             )
         }
@@ -404,6 +416,9 @@ enum KnowledgeMapSlides {
                     ("rId2", "\(relation)/slide", "../slides/slide\(index + 1).xml"),
                 ]))
             }
+            for (number, url) in outsideLinks(of: slide).enumerated() {
+                links.append((linkID(number), "\(relation)/hyperlink", escaped(url)))
+            }
             add("ppt/slides/_rels/slide\(index + 1).xml.rels", relationships(links))
         }
         return parts
@@ -457,6 +472,14 @@ enum KnowledgeMapSlides {
         }
     }
 
+    /// The web addresses a slide links to, each with an id of its own after the
+    /// layout's, the picture's and the notes'.
+    private static func outsideLinks(of slide: KnowledgeMapSlide) -> [String] {
+        slide.links.map(\.url) + (slide.sourceURL.map { [$0] } ?? [])
+    }
+
+    private static func linkID(_ number: Int) -> String { "rId\(number + 4)" }
+
     private static func xml(for slide: KnowledgeMapSlide, layout: Layout) -> String {
         var shapes = shape(2, "Title", placeholder: "type=\"title\"", box: slide.isWhole ? offSlideBox : nil, text: [slide.title])
         if !slide.body.isEmpty { shapes += shape(3, "Words", placeholder: "type=\"body\" idx=\"1\"", text: slide.body) }
@@ -472,13 +495,27 @@ enum KnowledgeMapSlides {
             <p:spPr><a:xfrm><a:off x="\(room.x + (room.w - w) / 2)" y="\(room.y + (room.h - h) / 2)"/><a:ext cx="\(w)" cy="\(h)"/></a:xfrm>\
             <a:prstGeom prst="rect"><a:avLst/></a:prstGeom></p:spPr></p:pic>
             """
+            // The words are in the picture; over each link lies a clear box that opens it.
+            for (number, link) in slide.links.enumerated() {
+                func part(_ share: CGFloat, of whole: Int) -> Int { Int((Double(share) * Double(whole)).rounded()) }
+                let box = Box(
+                    x: room.x + (room.w - w) / 2 + part(link.box.minX, of: w), y: room.y + (room.h - h) / 2 + part(link.box.minY, of: h),
+                    w: max(part(link.box.width, of: w), 1), h: max(part(link.box.height, of: h), 1)
+                )
+                shapes += """
+                <p:sp><p:nvSpPr><p:cNvPr id="\(number + 6)" name="Link" descr="\(escaped(link.name))"><a:hlinkClick r:id="\(linkID(number))"/></p:cNvPr><p:cNvSpPr/><p:nvPr/></p:nvSpPr>\
+                <p:spPr>\(frame(box))<a:prstGeom prst="rect"><a:avLst/></a:prstGeom>\
+                <a:solidFill><a:srgbClr val="FFFFFF"><a:alpha val="0"/></a:srgbClr></a:solidFill><a:ln><a:noFill/></a:ln></p:spPr></p:sp>
+                """
+            }
         }
         if let source = slide.source, !source.isEmpty {
+            let link = slide.sourceURL == nil ? "" : "<a:hlinkClick r:id=\"\(linkID(slide.links.count))\"/>"
             shapes += """
             <p:sp><p:nvSpPr><p:cNvPr id="5" name="Source"/><p:cNvSpPr txBox="1"/><p:nvPr/></p:nvSpPr>\
             <p:spPr>\(frame(sourceBox))<a:prstGeom prst="rect"><a:avLst/></a:prstGeom><a:noFill/></p:spPr>\
             <p:txBody><a:bodyPr wrap="square" anchor="b"><a:normAutofit/></a:bodyPr><a:lstStyle/>\
-            <a:p><a:r><a:rPr lang="en-US" sz="1200"><a:solidFill><a:schemeClr val="tx2"/></a:solidFill></a:rPr><a:t>\(escaped(source))</a:t></a:r></a:p></p:txBody></p:sp>
+            <a:p><a:r><a:rPr lang="en-US" sz="1200"><a:solidFill><a:schemeClr val="tx2"/></a:solidFill>\(link)</a:rPr><a:t>\(escaped(source))</a:t></a:r></a:p></p:txBody></p:sp>
             """
         }
         return "<p:sld \(namespaces)\(slide.isHidden ? " show=\"0\"" : "")><p:cSld>\(tree(shapes))</p:cSld><p:clrMapOvr><a:masterClrMapping/></p:clrMapOvr></p:sld>"
@@ -576,7 +613,7 @@ enum KnowledgeMapSlides {
 
     private static func relationships(_ links: [(id: String, type: String, target: String)]) -> String {
         "<Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\">"
-            + links.map { "<Relationship Id=\"\($0.id)\" Type=\"\($0.type)\" Target=\"\($0.target)\"/>" }.joined()
+            + links.map { "<Relationship Id=\"\($0.id)\" Type=\"\($0.type)\" Target=\"\($0.target)\"\($0.type.hasSuffix("/hyperlink") ? " TargetMode=\"External\"" : "")/>" }.joined()
             + "</Relationships>"
     }
 

@@ -69,6 +69,7 @@
 		E57C853E0C75914C3EC5F947 /* ConceptStorySlides.swift in Sources */ = {isa = PBXBuildFile; fileRef = A6B0B8ACF5BD01BFD6DB62E3 /* ConceptStorySlides.swift */; };
 		94988CBD6BA3A89415BEA404 /* Slide.swift in Sources */ = {isa = PBXBuildFile; fileRef = 68C95BA7C940E56633777DE6 /* Slide.swift */; };
 		6045F4A58DF0CA2D71697DE2 /* SlidePapers.swift in Sources */ = {isa = PBXBuildFile; fileRef = 936A45EE67C18A6C75C5208A /* SlidePapers.swift */; };
+		7A51C0E28D4B4F1E9C3A6D01 /* SlideWebLinks.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7A51C0E28D4B4F1E9C3A6D02 /* SlideWebLinks.swift */; };
 		05AA14820D8BE0BF80947769 /* AIDataPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1B9C27897B8BC468DE5AF8B1 /* AIDataPolicy.swift */; };
 		05ACF170D65798B44EB9417A /* SourceHighlight.swift in Sources */ = {isa = PBXBuildFile; fileRef = 271528E4A71C72636ECF2F5B /* SourceHighlight.swift */; };
 		05D3520F7D26F97F73B970B8 /* StudioViewModel+DerivedState.swift in Sources */ = {isa = PBXBuildFile; fileRef = 52E182194E9BC20CA6F4A4F4 /* StudioViewModel+DerivedState.swift */; };
@@ -3971,6 +3972,7 @@
 		A6B0B8ACF5BD01BFD6DB62E3 /* ConceptStorySlides.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ConceptStorySlides.swift; sourceTree = "<group>"; };
 		68C95BA7C940E56633777DE6 /* Slide.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Slide.swift; sourceTree = "<group>"; };
 		936A45EE67C18A6C75C5208A /* SlidePapers.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SlidePapers.swift; sourceTree = "<group>"; };
+		7A51C0E28D4B4F1E9C3A6D02 /* SlideWebLinks.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SlideWebLinks.swift; sourceTree = "<group>"; };
 		91C5313A69FFAA25513CEFCF /* CourseQuiz.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CourseQuiz.swift; sourceTree = "<group>"; };
 		920D01648D62A7262980352D /* StudioViewModel+LectureTitles.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "StudioViewModel+LectureTitles.swift"; sourceTree = "<group>"; };
 		920E2A8736809807D794F289 /* KnowledgeStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KnowledgeStore.swift; sourceTree = "<group>"; };
@@ -5315,6 +5317,7 @@
 				A6B0B8ACF5BD01BFD6DB62E3 /* ConceptStorySlides.swift */,
 				68C95BA7C940E56633777DE6 /* Slide.swift */,
 				936A45EE67C18A6C75C5208A /* SlidePapers.swift */,
+				7A51C0E28D4B4F1E9C3A6D02 /* SlideWebLinks.swift */,
 				46F971A6664722295DCE989D /* ConceptStorySample.swift */,
 				5D1EFC140173119896D3F01C /* CourseCore.swift */,
 				42CD66FA12D468E9B21B856D /* CourseGeneration.swift */,
@@ -9568,6 +9571,7 @@
 				E57C853E0C75914C3EC5F947 /* ConceptStorySlides.swift in Sources */,
 				94988CBD6BA3A89415BEA404 /* Slide.swift in Sources */,
 				6045F4A58DF0CA2D71697DE2 /* SlidePapers.swift in Sources */,
+				7A51C0E28D4B4F1E9C3A6D01 /* SlideWebLinks.swift in Sources */,
 				AEA4A5E73354619D8DADCD94 /* ConceptStorySample.swift in Sources */,
 				55C41B2E8AE1A17714B0AE42 /* ConceptStoryStage.swift in Sources */,
 				500AE5DDEA12FC042CB2107C /* ConceptStoryStageView.swift in Sources */,

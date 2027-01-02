@@ -547,6 +547,13 @@ enum SourceLinkPageAnchor {
             .first(where: { $0.name == queryItemName })?
             .value)
     }
+
+    /// The page a web link to a PDF opens it at (`paper.pdf#page=7`), so the
+    /// library's copy opens there too.
+    static func page(inPDFLink url: URL) -> Int? {
+        guard url.pathExtension.lowercased() == "pdf" else { return nil }
+        return url.fragment?.split(separator: "&").first { $0.hasPrefix("page=") }.flatMap { page(from: String($0.dropFirst(5))) }
+    }
 }
 
 /// The `figure=` query of a source link: the figure of a paper the link

@@ -6,6 +6,8 @@ ForeverLM follows [semantic versioning](https://semver.org) against its public s
 
 ## Unreleased
 
+- **A source on a slide opens your library's copy, also when the slide links to a PDF elsewhere.** Some slides link to a copy of a paper on a lab's own site. That address says no DOI, so it opened in the browser although the paper was in the library. The paper is now found by its title in the file's name, and opens in the Reader on the page the link names.
+- **In PowerPoint and HTML exports, sources are web links.** A source that opens in ForeverLM's Reader becomes the paper's DOI, or the talk's video at its moment, for people who don't have ForeverLM. In PowerPoint the small source names and the papers printed on a slide can now be clicked; before, they were only part of the picture.
 - **On the iPhone and iPad, a link to a slide opens the slide.** It said "Page Not Here", also when the slide was on the phone. It now opens the slide in its deck, so you can swipe on to the rest.
 - **On the iPhone and iPad, a deck with speaker notes opens with them showing** under the slide.
 - **The ForeverLM logo is on the opening screen of the iPhone and iPad app.** The screen shown while the app starts now names the logo itself instead of the app icon, which iOS may not draw there.
