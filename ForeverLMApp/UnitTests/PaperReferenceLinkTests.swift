@@ -684,6 +684,17 @@ struct PaperReferenceLinkingTests {
         #expect(answered)
         #expect(done.url == "https://pubmed.ncbi.nlm.nih.gov/12345678/")
         #expect(done.doi == nil)
+        // PubMed's matcher down: Crossref and OpenAlex answered, so the entry is settled without a link.
+        let down = PaperReferenceCatalogs(
+            recordForDOI: { _ in .answered(nil) },
+            crossrefCandidates: { _ in .answered([]) },
+            openAlexCandidates: { _ in .answered([]) },
+            pubmedCitation: { _ in .unavailable("PubMed answered HTTP 303") }
+        )
+        let (settled, isSettled) = await PaperReferenceLinkService.resolved(PaperLinkHarness.initial(printed), catalogs: down)
+        #expect(isSettled)
+        #expect(settled.url == nil)
+        #expect(!PaperReferenceLinkService.needsCatalog(settled))
         let summary = """
         {"result":{"12345678":{"title":"Starvation in mice","source":"J Example Med","pubdate":"1970 Jan",
          "authors":[{"name":"Holt ZA"}],"volume":"282","pages":"668-75","articleids":[]}}}
@@ -1364,6 +1375,25 @@ struct PaperReferenceRequeueTests {
             try store.finishPaperReferenceRead(sourceID: id, pdfPath: nil, failure: nil, authoredBy: "app")
         }
         #expect(try store.requeueOlderPaperReferenceReads() == 0)
+    }
+
+    @Test("A list whose entries no catalog answered is asked once more; one that was answered is left alone")
+    func requeuesUnansweredLists() throws {
+        let (store, root) = try store("paper-references-unanswered")
+        defer { try? FileManager.default.removeItem(at: root) }
+        for id in ["unanswered", "answered"] { try addPaper(store, id, path: "Papers/\(id).pdf") }
+        try store.savePaperReference(PaperReference(sourceID: "unanswered", ordinal: 1, label: "1", text: "Smith J. A title. Cell 2019."))
+        try store.savePaperReference(PaperReference(
+            sourceID: "answered", ordinal: 1, label: "1", text: "Smith J. A title. Cell 2019.", catalogCheckedAt: Date()
+        ))
+        try store.execForTesting("""
+            INSERT INTO paper_reference_reads (source_id, state, enqueued_at, attempt_count, parser_version, entry_count, authored_by) VALUES
+                ('unanswered', 'read', 0, 5, 8, 1, 'app'), ('answered', 'read', 0, 0, 8, 1, 'app');
+        """)
+        #expect(try store.requeueOlderPaperReferenceReads() == 1)
+        #expect(try store.paperReferenceReadCandidates(limit: 5).map(\.sourceID) == ["unanswered"])
+        try store.finishPaperReferenceRead(sourceID: "unanswered", pdfPath: nil, failure: nil, authoredBy: "app")
+        #expect(try store.requeueOlderPaperReferenceReads() == 0, "once per parser version")
     }
 
     @Test("A paper with no list yet is read before the library's lists are read again")

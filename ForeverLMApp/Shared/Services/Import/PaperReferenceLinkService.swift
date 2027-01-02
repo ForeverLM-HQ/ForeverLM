@@ -837,8 +837,10 @@ actor PaperReferenceLinkService {
             if match == nil {
                 switch await catalogs.pubmedCitation(reference.text) {
                 case .unavailable(let reason):
+                    // The last and smallest of the four: Crossref and OpenAlex did answer, so the
+                    // entry is settled without it. Its matcher sent every request to a web page on
+                    // 2027-01-02, and waiting for it left every unmatched entry unanswered.
                     noteUnanswered(reason)
-                    return (reference, false)
                 case .answered(let more):
                     match = PaperReferenceCatalogMatch.accepted(entry: reference.text, among: more)
                 }
