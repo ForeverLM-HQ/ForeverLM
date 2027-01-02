@@ -107,6 +107,17 @@ struct SiteTextEditTests {
         #expect(changed == "<title>Old</title><h1> A &lt; B <em>new</em></h1><svg><text x=\"1\">Day</text><text x=\"2\">Night</text></svg><script>let a='Day'</script>")
     }
 
+    @Test("a line break typed in is a br, and one taken away goes")
+    func lineBreaks() {
+        let split = SiteTextEdit.changing([.init(run: .init(text: "One two", index: 0, count: 1), new: "One\ntwo")], inHTML: "<h1>One two</h1>")
+        #expect(split == "<h1>One<br>two</h1>")
+        let joined = SiteTextEdit.changing([
+            .init(run: .init(text: "One", index: 0, count: 1), new: "One "),
+            .init(run: .init(text: "two", index: 0, count: 1), new: "two", joinsLine: true),
+        ], inHTML: "<p>Top<br>x</p><h1><b>One</b><br class=\"a\">\n  two</h1>")
+        #expect(joined == "<p>Top<br>x</p><h1><b>One </b>two</h1>")
+    }
+
     @Test("words a script wrote on the page are not taken for the source's")
     func scriptedRunsAreRefused() {
         let html = "<p>Day</p>"

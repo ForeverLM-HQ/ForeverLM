@@ -179,6 +179,8 @@ extension StudioViewModel {
     /// Makes a slide of its own out of each, with the same page, files, title,
     /// sources and speaker notes. All of them are made, or none.
     private func newSlides(copying ids: [String]) async throws -> [String: String] {
+        // With the words just typed on them.
+        await SlideWordsQueue.settle()
         var made: [String: String] = [:]
         do {
             for id in ids {
