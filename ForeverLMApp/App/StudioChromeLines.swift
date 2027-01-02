@@ -530,6 +530,10 @@ private struct StudioPaneGroupIDKey: EnvironmentKey {
     static let defaultValue: UUID? = nil
 }
 
+private struct StudioSpacePaneKey: EnvironmentKey {
+    static let defaultValue: UUID? = nil
+}
+
 /// Whether the tab a surface is drawn for is the one its pane shows. False
 /// only for a tab kept mounted behind another (`StudioKeptPaneTabs`).
 private struct StudioPaneTabIsShownKey: EnvironmentKey {
@@ -888,6 +892,13 @@ extension EnvironmentValues {
     var studioPaneGroupID: UUID? {
         get { self[StudioPaneGroupIDKey.self] }
         set { self[StudioPaneGroupIDKey.self] = newValue }
+    }
+
+    /// The pane of the Space a view is drawn in; nil outside the Space, as in
+    /// a Pages pane, which draws the same lists.
+    var studioSpacePane: UUID? {
+        get { self[StudioSpacePaneKey.self] }
+        set { self[StudioSpacePaneKey.self] = newValue }
     }
 
     /// False while this surface's tab is kept mounted behind another tab of

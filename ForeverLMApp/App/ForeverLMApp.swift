@@ -1004,8 +1004,8 @@ struct ForeverLMApp: App {
 
                 // A copy of the place the pane last clicked in shows, in a new
                 // pane to its right, as a terminal splits (the split button at
-                // the end of a pane's strip offers every place). Pages only
-                // for now (`StudioCenterTab.copyablePlaces`).
+                // the end of a pane's strip offers every place), for
+                // the places that can (`StudioCenterTab.splitCopy`).
                 Button("Split Pane Right") {
                     guard let state = activeWindowState else { return }
                     withAnimation(.easeInOut(duration: 0.22)) {
@@ -2014,7 +2014,8 @@ final class StudioWorkspaceWindowCoordinator {
         content.canvasHistory = state.canvasHistory.kept
         content.spaceBehind = state.spaceBehind
         content.pageTabs = state.pageTabsForRestart
-        if content.pageTabs != nil { content.panes = panes.map(\.id) }
+        if !state.sideSpaces.isEmpty { content.sideSpaces = state.sideSpaces }
+        if content.pageTabs != nil || content.sideSpaces != nil { content.panes = panes.map(\.id) }
         return content
     }
 

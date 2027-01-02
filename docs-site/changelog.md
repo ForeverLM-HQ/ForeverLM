@@ -6,6 +6,7 @@ ForeverLM follows [semantic versioning](https://semver.org) against its public s
 
 ## Unreleased
 
+- **A slide deck's tab goes to either half of a split window.** Drag it to the right half, or split it off from its menu. Two decks can now stand side by side in one window, each on its own slide, as can a deck and a list of the Space. Before, the Space and its decks stayed in the left half.
 - **On the iPhone and iPad, a link to a slide opens the slide.** It said "Page Not Here", also when the slide was on the phone. It now opens the slide in its deck, so you can swipe on to the rest.
 - **On the iPhone and iPad, a deck with speaker notes opens with them showing** under the slide.
 - **The ForeverLM logo is on the opening screen of the iPhone and iPad app.** The screen shown while the app starts now names the logo itself instead of the app icon, which iOS may not draw there.

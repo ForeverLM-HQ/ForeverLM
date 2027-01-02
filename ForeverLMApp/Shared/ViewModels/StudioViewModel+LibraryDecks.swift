@@ -142,8 +142,8 @@ extension StudioViewModel {
         } else if let slide = slide(id: id), siteRecallRequest?.artifactID != slide.id {
             let slideID = slide.id.lowercased()
             let holding = listedLibraryDecks.filter { !$0.isTrashed && $0.index(of: slideID) != nil }
-            let onScreen = SpaceDestination(key: window.spaceDestinationKey).deckID
-            place = (holding.first { $0.id == onScreen } ?? holding.first)?.id ?? LibraryDeck.oneSlideDeckID(slideID)
+            let onScreen = window.visibleDeckIDs
+            place = (holding.first { onScreen.contains($0.id) } ?? holding.first)?.id ?? LibraryDeck.oneSlideDeckID(slideID)
             window.deckSlideAsk = .init(deckID: place, slideID: slideID, takesKeys: takesKeys)
         } else {
             return false
@@ -183,6 +183,7 @@ extension StudioViewModel {
     /// The Space on a deck, beside `companion` or a chat that is on screen.
     private func showDeckPlace(_ deckID: String, in window: StudioWindowState, beside companion: StudioCenterTab?) {
         let key = SpaceDestination.deck(deckID).key
+        window.focusSpace(showing: key)
         window.turnSpace(to: key)
         let chat: StudioCenterTab? = window.centerTabGroups.groups.contains { $0.activeTab == .chat } ? .chat : nil
         if let companion = companion ?? chat {

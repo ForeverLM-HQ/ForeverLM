@@ -894,7 +894,8 @@ struct StudioView: View {
         }
         if let page = content.pluginPage.flatMap(PluginPage.init(rawValue:)) { windowState.pluginsLocation = .plugin(page) }
         if let tabs = content.pageTabs { windowState.resumePageTabs(tabs, panes: windowState.panesNow(of: content.panes ?? [])) }
-        if !windowState.centerTabGroups.groups.contains(where: { $0.activeTab == .artifacts }) { windowState.spaceBehind = content.spaceBehind }
+        windowState.resumeSideSpaces(sideSpacesNow(of: content))
+        if !windowState.showsOwnSpace { windowState.spaceBehind = content.spaceBehind }
         Task {
             await resumeLibraryPlaces(content)
             // The chat and the source arrive on their own; the way back is put
@@ -917,13 +918,27 @@ struct StudioView: View {
         if let canvas = content.canvas, windowState.centerTabGroups.groups.contains(where: { $0.openTabs.contains(.knowledgeMap) }) {
             vm.returnToCanvas(canvas.id, in: windowState, at: canvas.view)
         }
-        guard let key = content.spaceDestinationKey else { return }
-        let visitID = windowState.spaceVisitID
-        if let deckID = SpaceDestination(key: key).deckID {
-            for _ in 0..<100 where vm.shownLibraryDeck(deckID) == nil { try? await Task.sleep(for: .milliseconds(100)) }
+        if let key = content.spaceDestinationKey {
+            let visitID = windowState.spaceVisitID
+            await waitForDeck(at: key)
+            // Not over a place chosen meanwhile.
+            if windowState.spaceVisitID == visitID { windowState.spaceDestinationKey = key }
         }
-        // Not over a place chosen meanwhile.
-        if windowState.spaceVisitID == visitID { windowState.spaceDestinationKey = key }
+        for (pane, space) in sideSpacesNow(of: content) {
+            await waitForDeck(at: space.key)
+            windowState.finishSideSpace(space, in: pane)
+        }
+    }
+
+    private func waitForDeck(at key: String) async {
+        guard let deckID = SpaceDestination(key: key).deckID else { return }
+        for _ in 0..<100 where vm.shownLibraryDeck(deckID) == nil { try? await Task.sleep(for: .milliseconds(100)) }
+    }
+
+    /// The Spaces a restart found beside the window's own, by the panes of now.
+    private func sideSpacesNow(of content: StudioWindowContent) -> [UUID: StudioSideSpace] {
+        let panes = windowState.panesNow(of: content.panes ?? [])
+        return Dictionary((content.sideSpaces ?? [:]).compactMap { pane, space in panes[pane].map { ($0, space) } }, uniquingKeysWith: { first, _ in first })
     }
 
     /// Awaited by polling rather than by `ensureInitialQueueLoaded`, which the
