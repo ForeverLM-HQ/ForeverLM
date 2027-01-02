@@ -61,7 +61,7 @@ An assistant over MCP can add someone too: `create_notebook_task` with `list_id`
 
 **Want to Read**, beside Reach Out, is your list of what to read next. Choosing it the first time adds a **Want to Read** list to the Board. Type a title in **Add a book, paper or article** (or click **New Title**); it does not have to be in your library. Put who recommended it or why in the notes, give it a date if you want one, and drag the titles into the order you mean to read them.
 
-For something already in your Library, right-click the source or the book and choose **Add to Want to Read**. Its card carries a chip that opens it in the Reader, and a book is one card, not one a chapter. Adding something that is already on the list changes nothing.
+For something already in your Library, right-click the source or the book and choose **Add to… ▸ Want to Read**. Its card carries a chip that opens it in the Reader, and a book is one card, not one a chapter. Adding something that is already on the list changes nothing.
 
 Move a title to **Done** when you have read it. **To read** on Home is a different list: ForeverLM fills that one with what you saved and have not finished.
 

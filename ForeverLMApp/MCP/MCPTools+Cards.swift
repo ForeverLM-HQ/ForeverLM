@@ -556,8 +556,8 @@ extension MCPDataStore {
     /// Library's No Cards list, for an assistant to go through with the
     /// learner. A source's card is the learner's to write in the app
     /// (`WrittenCard.swift`); an assistant drafts one only when asked
-    /// (`save_card_drafts`, `draft_cards`). Not Worth Keeping is
-    /// `remove_source`. Reads only.
+    /// (`save_card_drafts`, `draft_cards`). One not worth keeping
+    /// goes with `remove_source`. Reads only.
     func listSourceCardCoverage(scope rawScope: String?, notebookID: String?, limit rawLimit: Int?) async throws -> String {
         let scope = Self.trimmedOrNil(rawScope)?.lowercased() ?? "without_cards"
         guard ["without_cards", "all"].contains(scope) else {

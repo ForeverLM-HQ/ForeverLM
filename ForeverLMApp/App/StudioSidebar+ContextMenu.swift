@@ -647,9 +647,37 @@ struct OpenSourceInOtherWindowMenu: View {
     }
 }
 
+/// **More** of a source's right-click menu. It looks up whether the source has
+/// a walkthrough and what is linked to it, and hands both to its items: a
+/// lookup started inside a submenu would only start once that opens.
+struct SourceMoreMenu<Items: View>: View {
+    let article: StudioArticle
+    @ViewBuilder let items: (_ hasWalkthrough: Bool, _ links: [StorageService.SourceArtifactLink]) -> Items
+
+    @Environment(StudioViewModel.self) private var vm
+    @State private var hasWalkthrough = false
+    @State private var links: [StorageService.SourceArtifactLink] = []
+
+    var body: some View {
+        Menu {
+            items(hasWalkthrough, links)
+        } label: {
+            Label("More", systemImage: "ellipsis.circle")
+        }
+        .task(id: "\(article.id)#\(vm.readerWalkthroughRevision)") {
+            hasWalkthrough = await WalkthroughGenerationCoordinator.hasWalkthrough(for: article, storage: vm.storage)
+            links = await vm.linkedArtifacts(forSource: article.id)
+        }
+    }
+}
+
 extension StudioSidebar {
     // MARK: - Article Context Menu
 
+    /// A source's right-click menu, the same order for every kind: open it, put
+    /// it somewhere or make its audio, mark or plan it, Edit Details…, More,
+    /// Remove…. What a kind lacks is left out. Anything new goes in More unless
+    /// it is used daily (DESIGN.md, "A source's right-click menu is short").
     @ViewBuilder
     func articleContextMenu(
         _ article: StudioArticle,
@@ -668,24 +696,26 @@ extension StudioSidebar {
             [article]
         }
         let selectedIds = selectedArticles.map(\.id)
-        let selectedPaywalledIds = selectedArticles.filter(\.hasPaywallMarker).map(\.id)
         let selectedReadTrackable = selectedArticles.filter(\.cachedSupportsReadTracking)
         let selectedReadTrackableIds = selectedReadTrackable.map(\.id)
         let selectedUnreadIds = selectedReadTrackable.filter { !$0.isRead }.map(\.id)
-        let supportsPaywall = article.sourceType == .article
-            || article.sourceType == .paper
-            || article.sourceType == .unclassified
-        let canRefreshFromWebsite = StudioViewModel.canRefreshArticleFromWebsite(article)
 
         // The notebook this window works in leads, for the row or the whole
-        // selection; a multi-selection can also start a notebook of its own.
-        NotebookMenuSection(
-            notebook: sidebarNotebook,
-            target: .sources(selectedIds),
-            newNotebookTitle: NotebookMembershipMenu.newNotebookTitle(sourceCount: selectedIds.count)
-        ) {
-            createNotebook(with: selectedIds)
-        }
+        // selection. A new notebook is in More.
+        NotebookMenuSection(notebook: sidebarNotebook, target: .sources(selectedIds))
+
+        OpenSourceInOtherWindowMenu(
+            article: article,
+            currentWindowState: windowState,
+            openNewWindow: { openWindow(id: "studio") }
+        )
+
+        OpenSourceInBrowserButton(article: article)
+
+        Divider()
+
+        // Onto a canvas: the row, or the whole selection.
+        KnowledgeMapAddToCanvasMenu(refs: selectedIds.map { "source:\($0)" })
 
         // Two sources or more: one canvas of them, with a chat beside it.
         if usesMultiSelection, vm.listsCanvases {
@@ -696,59 +726,14 @@ extension StudioSidebar {
             }
             .help("Set these sources down on a new canvas and open a chat about them beside it")
         }
-        // Onto a canvas: the row, or the whole selection.
-        KnowledgeMapAddToCanvasMenu(refs: selectedIds.map { "source:\($0)" })
 
-        OpenSourceInOtherWindowMenu(
-            article: article,
-            currentWindowState: windowState,
-            openNewWindow: { openWindow(id: "studio") }
-        )
-
-        OpenSourceInBrowserButton(article: article)
-
-        if !usesMultiSelection {
-            RevealSourceInFinderButton(article: article)
-        }
-
-        // A lecture or reading listed here opens its course's page too: the
-        // course lists it in its place (courses-design.md).
-        if !usesMultiSelection {
-            let courseIDs = vm.courseIDs(containing: article)
-            ForEach(courseIDs, id: \.self) { courseID in
-                Button {
-                    vm.openCourse(courseID, in: windowState)
-                } label: {
-                    Label(
-                        courseIDs.count == 1 ? "Show in Course" : "Show in \(vm.courseDisplayName(courseID))",
-                        systemImage: "graduationcap"
-                    )
-                }
-            }
-        }
-
-        // Every notebook holding this source, a click opening it in this
-        // window: the Library's rows do not name them (product owner, 2026-10-03:
-        // "that can be upon right click maybe (show all notebooks that this
-        // source is used in)").
-        if !usesMultiSelection {
-            SourceNotebooksMenuSection(rowID: article.id, windowState: windowState)
-            // And every canvas holding it, a click opening that canvas at the card.
-            KnowledgeMapOnCanvasesSection(ref: "source:\(article.id)", windowState: windowState)
-        }
-
-        if canRefreshFromWebsite {
-            Button {
-                Task { await vm.refreshArticleFromWebsite(article.id) }
-            } label: {
-                Label(
-                    vm.contentFetchInFlight.contains(article.id)
-                        ? "Refreshing from Website…"
-                        : "Refresh from Website",
-                    systemImage: "arrow.clockwise"
-                )
-            }
-            .disabled(vm.contentFetchInFlight.contains(article.id))
+        Menu {
+            sourceAddMenu(selectedIds: selectedIds)
+        } label: {
+            Label(selectedIds.count > 1
+                  ? "Add \(selectedIds.count) to…"
+                  : "Add to…",
+                  systemImage: "folder.badge.plus")
         }
 
         // Meeting sessions that have a recording but no transcript. Same job the
@@ -809,26 +794,116 @@ extension StudioSidebar {
                 )
             }
             .disabled(articleSpeech.backgroundGenerationSourceIDs.contains(article.id))
+        }
 
-            // The row's trash shows only under the pointer, so
-            // its action is here too, as in the Reader's ⋯. One file stat,
-            // made when the menu opens: this menu is built on request, not
-            // with the rows.
-            if ArticleSpeechAudioCache.hasCachedMarker(sourceID: article.id) {
-                Button(role: .destructive) {
-                    ArticleSpeechCacheDeletion.confirm(sourceID: article.id, speech: articleSpeech)
-                } label: {
-                    Label("Delete Cached Audio", systemImage: "trash")
-                }
+        // Paper content-acquisition steps live at the top level, not under "More":
+        // for a paper without a PDF these are the primary actions on the source.
+        let canTryPaperDownload = article.sourceType == .paper
+            && article.cachedResolvedPDFPath == nil
+            && article.url.hasPrefix("http")
+        let canRetryPaperIngestion = article.sourceType == .paper
+            && article.state == .error
+            && article.requiresPaperMetadataAI
+            && article.cachedResolvedPDFPath != nil
+        if canTryPaperDownload {
+            Button {
+                Task { await vm.tryPaperPDFDownload(for: article.id) }
+            } label: {
+                Label("Try PDF Download", systemImage: "arrow.down.doc")
+            }
+            Button {
+                Task { await vm.tryPaperPDFDownloadWithAIBrowser(for: article.id) }
+            } label: {
+                Label("Try with AI Browser", systemImage: "sparkles")
+            }
+        }
+        if canRetryPaperIngestion {
+            Button {
+                Task { await vm.extractPaperMetadataWithAI(id: article.id) }
+            } label: {
+                Label("Retry Paper Ingestion", systemImage: "arrow.clockwise")
             }
         }
 
-        // The source's card verdicts (docs/memory-design.md, "Cards for
-        // every source"), the same two the wide row shows under the pointer:
+        Divider()
+
+        if !selectedReadTrackableIds.isEmpty {
+            let marksRead = !selectedUnreadIds.isEmpty
+            let targetIDs = marksRead ? selectedUnreadIds : selectedReadTrackableIds
+            let statusLabel = marksRead ? "Read" : "Unread"
+            Button {
+                Task {
+                    for id in targetIDs {
+                        await vm.setArticleRead(id, read: marksRead)
+                    }
+                }
+            } label: {
+                Label(
+                    targetIDs.count > 1
+                        ? "Mark \(targetIDs.count) as \(statusLabel)"
+                        : "Mark as \(statusLabel)",
+                    systemImage: marksRead ? "checkmark.circle" : "circle"
+                )
+            }
+        }
+
+        VideoWatchedMenuItems(articles: selectedArticles)
+
+        Button {
+            Task { await vm.scheduleSources(selectedIds, on: Date()) }
+        } label: {
+            Label(selectedIds.count > 1
+                  ? "Schedule \(selectedIds.count) for Today"
+                  : "Schedule for Today",
+                  systemImage: "calendar.badge.plus")
+        }
+
+        Button {
+            SourceDetailsEditRequest.post(sourceID: article.id, windowID: windowState.id)
+        } label: {
+            Label("Edit Details…", systemImage: "pencil")
+        }
+
+        SourceMoreMenu(article: article) { hasWalkthrough, links in
+            sourceMakeMenuItems(
+                article,
+                selectedIds: selectedIds,
+                hasWalkthrough: hasWalkthrough
+            )
+            // A divider only after items that are surely there: an empty group
+            // would leave two lines in a row.
+            if GeneratedExplainer.canExplain(article) { Divider() }
+            sourceStateMenuItems(article, selectedArticles: selectedArticles)
+            if !vm.isActiveLibraryReadOnly || article.cachedResolvedLocalPath != nil { Divider() }
+            sourcePlacesMenuItems(article, selectedIds: selectedIds, links: links)
+            sourceKindMenuItems(article)
+            Divider()
+            sourceCopyAndHideMenuItems(article, selectedArticles: selectedArticles)
+        }
+
+        Divider()
+
+        Button(role: .destructive) {
+            requestSourceRemoval(Set(selectedIds))
+        } label: {
+            Label(selectedIds.count > 1 ? "Remove \(selectedIds.count) Sources…" : "Remove…",
+                  systemImage: "trash")
+        }
+    }
+
+    // MARK: - More
+
+    /// What can be made from a source, apart from its audio.
+    @ViewBuilder
+    private func sourceMakeMenuItems(
+        _ article: StudioArticle,
+        selectedIds: [String],
+        hasWalkthrough: Bool
+    ) -> some View {
         // Write Card for the row, or Write Cards for the whole selection one
-        // source after another (`requestWriteCards`) — and Not
-        // Worth Keeping for the row, which removes it with Undo. Only for
-        // sources that can have cards.
+        // source after another (`requestWriteCards`; docs/memory-design.md,
+        // "Cards for every source"). Only for sources that can have cards. A
+        // source not worth keeping goes with Remove….
         let cardStates = selectedIds.compactMap { vm.sourceCardCoverage.statesByID[$0] }
         if cardStates.count == selectedIds.count, !cardStates.isEmpty {
             Button {
@@ -842,20 +917,12 @@ extension StudioSidebar {
                 )
             }
             .help(selectedIds.count > 1 ? "Write a card for each of these sources, one at a time" : "Write this source's card beside it")
-            if !usesMultiSelection {
-                Button(role: .destructive) {
-                    Task { await vm.removeArticle(id: article.id) }
-                } label: {
-                    Label("Not Worth Keeping", systemImage: "xmark.bin")
-                }
-                .help("Remove this source from the library, with Undo")
-            }
         }
 
         // Walk Through / Write Walkthrough / Remove Walkthrough, shared with
         // the reader's ⋯ menu. Gated on its own: a book chapter has no
         // explainer and still has a walkthrough.
-        WalkthroughMenuItems(article: article)
+        WalkthroughMenuItems(article: article, knownHasWalkthrough: hasWalkthrough)
         if GeneratedExplainer.canExplain(article) {
             // Open / Generate / Rewrite / Cancel Writing, shared with the
             // reader's ⋯ menu.
@@ -895,35 +962,83 @@ extension StudioSidebar {
                 }
             }
         }
+    }
+
+    /// Where a source is: its file, its course, and what names it. The notebooks
+    /// and canvases holding it close the menu, under headers of their own.
+    @ViewBuilder
+    private func sourcePlacesMenuItems(
+        _ article: StudioArticle,
+        selectedIds: [String],
+        links: [StorageService.SourceArtifactLink]
+    ) -> some View {
+        let usesMultiSelection = selectedIds.count > 1
+        if !vm.isActiveLibraryReadOnly,
+           let title = NotebookMembershipMenu.newNotebookTitle(sourceCount: selectedIds.count) {
+            Button {
+                createNotebook(with: selectedIds)
+            } label: {
+                Label(title, systemImage: "folder.badge.plus")
+            }
+        }
+
+        if !usesMultiSelection {
+            RevealSourceInFinderButton(article: article)
+        }
+
+        // A lecture or reading listed here opens its course's page too: the
+        // course lists it in its place (courses-design.md).
+        if !usesMultiSelection {
+            let courseIDs = vm.courseIDs(containing: article)
+            ForEach(courseIDs, id: \.self) { courseID in
+                Button {
+                    vm.openCourse(courseID, in: windowState)
+                } label: {
+                    Label(
+                        courseIDs.count == 1 ? "Show in Course" : "Show in \(vm.courseDisplayName(courseID))",
+                        systemImage: "graduationcap"
+                    )
+                }
+            }
+        }
 
         // The artifacts this source is linked to — Docs grounded on it or
         // citing it, sites and animations naming it — each opening on
         // selection; absent when nothing links to it.
-        LinkedInMenuItems(article: article, windowState: windowState)
+        LinkedInMenuItems(article: article, windowState: windowState, knownLinks: links)
 
-        Divider()
-
-        if !selectedReadTrackableIds.isEmpty {
-            let marksRead = !selectedUnreadIds.isEmpty
-            let targetIDs = marksRead ? selectedUnreadIds : selectedReadTrackableIds
-            let statusLabel = marksRead ? "Read" : "Unread"
+        let sessionCount = vm.linkedReviewSessions(for: article.id).count
+        if sessionCount > 0 {
             Button {
-                Task {
-                    for id in targetIDs {
-                        await vm.setArticleRead(id, read: marksRead)
-                    }
-                }
+                vm.showReviewSessionsForSource(article.id)
             } label: {
-                Label(
-                    targetIDs.count > 1
-                        ? "Mark \(targetIDs.count) as \(statusLabel)"
-                        : "Mark as \(statusLabel)",
-                    systemImage: marksRead ? "checkmark.circle" : "circle"
-                )
+                Label("Review Sessions (\(sessionCount))", systemImage: "brain.head.profile")
             }
         }
+    }
 
-        VideoWatchedMenuItems(articles: selectedArticles)
+    /// What is seldom changed about a source.
+    @ViewBuilder
+    private func sourceStateMenuItems(_ article: StudioArticle, selectedArticles: [StudioArticle]) -> some View {
+        let selectedIds = selectedArticles.map(\.id)
+        let selectedPaywalledIds = selectedArticles.filter(\.hasPaywallMarker).map(\.id)
+        let supportsPaywall = article.sourceType == .article
+            || article.sourceType == .paper
+            || article.sourceType == .unclassified
+        let canRefreshFromWebsite = StudioViewModel.canRefreshArticleFromWebsite(article)
+        if canRefreshFromWebsite {
+            Button {
+                Task { await vm.refreshArticleFromWebsite(article.id) }
+            } label: {
+                Label(
+                    vm.contentFetchInFlight.contains(article.id)
+                        ? "Refreshing from Website…"
+                        : "Refresh from Website",
+                    systemImage: "arrow.clockwise"
+                )
+            }
+            .disabled(vm.contentFetchInFlight.contains(article.id))
+        }
 
         Button {
             Task {
@@ -967,80 +1082,23 @@ extension StudioSidebar {
             }
         }
 
-        // Paper content-acquisition steps live at the top level, not under "More":
-        // for a paper without a PDF these are the primary actions on the source.
-        let canTryPaperDownload = article.sourceType == .paper
-            && article.cachedResolvedPDFPath == nil
-            && article.url.hasPrefix("http")
-        let canRetryPaperIngestion = article.sourceType == .paper
-            && article.state == .error
-            && article.requiresPaperMetadataAI
-            && article.cachedResolvedPDFPath != nil
-        if canTryPaperDownload {
-            Button {
-                Task { await vm.tryPaperPDFDownload(for: article.id) }
+        // The row's trash shows only under the pointer, so
+        // its action is here too, as in the Reader's ⋯. One file stat,
+        // made when the menu opens: this menu is built on request, not
+        // with the rows.
+        if ArticleSpeechContent.canAttemptRead(article), ArticleSpeechAudioCache.hasCachedMarker(sourceID: article.id) {
+            Button(role: .destructive) {
+                ArticleSpeechCacheDeletion.confirm(sourceID: article.id, speech: articleSpeech)
             } label: {
-                Label("Try PDF Download", systemImage: "arrow.down.doc")
-            }
-            Button {
-                Task { await vm.tryPaperPDFDownloadWithAIBrowser(for: article.id) }
-            } label: {
-                Label("Try with AI Browser", systemImage: "sparkles")
+                Label("Delete Cached Audio", systemImage: "trash")
             }
         }
-        if canRetryPaperIngestion {
-            Button {
-                Task { await vm.extractPaperMetadataWithAI(id: article.id) }
-            } label: {
-                Label("Retry Paper Ingestion", systemImage: "arrow.clockwise")
-            }
-        }
+    }
 
-        if !selectedReadTrackableIds.isEmpty || supportsPaywall || canTryPaperDownload || canRetryPaperIngestion {
-            Divider()
-        }
-
-        // The Board is the learner's own, so a team's library has no list to add to.
-        if vm.activeTeamID == nil {
-            Button {
-                Task { await vm.addToWantToRead(sourceIDs: selectedIds) }
-            } label: {
-                Label(selectedIds.count > 1
-                      ? "Add \(selectedIds.count) to Want to Read"
-                      : "Add to Want to Read",
-                      systemImage: "bookmark")
-            }
-        }
-
-        Button {
-            Task { await vm.scheduleSources(selectedIds, on: Date()) }
-        } label: {
-            Label(selectedIds.count > 1
-                  ? "Schedule \(selectedIds.count) for Today"
-                  : "Schedule for Today",
-                  systemImage: "calendar.badge.plus")
-        }
-
-        Menu {
-            sourceAddMenu(selectedIds: selectedIds)
-        } label: {
-            Label(selectedIds.count > 1
-                  ? "Add \(selectedIds.count) to…"
-                  : "Add to…",
-                  systemImage: "folder.badge.plus")
-        }
-
-        let sessionCount = vm.linkedReviewSessions(for: article.id).count
-        if sessionCount > 0 {
-            Button {
-                vm.showReviewSessionsForSource(article.id)
-            } label: {
-                Label("Review Sessions (\(sessionCount))", systemImage: "brain.head.profile")
-            }
-        }
-
-        Divider()
-
+    /// Copy, Hide, then the notebooks and canvases that hold the source.
+    @ViewBuilder
+    private func sourceCopyAndHideMenuItems(_ article: StudioArticle, selectedArticles: [StudioArticle]) -> some View {
+        let selectedIds = selectedArticles.map(\.id)
         // One title per line when several rows are selected, in display order.
         Button {
             let titles = selectedArticles.map { vm.displayTitle(for: $0) }
@@ -1053,22 +1111,15 @@ extension StudioSidebar {
         }
 
         Button {
-            SourceDetailsEditRequest.post(sourceID: article.id, windowID: windowState.id)
+            NSPasteboard.general.clearContents()
+            NSPasteboard.general.setString(article.id, forType: .string)
+            vm.showToast("Copied source ID")
         } label: {
-            Label("Edit Details…", systemImage: "pencil")
+            Label("Copy Source ID", systemImage: "doc.on.doc")
         }
 
-        Menu {
-            sourceMoreMenu(article)
-        } label: {
-            Label("More", systemImage: "ellipsis.circle")
-        }
-
-        Divider()
-
-        // Hide is its own item, for any source: an episode, a paper, an article,
-        // a video. Behind Remove…'s confirmation, which reads as deletion, hiding
-        // one episode would look impossible from the row.
+        // Hide only takes a source off the list, so it is apart from Remove…,
+        // which reads as deletion.
         Button {
             Task { await vm.hideSources(selectedIds) }
         } label: {
@@ -1077,11 +1128,14 @@ extension StudioSidebar {
         }
         .help("Take this off the sources list. It stays in your knowledge for chat, search and reviews, and in Hidden Items.")
 
-        Button(role: .destructive) {
-            requestSourceRemoval(Set(selectedIds))
-        } label: {
-            Label(selectedIds.count > 1 ? "Remove \(selectedIds.count) Sources…" : "Remove…",
-                  systemImage: "trash")
+        // Every notebook holding this source, a click opening it in this
+        // window: the Library's rows do not name them (product owner, 2026-10-03:
+        // "that can be upon right click maybe (show all notebooks that this
+        // source is used in)").
+        if selectedIds.count == 1 {
+            SourceNotebooksMenuSection(rowID: article.id, windowState: windowState)
+            // And every canvas holding it, a click opening that canvas at the card.
+            KnowledgeMapOnCanvasesSection(ref: "source:\(article.id)", windowState: windowState)
         }
     }
 
@@ -1091,6 +1145,15 @@ extension StudioSidebar {
             Task { await vm.scheduleSources(selectedIds) }
         } label: {
             Label("Schedule", systemImage: "calendar")
+        }
+
+        // The Board is the learner's own, so a team's library has no list to add to.
+        if vm.activeTeamID == nil {
+            Button {
+                Task { await vm.addToWantToRead(sourceIDs: selectedIds) }
+            } label: {
+                Label("Want to Read", systemImage: "bookmark")
+            }
         }
 
         let notebooks = vm.notebooks
@@ -1155,8 +1218,10 @@ extension StudioSidebar {
         }
     }
 
+    /// What only some kinds of source have: a podcast's show, a video's
+    /// transcript, a paper's files.
     @ViewBuilder
-    private func sourceMoreMenu(_ article: StudioArticle) -> some View {
+    private func sourceKindMenuItems(_ article: StudioArticle) -> some View {
         let st = article.sourceType
         let hasExternalOpenActions = vm.cachedOriginalEPUBURL(for: article) != nil
             || article.cachedResolvedLocalPath != nil
@@ -1427,18 +1492,6 @@ extension StudioSidebar {
                 Label("Remove All from \(article.domain)", systemImage: "trash")
             }
             .help("Removes every episode of this show and stops importing it. Undo restores both.")
-        }
-
-        if hasExternalOpenActions || hasSourceActions {
-            Divider()
-        }
-
-        Button {
-            NSPasteboard.general.clearContents()
-            NSPasteboard.general.setString(article.id, forType: .string)
-            vm.showToast("Copied source ID")
-        } label: {
-            Label("Copy Source ID", systemImage: "doc.on.doc")
         }
     }
 }
