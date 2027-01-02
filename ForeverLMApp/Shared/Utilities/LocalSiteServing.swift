@@ -611,7 +611,9 @@ enum SlideSourcesDisplay {
           var words = a.querySelector('span') || a, first = words.firstChild;
           var name = first && first.nodeType === 3 && first.data.trim() ? first.data : words.textContent;
           return { name: clean(name), url: a.href };
-        }).filter(function (link) { return link.name && /^(https?|foreverlm):/i.test(link.url); });
+        }).filter(function (link) { return link.name && /^(https?|foreverlm):/i.test(link.url); })
+          // In an exported file, a source with no page on the web is only named (`SlideWebLinks`).
+          .map(function (link) { return /^foreverlm:unlinked/i.test(link.url) ? { name: link.name, url: '' } : link; });
       }
       // Each Sources button, the slide it is on, and how its links are read and its window opened.
       function windows() {

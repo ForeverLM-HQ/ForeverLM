@@ -112,6 +112,16 @@ struct LibraryURLIndexTests {
         #expect(vm.isPaywalledWithoutPDF("other"))
         #expect(!vm.isPaywalledWithoutPDF("preprint"))
 
+        // A copy on the lab's own site, its name misspelled, and files that only look like one.
+        func named(_ file: String) throws -> String? {
+            vm.savedPaperID(forLink: try #require(URL(string: "https://www.lab.example/uploads/7/\(file)")))
+        }
+        #expect(try named("doe_et_al_example_journal_-_an_example_model_of_celular_energy_budgets.pdf#page=7") == "preprint")
+        #expect(try named("Another%20title%20of%20five%20words.pdf") == "other")
+        #expect(try named("an_example_model_of_cellular_energy_budgets_supplement.pdf") == nil)
+        #expect(try named("doe_2024_example_journal_cellular_energy.pdf") == nil)
+        #expect(try named("an-example-model-of-cellular-energy-budgets.html") == nil)
+
         // View in Library is only for what can be read here: a listed paper
         // without its PDF asks for it, marked paywalled or not.
         var held = makeArticle(url: "https://doi.org/10.1000/held", title: "Held", sourceType: .paper, id: "held")

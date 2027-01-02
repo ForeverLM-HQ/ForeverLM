@@ -555,6 +555,63 @@ extension ArtifactPagePhotographer {
         return shots
     }
 
+    /// The links that show on one slide of a library site's page: its sources in
+    /// the corner and the papers printed on it, by where they stand on it. Empty
+    /// when the page does not load or has none.
+    func links(url: URL, elementID id: String) async -> [KnowledgeMapSlide.Link] {
+        let configuration = WKWebViewConfiguration()
+        SharedWebKit.applySharedProcessPool(to: configuration)
+        configuration.websiteDataStore = .nonPersistent()
+        configuration.preferences.javaScriptCanOpenWindowsAutomatically = false
+        configuration.mediaTypesRequiringUserActionForPlayback = .all
+        LocalSiteSchemeHandler.install(on: configuration)
+        let webView = WKWebView(frame: CGRect(origin: .zero, size: Self.viewportSize), configuration: configuration)
+        webView.customUserAgent = SharedWebKit.desktopSafariUserAgent
+        let loader = PageLoadObserver()
+        webView.navigationDelegate = loader
+        webView.uiDelegate = loader
+        ArtifactPreviewHostWindow.shared.host(webView)
+        defer { ArtifactPreviewHostWindow.shared.release(webView) }
+        guard await loader.finished(loading: URLRequest(url: url), in: webView, within: .seconds(8)),
+              let found = try? await webView.callAsyncJavaScript(
+                  Self.linksScript,
+                  arguments: ["id": id, "whole": KnowledgeMap.wholePageFigureID, "drawing": ConceptStoryStage.drawingMark],
+                  in: nil, contentWorld: .defaultClient
+              ) as? [[String: Any]] else { return [] }
+        return found.compactMap { link in
+            guard let url = link["url"] as? String, let box = link["box"] as? [NSNumber], box.count == 4 else { return nil }
+            return .init(
+                box: CGRect(x: box[0].doubleValue, y: box[1].doubleValue, width: box[2].doubleValue, height: box[3].doubleValue),
+                url: url, name: link["name"] as? String ?? ""
+            )
+        }
+    }
+
+    /// A link in a shut window (the list behind "+1") takes no room, and is left out.
+    static let linksScript = """
+    const el = id === whole ? document.documentElement
+      : document.getElementById(id) || document.querySelector('[data-recall-id="' + CSS.escape(id) + '"]');
+    if (!el) return [];
+    for (let tries = 0; tries < 80 && el.hasAttribute(drawing); tries++) await new Promise(done => setTimeout(done, 50));
+    await new Promise(done => setTimeout(done, 200));
+    const slide = el.getBoundingClientRect(), out = [];
+    if (!slide.width || !slide.height) return out;
+    const read = (root) => {
+      for (const at of root.querySelectorAll('*')) {
+        if (at.shadowRoot) read(at.shadowRoot);
+        if (at.localName !== 'a' || !/^(https?|foreverlm[a-z-]*):/i.test(at.href)) continue;
+        const r = at.getBoundingClientRect();
+        const left = Math.max(r.left, slide.left), top = Math.max(r.top, slide.top);
+        const width = Math.min(r.right, slide.right) - left, height = Math.min(r.bottom, slide.bottom) - top;
+        if (width < 2 || height < 2 || getComputedStyle(at).visibility === 'hidden') continue;
+        out.push({ url: at.href, name: (at.getAttribute('aria-label') || at.textContent).trim().slice(0, 200),
+          box: [(left - slide.left) / slide.width, (top - slide.top) / slide.height, width / slide.width, height / slide.height] });
+      }
+    };
+    read(el);
+    return out;
+    """
+
     /// What is photographed of an element at `box`: it and a small margin, as
     /// far as the view reaches. A slide is photographed edge to edge: its card
     /// is the slide alone, and one that fills its page has room for a margin
@@ -867,11 +924,16 @@ final class KnowledgeMapFigurePictures {
         return image.map { [key: NSImage(cgImage: $0, size: size)] }
     }
 
+    /// The page that holds `group`, figures of one page.
+    static func address(of group: [KnowledgeMapFigureCard]) -> URL? {
+        guard let first = group.first else { return nil }
+        return URL(string: "\(LocalSiteServing.scheme)://\(first.siteID.lowercased())/\(first.page)?v=\(first.version)"
+            + (first.story == true ? "&slides=" + group.map(\.figureID).joined(separator: ",") : ""))
+    }
+
     /// Photographs `group`, figures of one page, and keeps them: by cache key.
     private func photograph(_ group: [KnowledgeMapFigureCard]) async -> [String: NSImage] {
-        guard let first = group.first,
-              let url = URL(string: "\(LocalSiteServing.scheme)://\(first.siteID.lowercased())/\(first.page)?v=\(first.version)"
-                + (first.story == true ? "&slides=" + group.map(\.figureID).joined(separator: ",") : "")) else { return [:] }
+        guard let first = group.first, let url = Self.address(of: group) else { return [:] }
         let shots = await ArtifactPagePhotographer.shared.figures(url: url, elementIDs: group.map(\.figureID))
         // Saved again meanwhile: the photograph may be of either page.
         if let stamp = first.contentStamp {
