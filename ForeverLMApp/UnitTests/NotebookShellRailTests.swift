@@ -437,14 +437,23 @@ struct SpaceTabTests {
     func movesAParkedTab() throws {
         let layout = StudioCenterTabGroups(groups: [
             .init(tabs: [.goals, .chat], activeTab: .goals),
-            .init(tabs: [.artifacts], activeTab: .artifacts),
+            .init(tabs: [.courses], activeTab: .courses),
         ])
         // Shown in the second pane already, alone there: it leaves that pane
         // (which closes) for the one the learner clicked in.
-        let swapped = try #require(layout.swapping(.goals, for: .artifacts))
+        let swapped = try #require(layout.swapping(.goals, for: .courses))
         #expect(swapped.groups.count == 1)
-        #expect(swapped.groups[0].activeTab == .artifacts)
-        #expect(Set(swapped.groups[0].tabs) == [.goals, .chat, .artifacts])
+        #expect(swapped.groups[0].activeTab == .courses)
+        #expect(Set(swapped.groups[0].tabs) == [.goals, .chat, .courses])
+
+        // The Space can stand in both: the one open in the other pane stays.
+        let beside = StudioCenterTabGroups(groups: [
+            .init(tabs: [.goals, .chat], activeTab: .goals),
+            .init(tabs: [.artifacts], activeTab: .artifacts),
+        ])
+        let both = try #require(beside.swapping(.goals, for: .artifacts))
+        #expect(both.groups.map(\.activeTab) == [.artifacts, .artifacts])
+        #expect(both.groups[1] == beside.groups[1])
 
         let parked = StudioCenterTabGroups(groups: [
             .init(tabs: [.reader, .artifacts], activeTab: .reader),

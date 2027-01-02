@@ -69,12 +69,21 @@ struct CrossWindowStudioDropTests {
         #expect(side.groups[1].activeTab == .secondaryChat)
         #expect(side.groups[0].openTabs == [.chat, .reader])
 
-        // The Space, open alone in its pane, leaves that pane, which dissolves
-        // into the pane it was dropped on with what it had parked.
+        // So is the Space's: the one in the other pane stays.
         let space = try #require(layout.receiving(.artifacts, inPaneAt: 0, at: .max))
-        #expect(space.groups.count == 1)
+        #expect(space.groups[0].openTabs == [.chat, .reader, .artifacts])
         #expect(space.groups[0].activeTab == .artifacts)
-        #expect(Set(space.groups[0].tabs) == Set(StudioCenterTab.permanentTabs))
+        #expect(space.groups[1] == layout.groups[1])
+
+        // A once-per-window place, open alone in its pane, leaves that pane,
+        // which dissolves into the pane it was dropped on with what it had parked.
+        var alone = layout
+        alone.groups[1].activeTab = .tasks
+        alone.groups[1].openTabs = [.tasks]
+        let joined = try #require(alone.receiving(.tasks, inPaneAt: 0, at: .max))
+        #expect(joined.groups.count == 1)
+        #expect(joined.groups[0].activeTab == .tasks)
+        #expect(Set(joined.groups[0].tabs) == Set(StudioCenterTab.permanentTabs))
 
         #expect(layout.receiving(.tasks, inPaneAt: 5, at: 0) == nil)
     }
