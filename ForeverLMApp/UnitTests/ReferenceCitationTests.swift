@@ -178,6 +178,27 @@ struct RangeCitationEntriesTests {
         #expect(cited.first?.text.hasPrefix("5. Michikawa") == true)
     }
 
+    @Test("A list's or a range's card belongs to the whole citation, what stands between its numbers included")
+    func wholeCitationHoldsTheGap() async throws {
+        for citation in ["5,6", "5–7"] {
+            let paper = try Self.paper(citation: citation, style: .endpoints)
+            let first = try #require(paper.links["first"]), last = try #require(paper.links["last"])
+            let between = CGPoint(x: (first.maxX + last.minX) / 2, y: first.midY)
+            let entries = PDFReferenceEntries(.bytes(paper.data))
+            for link in [first, last] {
+                let whole = try #require(await entries.citationBounds(for: .init(pageIndex: 0, bounds: link)))
+                for point in [between, CGPoint(x: first.midX, y: first.midY), CGPoint(x: last.midX, y: last.midY)] {
+                    #expect(ReaderPDFReferencePreview.citation([whole], holds: point))
+                }
+                #expect(!ReaderPDFReferencePreview.citation([whole], holds: CGPoint(x: last.maxX + 20, y: last.midY)))
+            }
+        }
+        let alone = try Self.paper(citation: "5", style: .firstOnly)
+        let bounds = await PDFReferenceEntries(.bytes(alone.data))
+            .citationBounds(for: .init(pageIndex: 0, bounds: try #require(alone.links["first"])))
+        #expect(bounds == nil)
+    }
+
     @Test("An entry carries the page characters its text is read from")
     func entryCarriesItsCharacters() async throws {
         let paper = try Self.paper(citation: "5", style: .firstOnly)
