@@ -168,6 +168,25 @@ enum NarrationFolder {
         return decode(result)?.sourceID == new ? result : nil
     }
 
+    /// What a manifest a source's record names is to that source.
+    enum Fit: Equatable {
+        /// Its narration, the bytes naming it by its id on this device.
+        case own(Data)
+        /// Another text's narration: a fold of duplicates gave a paper the audio of an article that shared its address.
+        case another
+        /// Bytes this build does not read.
+        case unreadable
+    }
+
+    /// Fits a manifest the record of a source names to that source. A fold of duplicates hands the copy it keeps the
+    /// other copy's narration as it was made, naming the other copy's id (`DuplicateSources`): that is the same text
+    /// read aloud, unless one is a paper and the other is not.
+    static func fit(_ bytes: Data, wireID: String, localID: String, isPaper: Bool) -> Fit {
+        guard let manifest = decode(bytes) else { return .unreadable }
+        guard manifest.sourceID == wireID || (manifest.sourceType.lowercased() == "paper") == isPaper else { return .another }
+        return renamed(bytes, from: manifest.sourceID, to: localID).map(Fit.own) ?? .unreadable
+    }
+
     /// The replica's manifest hash in the folder's own terms: the hash of the manifest file here when that file was
     /// last in step with `remote` under another name (`renamed`), else `remote` itself.
     static func localHash(of remote: String?, sourceID: String) -> String? {
