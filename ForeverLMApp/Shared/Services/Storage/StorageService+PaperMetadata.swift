@@ -85,11 +85,12 @@ extension StorageService {
     }
 
     func finishPaperReferenceRead(
-        sourceID: String, pdfPath: String?, failure: String?, authoredBy: String, keepQueued: Bool = false
+        sourceID: String, pdfPath: String?, failure: String?, authoredBy: String, keepQueued: Bool = false, countsAttempt: Bool = true
     ) throws {
         try ensureStoreExists()
         try knowledgeStore().finishPaperReferenceRead(
-            sourceID: sourceID, pdfPath: pdfPath, failure: failure, authoredBy: authoredBy, keepQueued: keepQueued
+            sourceID: sourceID, pdfPath: pdfPath, failure: failure, authoredBy: authoredBy, keepQueued: keepQueued,
+            countsAttempt: countsAttempt
         )
     }
 

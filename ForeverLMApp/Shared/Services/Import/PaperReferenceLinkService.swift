@@ -1,5 +1,6 @@
 import Foundation
 import OSLog
+import os
 #if canImport(PDFKit)
 import PDFKit
 #endif
@@ -26,15 +27,18 @@ struct PaperReferenceCatalogs: Sendable {
     var crossrefTitleCandidates: @Sendable (String) async -> ReferenceCatalogAnswer<[SlideCitationService.ResolvedPaper]> = { _ in .answered([]) }
     /// OpenAlex's best matches for the entry's printed title (its search reads titles and
     /// abstracts, so a whole entry, authors and pages and all, finds nothing), asked only when
-    /// Crossref held no accepted record.
+    /// Crossref and PubMed held no accepted record.
     var openAlexCandidates: @Sendable (String) async -> ReferenceCatalogAnswer<[SlideCitationService.ResolvedPaper]>
     /// PubMed's citation matcher for the journal, year, volume, page and author the entry
-    /// prints, asked when Crossref and OpenAlex held no accepted record. A record with no DOI
+    /// prints, asked when Crossref held no accepted record. A record with no DOI
     /// links to its PubMed page.
     var pubmedCitation: @Sendable (String) async -> ReferenceCatalogAnswer<[SlideCitationService.ResolvedPaper]> = { _ in .answered([]) }
     /// The reference list the publisher deposited with Crossref for a paper's own DOI, asked only
     /// when the PDF's list can't be read; empty when it deposited none.
     var depositedReferences: @Sendable (String) async -> ReferenceCatalogAnswer<[DepositedReference]> = { _ in .answered([]) }
+
+    /// Whether the one catalog that allows so many searches a day (OpenAlex) has none left today.
+    var dailySearchesAreSpent: @Sendable () -> Bool = { false }
 
     static let live = PaperReferenceCatalogs(
         recordForDOI: { await ReferenceCatalogClient.record(forDOI: $0) },
@@ -42,8 +46,32 @@ struct PaperReferenceCatalogs: Sendable {
         crossrefTitleCandidates: { await ReferenceCatalogClient.crossrefTitleCandidates(forTitle: $0) },
         openAlexCandidates: { await ReferenceCatalogClient.openAlexCandidates(forEntry: $0) },
         pubmedCitation: { await ReferenceCatalogClient.pubmedCitation(forEntry: $0) },
-        depositedReferences: { await ReferenceCatalogClient.depositedReferences(forDOI: $0) }
+        depositedReferences: { await ReferenceCatalogClient.depositedReferences(forDOI: $0) },
+        dailySearchesAreSpent: { OpenAlexAllowance.isSpent() }
     )
+}
+
+/// OpenAlex's free searches for the day, about a hundred without a key. Once it refuses one (HTTP
+/// 429) it is not asked again until the time it names: every request until then is refused too,
+/// and each refusal cost a paper one of its attempts (2027-01-02: 311 in half an hour).
+enum OpenAlexAllowance {
+    private static let refusedUntil = OSAllocatedUnfairLock<Date?>(initialState: nil)
+
+    static func isSpent(now: Date = Date()) -> Bool {
+        refusedUntil.withLock { $0.map { now < $0 } ?? false }
+    }
+
+    static func noteRefusal(resetHeader: String?, now: Date = Date()) {
+        let until = now.addingTimeInterval(wait(resetHeader: resetHeader))
+        refusedUntil.withLock { $0 = until }
+    }
+
+    /// The seconds `X-RateLimit-Reset` gives, a minute past it and never over a day; an hour when
+    /// it says nothing.
+    static func wait(resetHeader: String?) -> TimeInterval {
+        guard let seconds = resetHeader.flatMap(Double.init), seconds.isFinite, seconds >= 0 else { return 3_600 }
+        return min(seconds, 86_400) + 60
+    }
 }
 
 /// The requests behind `PaperReferenceCatalogs.live`: Crossref and OpenAlex, both free and
@@ -99,7 +127,7 @@ enum ReferenceCatalogClient {
         switch await fetch(url) {
         case .failure(let reason):
             return .unavailable(reason)
-        case .success(let status, let data):
+        case .success(let status, let data, _):
             if status == 404 { return .answered(Work(message: nil)) }
             guard (200...299).contains(status) else { return .unavailable("Crossref answered HTTP \(status)") }
             guard let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
@@ -121,7 +149,7 @@ enum ReferenceCatalogClient {
         switch await fetch(url) {
         case .failure(let reason):
             return .unavailable(reason)
-        case .success(let status, let data):
+        case .success(let status, let data, _):
             guard (200...299).contains(status) else { return .unavailable("Crossref answered HTTP \(status)") }
             guard let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
                   let message = json["message"] as? [String: Any],
@@ -143,7 +171,7 @@ enum ReferenceCatalogClient {
         switch await fetch(url) {
         case .failure(let reason):
             return .unavailable(reason)
-        case .success(let status, let data):
+        case .success(let status, let data, _):
             guard (200...299).contains(status) else { return .unavailable("Crossref answered HTTP \(status)") }
             guard let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
                   let message = json["message"] as? [String: Any],
@@ -163,10 +191,12 @@ enum ReferenceCatalogClient {
         ]
         guard let url = components.url else { return .answered([]) }
         await openAlexPacer.wait(interval: openAlexInterval)
+        if OpenAlexAllowance.isSpent() { return .unavailable("OpenAlex has no free searches left today") }
         switch await fetch(url) {
         case .failure(let reason):
             return .unavailable(reason)
-        case .success(let status, let data):
+        case .success(let status, let data, let reset):
+            if status == 429 { OpenAlexAllowance.noteRefusal(resetHeader: reset) }
             guard (200...299).contains(status) else { return .unavailable("OpenAlex answered HTTP \(status)") }
             guard let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
                   let results = json["results"] as? [[String: Any]] else {
@@ -198,7 +228,7 @@ enum ReferenceCatalogClient {
         switch await fetch(url) {
         case .failure(let reason):
             return .unavailable(reason)
-        case .success(let status, let data):
+        case .success(let status, let data, _):
             guard (200...299).contains(status) else { return .unavailable("PubMed answered HTTP \(status)") }
             guard let body = String(data: data, encoding: .utf8) else {
                 return .unavailable("PubMed answered with something that is not a citation match")
@@ -235,7 +265,7 @@ enum ReferenceCatalogClient {
         switch await fetch(url) {
         case .failure(let reason):
             return .unavailable(reason)
-        case .success(let status, let data):
+        case .success(let status, let data, _):
             guard (200...299).contains(status) else { return .unavailable("PubMed answered HTTP \(status)") }
             guard let record = parsePubMedSummary(data, pmid: pmid) else {
                 return .unavailable("PubMed answered with something that is not a record")
@@ -304,7 +334,8 @@ enum ReferenceCatalogClient {
     }
 
     private enum Fetched {
-        case success(status: Int, data: Data)
+        /// `reset`: the seconds until a catalog's daily allowance starts again, where it says so.
+        case success(status: Int, data: Data, reset: String?)
         case failure(String)
     }
 
@@ -314,7 +345,10 @@ enum ReferenceCatalogClient {
         request.setValue("ForeverLM (mailto:support@foreverlm.com)", forHTTPHeaderField: "User-Agent")
         do {
             let (data, response) = try await (CrossrefQueue.serves(url) ? CrossrefQueue.shared.data(for: request) : URLSession.shared.data(for: request))
-            return .success(status: (response as? HTTPURLResponse)?.statusCode ?? 0, data: data)
+            let http = response as? HTTPURLResponse
+            return .success(
+                status: http?.statusCode ?? 0, data: data, reset: http?.value(forHTTPHeaderField: "X-RateLimit-Reset")
+            )
         } catch {
             return .failure(error.localizedDescription)
         }
@@ -347,7 +381,8 @@ enum ReferenceCatalogClient {
 ///
 /// Durable and resumable: the list is stored before any catalog is asked, each answer is stored
 /// as it comes, and a catalog that does not answer leaves its entries to be asked again at the
-/// next drain, up to `maximumPaperReferenceReadAttempts`. A failure never blocks reading the
+/// next drain, up to `maximumPaperReferenceReadAttempts` (waiting for OpenAlex's next day
+/// costs none). A failure never blocks reading the
 /// paper: nothing here touches the source itself.
 actor PaperReferenceLinkService {
 
@@ -388,6 +423,9 @@ actor PaperReferenceLinkService {
     private let readEntries: EntryReader?
     private let findDOI: DOIFinder?
     private var isDraining = false
+    /// Papers with entries left for a catalog whose searches for the day are used up: the queue
+    /// passes over them until it takes searches again.
+    private var waitingForSearches = Set<String>()
     private static let running = RunningSources()
 
     init(
@@ -476,6 +514,8 @@ actor PaperReferenceLinkService {
         }
 
         let unanswered = try await askCatalogs(sourceID: sourceID) + (listUnanswered ? 1 : 0)
+        let waitsForSearches = unanswered > 0 && catalogs.dailySearchesAreSpent()
+        if waitsForSearches { waitingForSearches.insert(sourceID) }
         if hadNoList, readCount > 0 {
             await askModel(about: article)
             try await storage.markPaperReferenceWebSearchOwed(sourceID: sourceID)
@@ -487,7 +527,8 @@ actor PaperReferenceLinkService {
             pdfPath: pdfPath,
             failure: unanswered == 0 ? nil : "\(unanswered) reference(s) were not answered by a catalog",
             authoredBy: "app",
-            keepQueued: findDOI != nil && webOwed > 0
+            keepQueued: findDOI != nil && webOwed > 0,
+            countsAttempt: !waitsForSearches
         )
         let stored = try await storage.loadPaperReferences(sourceID: sourceID)
         return Outcome(
@@ -784,7 +825,7 @@ actor PaperReferenceLinkService {
     /// The entry after the catalogs were asked, and whether they answered. An entry that prints a
     /// DOI keeps it and takes the record's title, authors, venue and year; one that prints
     /// nothing is matched against Crossref's whole-entry search, then Crossref by the printed
-    /// title, then OpenAlex; one that prints another address (an arXiv id, a web page) has
+    /// title, then PubMed, then OpenAlex; one that prints another address (an arXiv id, a web page) has
     /// nothing to look up.
     static func resolved(
         _ reference: PaperReference,
@@ -826,21 +867,22 @@ actor PaperReferenceLinkService {
                 }
             }
             if match == nil {
-                switch await catalogs.openAlexCandidates(Self.openAlexSearchText(of: reference.text)) {
+                switch await catalogs.pubmedCitation(reference.text) {
                 case .unavailable(let reason):
+                    // Never waited for: OpenAlex is asked next and settles the entry. Its matcher
+                    // sent every request to a web page on 2027-01-02, and waiting for it left
+                    // every unmatched entry unanswered.
                     noteUnanswered(reason)
-                    return (reference, false)
                 case .answered(let more):
                     match = PaperReferenceCatalogMatch.accepted(entry: reference.text, among: more)
                 }
             }
+            // Last, as its free searches are few a day (`OpenAlexAllowance`).
             if match == nil {
-                switch await catalogs.pubmedCitation(reference.text) {
+                switch await catalogs.openAlexCandidates(Self.openAlexSearchText(of: reference.text)) {
                 case .unavailable(let reason):
-                    // The last and smallest of the four: Crossref and OpenAlex did answer, so the
-                    // entry is settled without it. Its matcher sent every request to a web page on
-                    // 2027-01-02, and waiting for it left every unmatched entry unanswered.
                     noteUnanswered(reason)
+                    return (reference, false)
                 case .answered(let more):
                     match = PaperReferenceCatalogMatch.accepted(entry: reference.text, among: more)
                 }
@@ -919,17 +961,18 @@ actor PaperReferenceLinkService {
         } catch {
             referenceLinkLogger.error("Could not queue empty reference reads again: \(error.localizedDescription, privacy: .public)")
         }
+        if !catalogs.dailySearchesAreSpent() { waitingForSearches = [] }
         var papersRead = 0
         while !Task.isCancelled {
             if ProcessInfo.processInfo.isLowPowerModeEnabled { break }
             let next: [PaperReferenceReadCandidate]
             do {
-                next = try await storage.paperReferenceReadCandidates(limit: 1)
+                next = try await storage.paperReferenceReadCandidates(limit: waitingForSearches.count + 1)
             } catch {
                 referenceLinkLogger.error("Could not read the reference queue: \(error.localizedDescription, privacy: .public)")
                 break
             }
-            guard let candidate = next.first else { break }
+            guard let candidate = next.first(where: { !waitingForSearches.contains($0.sourceID) }) else { break }
             do {
                 let outcome = try await resolve(sourceID: candidate.sourceID)
                 papersRead += 1

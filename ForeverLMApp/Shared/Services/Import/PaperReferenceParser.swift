@@ -55,7 +55,9 @@ enum PaperReferenceParser {
     /// 11 (2027-01-02): lists whose entries were left unanswered while PubMed's matcher was down
     /// are asked of the catalogs once more. The re-read of every list that 9 and 10 began stays
     /// held back (`rereadsListsBefore`): new papers use their rules, lists already read are kept.
-    static let version = 11
+    /// 12 (2027-01-02): the same once more for lists whose attempts went to OpenAlex while its
+    /// free searches for the day were used up.
+    static let version = 12
 
     /// The last version that changed what a list already read holds. A list an older one read is
     /// read again; a version since then only finds lists where none was found, so only a paper

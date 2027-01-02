@@ -252,9 +252,10 @@ extension KnowledgeStore {
 
     /// Ends a read: `failure` nil finishes it; a failure (a catalog that did not answer) counts
     /// an attempt and leaves the paper queued until it has had its attempts. The counts are
-    /// taken from the entries as stored.
+    /// taken from the entries as stored. Without `countsAttempt` a failure costs no attempt: the
+    /// catalog has no searches left today.
     func finishPaperReferenceRead(
-        sourceID: String, pdfPath: String?, failure: String?, authoredBy: String, keepQueued: Bool = false
+        sourceID: String, pdfPath: String?, failure: String?, authoredBy: String, keepQueued: Bool = false, countsAttempt: Bool = true
     ) throws {
         try execute("""
             INSERT INTO paper_reference_reads (source_id, state, enqueued_at)
@@ -264,7 +265,7 @@ extension KnowledgeStore {
         let attempts = Int(try scalarInteger(
             "SELECT attempt_count FROM paper_reference_reads WHERE source_id = ?", [.text(sourceID)]
         ) ?? 0)
-        let nextAttempts = failure == nil ? 0 : attempts + 1
+        let nextAttempts = failure == nil ? 0 : attempts + (countsAttempt ? 1 : 0)
         let finished = failure == nil
             ? !keepQueued
             : nextAttempts >= Self.maximumPaperReferenceReadAttempts
