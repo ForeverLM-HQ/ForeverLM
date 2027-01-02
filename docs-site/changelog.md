@@ -6,6 +6,7 @@ ForeverLM follows [semantic versioning](https://semver.org) against its public s
 
 ## Unreleased
 
+- **A reference no longer links to an editorial that only shares its volume and page.** A record without authors is now taken only when the reference prints its title too.
 - **Audio of an article saved twice plays again.** When two copies of an article became one, the audio made for the other copy no longer opened, and Listen on the iPhone could not get past it. It now plays. A paper that was given the audio of an article with the same address no longer shows that audio.
 - **On the iPhone and iPad, a deck with speaker notes opens with them showing** under the slide.
 - **The ForeverLM logo is on the opening screen of the iPhone and iPad app.** The screen shown while the app starts now names the logo itself instead of the app icon, which iOS may not draw there.

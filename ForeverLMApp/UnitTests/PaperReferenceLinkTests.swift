@@ -467,6 +467,9 @@ struct PaperReferenceLinkingTests {
         )
         let withPage = "Holt ZA. A different paper about something else entirely. J Example 2024; 36: 12-20."
         #expect(PaperReferenceCatalogMatch.accepted(entry: withPage, among: [placed])?.doi == "10.1000/placed")
+        // An editorial in the same volume, its page printed by chance: the title is another.
+        let other = "Holt ZA, Park M. Moss ageing in the wild. J Example 2024; 36: 12-20."
+        #expect(PaperReferenceCatalogMatch.accepted(entry: other, among: [placed]) == nil)
     }
 
     @Test("A title, year, volume and first page that all agree name the paper even when the catalog's first author is not printed")
