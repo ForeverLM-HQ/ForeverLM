@@ -2012,6 +2012,9 @@ final class StudioWorkspaceWindowCoordinator {
         content.readerPage = state.externalReaderPage
         content.history = state.historyForRestart
         content.canvasHistory = state.canvasHistory.kept
+        content.spaceBehind = state.spaceBehind
+        content.pageTabs = state.pageTabsForRestart
+        if content.pageTabs != nil { content.panes = panes.map(\.id) }
         return content
     }
 

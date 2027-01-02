@@ -189,7 +189,7 @@ extension StudioViewModel {
     ) {
         let destination = destinationWindowState ?? activeWindowState
         let place = placeAsking(forConceptCard: cardID, in: destination)
-        if destination.spaceDestinationKey != place.key { destination.spaceDestinationKey = place.key }
+        destination.turnSpace(to: place.key)
         // In its deck it stands beside a chat that is on screen, as a slide does
         // (`showSlideOrDeck`).
         let chat: StudioCenterTab? = place.deckID != nil && destination.centerTabGroups.groups.contains { $0.activeTab == .chat } ? .chat : nil

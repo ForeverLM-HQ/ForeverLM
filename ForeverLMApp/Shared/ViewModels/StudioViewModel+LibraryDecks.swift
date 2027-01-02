@@ -107,7 +107,7 @@ extension StudioViewModel {
     func openLibraryDeck(_ deckID: String, in destinationWindowState: StudioWindowState? = nil) {
         let window = destinationWindowState ?? activeWindowState
         let key = SpaceDestination.deck(deckID).key
-        if window.spaceDestinationKey != key { window.spaceDestinationKey = key }
+        window.turnSpace(to: key)
         openArtifactsInReader(in: window)
     }
 
@@ -183,7 +183,7 @@ extension StudioViewModel {
     /// The Space on a deck, beside `companion` or a chat that is on screen.
     private func showDeckPlace(_ deckID: String, in window: StudioWindowState, beside companion: StudioCenterTab?) {
         let key = SpaceDestination.deck(deckID).key
-        if window.spaceDestinationKey != key { window.spaceDestinationKey = key }
+        window.turnSpace(to: key)
         let chat: StudioCenterTab? = window.centerTabGroups.groups.contains { $0.activeTab == .chat } ? .chat : nil
         if let companion = companion ?? chat {
             revealCenterTab(.artifacts, beside: companion, in: window)

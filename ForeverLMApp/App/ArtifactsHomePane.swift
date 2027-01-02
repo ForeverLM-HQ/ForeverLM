@@ -76,7 +76,10 @@ struct ArtifactsHomePane: View {
                 Divider()
             }
             // Each place as it was left, for Back: its scroll, search, filters.
-            KeptPlaces(place: SpaceVisit(id: windowState?.spaceVisitID, destination: destination)) { visit, isShown in
+            KeptPlaces(
+                place: SpaceVisit(id: windowState?.spaceVisitID, destination: destination),
+                limit: max(3, min(6, windowState?.pageTabs(of: .artifacts, in: nil)?.tabs.count ?? 0))
+            ) { visit, isShown in
                 KeptSpacePlace(paneText: $searchText, mark: "space.search:\(visit.destination.key)", isShown: isShown) { text in
                     SpaceBrowseView(
                         destination: visit.destination,
@@ -160,7 +163,7 @@ struct ArtifactsHomePane: View {
 
     private func select(_ place: SpaceDestination) {
         guard let windowState else { return }
-        if windowState.spaceDestinationKey != place.key { windowState.spaceDestinationKey = place.key }
+        windowState.turnSpace(to: place.key)
     }
 
     /// The sidebar's search: every place at once, All with its field focused,

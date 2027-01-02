@@ -77,9 +77,12 @@ enum StudioPaneSwap {
     }
 
     /// What a pane's + offers as a new tab: the places a pane most often
-    /// becomes, and the Space.
+    /// becomes, the Reader and the Space. Each pick is another tab, also of a
+    /// place that is open (`StudioViewModel.openNewTab`).
     static var newTabDestinations: [Destination] {
-        offered(centerDestinations + [.init(tab: .artifacts)])
+        var places = centerDestinations
+        places.insert(.init(tab: .reader), at: min(1, places.count))
+        return offered(places + [.init(tab: .artifacts)])
     }
 
     private static func offered(_ destinations: [Destination]) -> [Destination] {
