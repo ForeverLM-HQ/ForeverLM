@@ -754,6 +754,7 @@ private struct ReaderHighlightReferenceRow: View {
     /// Called when the row opens the paper, so the card can close behind it.
     let opened: () -> Void
 
+    @ReaderCitedSourceRoute() private var citedSource
     @State private var isAdding = false
 
     var body: some View {
@@ -815,7 +816,13 @@ private struct ReaderHighlightReferenceRow: View {
 
     private func open() {
         guard let url = URL(string: reference.url) else { return }
-        vm.openWebCitation(url, title: reference.title.isEmpty ? reference.citation : reference.title)
+        let title = reference.title.isEmpty ? reference.citation : reference.title
+        if let id = vm.savedPaperID(forLink: url, title: title) ?? vm.librarySourceID(forURL: reference.url),
+           !vm.isPaywalledWithoutPDF(id) {
+            citedSource.opener(vm)(id, false)
+        } else {
+            vm.openWebCitation(url, title: title)
+        }
         opened()
     }
 

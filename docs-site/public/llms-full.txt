@@ -2498,7 +2498,9 @@ On the Mac, open a source in the Reader and click the **speaker at the bottom le
 
 Click the same speaker to reopen the player, pause, skip, change speed or stop. Audio continues when you close the Reader or switch to Chat. Click the title in the player to return to the source. If you open a different source, you can choose it in the player without having to stop the first one yourself.
 
-You can drag the speaker to reorder it or right-click to hide it. If you hide it, **Listen** moves to the Reader’s **⋯** menu. Bring the speaker back from **⋯ → Show in Sidebar → Listening** on the left strip.
+**Listen** is also in the Reader’s **⋯** menu at the top right. While the source is being read aloud, the menu has **Pause Listening** and **Stop Listening** instead.
+
+You can drag the speaker to reorder it or right-click to hide it. Bring the speaker back from **⋯ → Show in Sidebar → Listening** on the left strip.
 
 You can also right-click inside the Reader and choose **Text to Speech**. To prepare the complete audio without starting playback, right-click the source in Studio and choose **Generate Audio**.
 
@@ -7357,6 +7359,19 @@ ForeverLM follows [semantic versioning](https://semver.org) against its public s
 - **Links in a page on the iPhone are the app's blue**, not the web's old default.
 - **iPhone Home follows the text size you set in iOS.** Its menu, suggestions and composer stayed one size under Larger Text.
 - **iPhone Home in dark mode shows its edges:** the menu slides out from under a visible sheet, and the composer and round buttons are raised from the black. The composer grows up to five lines for a long question; Return starts a new line.
+
+## 1.7.66 (build 466) — 2027-01-02
+
+**Highlights:**
+- **A citation no longer replaces the paper you are reading.** Open and Add to Library open its paper in a new tab.
+- **Listen is in the Reader's ⋯ menu, always,** and the buttons in the audio player line up.
+- **Substack Notes are saved as the Note,** also when you are signed in to Substack.
+
+- **A citation no longer replaces the paper you are reading.** **Add to Library** and **Open** on a citation now open its paper in a new tab, and your paper stays where you were in it. The same goes for papers cited in a highlight's note or a video.
+- **The buttons in the Mac's audio player line up.** Sections, Settings and Stop stand on one line with the title, and speed, back, play, forward and the sleep timer are the same size and evenly spaced.
+- **Listen is in the Reader's ⋯ menu, always.** Every source that can be read aloud has it there, on the Mac, with Pause and Stop while it plays. It was there only when the speaker at the bottom left was hidden. That speaker also no longer goes missing when the source you are reading moves to another pane.
+- **Substack Notes are saved as the Note also when you are signed in to Substack.** Substack sends someone signed in a different page, and ForeverLM kept the feed around the Note from it. Notes saved that way before are read again.
+- **Your Substack likes come in at once when your AI assistant names the profile,** not up to an hour later.
 
 ## 1.7.65 (build 465) — 2027-01-01
 

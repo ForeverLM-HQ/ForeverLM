@@ -423,6 +423,8 @@ class StudioViewModel {
     @ObservationIgnored var substackDomainsWithoutAnswer: Set<String> = []
     /// Substack sources this launch has read the byline of again.
     @ObservationIgnored var substackBylineAttemptedIDs: Set<String> = []
+    /// The profile whose likes this launch has read.
+    @ObservationIgnored var substackLikesProfileRead: String?
     /// Short Substack posts this launch has looked at for the feed around them.
     @ObservationIgnored var substackFeedCheckedIDs: Set<String> = []
 

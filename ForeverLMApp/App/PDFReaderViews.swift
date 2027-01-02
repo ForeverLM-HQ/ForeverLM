@@ -1532,7 +1532,7 @@ struct PDFKitInlineView: NSViewRepresentable {
     /// The reader's opt-out, for a paper whose figures are worth reading the way
     /// they were published.
     @PreferenceStorage(Prefs.Readers.originalPageColors) private var originalPageColors
-    @Environment(\.readerOpensCitedSource) private var opensCitedSource
+    @ReaderCitedSourceRoute() private var citedSource
 
     private var darkensPage: Bool {
         ReaderDarkMode.darkensPage(in: colorScheme, originalPageColors: originalPageColors)
@@ -1638,8 +1638,8 @@ struct PDFKitInlineView: NSViewRepresentable {
         context.coordinator.applyQuestionLayerIfNeeded(in: nsView, vm: vm)
     }
 
-    /// A citation card opens its paper where this reader lives: a Source
-    /// Reader window hands its own route down; the Studio's Reader moves to it.
+    /// A citation card opens its paper beside this reader: in a new tab, or in
+    /// a window of its own from a Source Reader window.
     private func configureReferencePreview(_ preview: ReaderPDFReferencePreview, place: ReaderPDFPlace) {
         preview.documentData = documentData
         preview.chapterFiles = chapterFiles
@@ -1654,9 +1654,7 @@ struct PDFKitInlineView: NSViewRepresentable {
             guard let vm, let sourceID = entry.sourceID else { return nil }
             return await vm.storedReference(number: entry.number, entryText: entry.text, inSource: sourceID)
         }
-        preview.openSource = opensCitedSource ?? { [weak vm] sourceID in
-            Task { await vm?.revealSourceInReader(sourceID) }
-        }
+        preview.openSource = citedSource.opener(vm)
         preview.linkPrintedCitations()
     }
 
