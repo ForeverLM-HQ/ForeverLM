@@ -222,8 +222,9 @@ enum PaperReferenceCatalogMatch {
         if titlePrinted { return true }
         // The title is not printed in full (a subtitle a list leaves out, a word a line break
         // broke): the record's volume and first page, printed beside its author and year, name
-        // the paper as surely.
-        guard locatorPrinted, !PaperReferenceIdentity.years(in: entry).isEmpty else { return false }
+        // the paper as surely. Not a record that names no authors: nothing then tells an editorial
+        // from the paper printed there.
+        guard locatorPrinted, record.authors != nil, !PaperReferenceIdentity.years(in: entry).isEmpty else { return false }
         return true
     }
 
