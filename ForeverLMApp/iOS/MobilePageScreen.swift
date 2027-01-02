@@ -28,6 +28,8 @@ struct MobilePageScreen: View {
     @State private var wasHere = false
     /// How looking for the page in iCloud ended; nil while it is still being looked for.
     @State private var search: MobilePageSearch?
+    /// What the link named is a slide in no deck (one on a canvas), which is shown by itself.
+    @State private var slide: MobileSpaceSlide?
     @FocusState private var titleFocused: Bool
 
     /// How wide the page is drawn, which sets where the editor's text starts.
@@ -53,17 +55,31 @@ struct MobilePageScreen: View {
     /// Looks for the page in iCloud until it is found or the sync has ended without it; the screen turns
     /// to the page by itself when it arrives.
     private func findPage() async {
+        // A slide is not among the pages. One in a deck opens there (`MobileSpaceItemScreen`) once the
+        // store has read it.
+        await store.refresh()
+        if await findSlide() { return }
         let found = await MobileSyncSession.startIfEnabled()?.findPage(pageID) ?? .notFound
         // What arrived is read before the screen can say the page is missing.
         await store.refresh()
+        if await findSlide() { return }
         guard !Task.isCancelled else { return }
         search = found
+    }
+
+    private func findSlide() async -> Bool {
+        guard page == nil, let found = await store.slide(pageID) else { return false }
+        slide = found
+        return true
     }
 
     var body: some View {
         MobileSpaceAvailability {
             if let page {
                 pageView(page)
+            } else if let slide {
+                MobileSlideView(slide: slide) { openURL($0) }
+                    .accessibilityIdentifier("page.slide")
             } else if wasHere {
                 ContentUnavailableView {
                     Label("Page Not Here", systemImage: "doc.text")
@@ -83,7 +99,7 @@ struct MobilePageScreen: View {
         .onChange(of: page != nil, initial: true) { _, isHere in
             if isHere { wasHere = true }
         }
-        .navigationTitle(page.map(MobileSpacePageTitle.display) ?? "Page")
+        .navigationTitle(page.map(MobileSpacePageTitle.display) ?? slide?.title ?? "Page")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             // The name is the page's own first line; the bar keeps it for Back and VoiceOver only.

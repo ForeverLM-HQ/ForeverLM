@@ -131,7 +131,12 @@ extension KnowledgeStore {
         try execute("""
             UPDATE paper_reference_reads SET
                 state = 'queued', attempt_count = 0, last_error = NULL, enqueued_at = ?
-            WHERE state = 'read' AND (parser_version < ? OR (parser_version < ? AND entry_count = 0))
+            WHERE state = 'read' AND (parser_version < ? OR (parser_version < ? AND (entry_count = 0 OR EXISTS (
+                -- Attempts used up while a catalog did not answer: asked once more, the list kept.
+                SELECT 1 FROM paper_references e
+                WHERE e.source_id = paper_reference_reads.source_id
+                  AND e.url IS NULL AND e.catalog_checked_at IS NULL AND e.link_origin != 'agent'
+              ))))
               AND COALESCE(authored_by, 'app') = 'app'
         """, [
             .real(Date().timeIntervalSinceReferenceDate),

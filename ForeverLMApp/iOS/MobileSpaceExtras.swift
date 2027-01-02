@@ -38,9 +38,13 @@ struct MobileSpaceItemScreen: View {
         // A set of cards that became a deck: its deck, at the slide the link names.
         let deckID = store.storyMoves.place(of: pageID)?.deckID ?? ""
         let isMoved = store.decks.deck(deckID)?.isTrashed == false
+        let slideDeckID = item == nil ? store.deckID(holdingSlide: pageID) : nil
         switch item?.spaceKind {
         case _ where isMoved:
             MobileSpaceDeckScreen(deckID: deckID, movedFrom: pageID)
+        case nil where slideDeckID != nil:
+            // A slide is no page of its own: its deck, open at it, so Close leaves the learner among the others.
+            MobileSpaceDeckScreen(deckID: slideDeckID ?? "", opensSlide: pageID)
         case .animation:
             if let item {
                 if let url = MobileSpacePageMenuItems.webAddress(item) {

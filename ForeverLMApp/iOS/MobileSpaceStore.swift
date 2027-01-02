@@ -66,6 +66,15 @@ final class MobileSpaceStore {
     private(set) var isLoading = false
     /// The place inside a concept card a link asked for; the card's screen takes it and clears it.
     var conceptPart: ConceptPartRequest?
+    /// The page the last followed link named, new each time: a deck already open at a slide shows that
+    /// slide again when its link is tapped again.
+    private(set) var followedPage: FollowedPage?
+
+    struct FollowedPage: Equatable {
+        let id: String
+        private let token = UUID()
+        init(id: String) { self.id = id }
+    }
 
     @ObservationIgnored private let connect: Connect
     @ObservationIgnored private let now: @Sendable () -> Date
@@ -109,11 +118,26 @@ final class MobileSpaceStore {
     /// the card's screen; a link that names none leaves nothing for a later screen to take.
     func notePart(of link: MobileDeepLink, from url: URL) {
         conceptPart = nil
-        guard case .doc(let id) = link, let part = ConceptCardLink.part(from: url) ?? MobileDeepLink.canvasCard(url)?.part else { return }
+        guard case .doc(let id) = link else { return }
+        followedPage = FollowedPage(id: id)
+        guard let part = ConceptCardLink.part(from: url) ?? MobileDeepLink.canvasCard(url)?.part else { return }
         conceptPart = ConceptPartRequest(cardID: id, part: part)
     }
 
     // MARK: Reading
+
+    /// The deck a link to a slide opens: one in use that holds it, once this phone holds the slide.
+    func deckID(holdingSlide id: String) -> String? {
+        slides[id.lowercased()] == nil ? nil : decks.holding(id).first?.id
+    }
+
+    /// A slide by its id, also one in no deck; nil for anything else and while the phone does not hold it.
+    func slide(_ id: String) async -> MobileSpaceSlide? {
+        guard let backend = await connect() else { return nil }
+        return try? await backend.writer.replica.read {
+            try MobileSpaceReadModel.slides([id.lowercased()], in: $0.connection)[id.lowercased()]
+        }
+    }
 
     /// When each thing the learner explained comes back, as the replica holds it now; nil where it
     /// cannot be read.

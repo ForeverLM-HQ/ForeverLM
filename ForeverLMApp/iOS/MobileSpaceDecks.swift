@@ -154,11 +154,14 @@ struct MobileSpaceDeckScreen: View {
     let deckID: String
     /// The set of cards it was, when a link to that one opened it.
     var movedFrom: String?
+    /// The slide a link named, shown as the deck opens.
+    var opensSlide: String?
     @Environment(MobileSpaceStore.self) private var store
     @Environment(\.spaceNavigation) private var navigation
     @Environment(\.openURL) private var openURL
     @State private var showing: MobileDeckShowing?
     @State private var review: ConceptReview?
+    @State private var hasOpenedSlide = false
 
     /// A slide deeper than this stands as far in as the last level that has room beside its picture.
     private static let deepestIndent = 4
@@ -250,7 +253,22 @@ struct MobileSpaceDeckScreen: View {
                   let item = slides.first(where: { $0.slide.id.lowercased() == id }) else { return }
             show(item.slide, among: slides.map(\.slide))
         }
+        // Once as the deck opens, and again each time the slide's link is followed.
+        .onAppear {
+            guard !hasOpenedSlide else { return }
+            hasOpenedSlide = true
+            showLinked(among: slides.map(\.slide))
+        }
+        .onChange(of: store.followedPage) { _, followed in
+            guard let followed, followed.id == opensSlide else { return }
+            showLinked(among: slides.map(\.slide))
+        }
         .accessibilityIdentifier("space.list.deck")
+    }
+
+    private func showLinked(among all: [MobileSpaceSlide]) {
+        guard let id = opensSlide?.lowercased(), let slide = all.first(where: { $0.id.lowercased() == id }) else { return }
+        show(slide, among: all)
     }
 
     private func show(_ slide: MobileSpaceSlide, among all: [MobileSpaceSlide]) {
