@@ -367,6 +367,7 @@ final class MobileAudioReviewViewModel: NSObject, ObservableObject {
     var narrationScanRequested = false
     /// Turns the replica's changes into at most one library reload per interval.
     private var replicaReloads: MobileReloadCoalescer?
+    private var narrationArrivals: MobileReloadCoalescer?
     var lastSourceSyncErrorMessage: String?
     var shouldResumePlaybackAfterSpeech = false
     var lastPlaybackPositionSaveAt: Date?
@@ -467,15 +468,20 @@ final class MobileAudioReviewViewModel: NSObject, ObservableObject {
             .store(in: &cancellables)
         // A round of the phone's session keeps the replica current; the library is read again whenever it
         // changes. Every write and every settled round posts it, so it is coalesced (`MobileReloadCoalescer`),
-        // and the narration folder is not walked again for it: only a launch or a foreground reads that.
+        // and the narration folder is not walked again for it: a launch or a foreground reads that, and a
+        // change only looks for narrations the list does not have yet (`takeInArrivedNarrations`).
         replicaReloads = MobileReloadCoalescer { [weak self] in
             _ = await self?.load(forceRefresh: true, scansNarrations: false)
+        }
+        narrationArrivals = MobileReloadCoalescer { [weak self] in
+            await self?.takeInArrivedNarrations()
         }
         NotificationCenter.default
             .publisher(for: .mobileReplicaDidChange)
             .sink { [weak self] _ in
                 Task { @MainActor in
                     self?.replicaReloads?.changed()
+                    self?.narrationArrivals?.changed()
                 }
             }
             .store(in: &cancellables)

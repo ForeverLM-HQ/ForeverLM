@@ -182,7 +182,9 @@ actor MobileSyncSession {
         let coordinator = coordinator
         let (finished, finish) = AsyncStream.makeStream(of: Void.self, bufferingPolicy: .bufferingNewest(1))
         Task(priority: .userInitiated) {
-            await coordinator.runRound()
+            // To its end: right after launch the phone is still starting, and `runRound` returns at once then,
+            // which read as "the server has nothing" and made the narration a second time.
+            _ = await coordinator.runRoundToEnd()
             finish.yield()
         }
         let timer = Task {
@@ -191,6 +193,32 @@ actor MobileSyncSession {
         }
         for await _ in finished { break }
         timer.cancel()
+    }
+
+    /// Brings in one of the learner's sources as the server holds it now, by its name, so what it names (a
+    /// narration) is known without waiting for everything that changed before it. Returns whether the learner's
+    /// own library has it; throws when iCloud did not answer within `timeout`, which is not the same as "no".
+    nonisolated func fetchSource(_ id: String, within timeout: Duration) async throws -> Bool {
+        let engine = coordinator.engine
+        let (answers, answer) = AsyncThrowingStream.makeStream(of: Bool.self)
+        let asking = Task(priority: .userInitiated) {
+            do {
+                answer.yield(try await engine.fetchRecord(.source, id: id, in: PrivateSyncZones.catalog))
+                answer.finish()
+            } catch {
+                answer.finish(throwing: error)
+            }
+        }
+        let timer = Task {
+            try? await Task.sleep(for: timeout)
+            answer.finish(throwing: URLError(.timedOut))
+        }
+        defer {
+            asking.cancel()
+            timer.cancel()
+        }
+        for try await found in answers { return found }
+        throw CancellationError()
     }
 
     /// Looks in iCloud for a page a link opened that this phone does not hold yet: by its name in the

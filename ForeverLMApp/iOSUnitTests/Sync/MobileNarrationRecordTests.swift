@@ -418,6 +418,48 @@ struct MobileNarrationRecordTests {
         #expect(await asked.count == 1, "a round asked for a moment ago is not asked for again")
     }
 
+    @Test("A Listen makes nothing until the server said there is no narration, and plays the one the server names")
+    func makesNothingUnlessTheServerSaysNone() async throws {
+        let rig = try await Rig()
+        defer { rig.cleanUp() }
+        let (expected, _) = try Self.narrate("src-1")
+        let contents = try String(contentsOf: SyncedArticleAudioStore.manifestURL(sourceID: "src-1"), encoding: .utf8)
+        let file = try await rig.phone.upload(contents, owner: "src-1", role: "audio.x-ai-grok-tts.rex",
+                                              mime: "application/json", into: rig.phone.personal)
+        let writer = rig.writer, satellites = rig.phone.satellites
+        func library(_ name: String, _ ask: @escaping @Sendable (String) async throws -> Bool) -> MobileNarrationLibrary {
+            MobileNarrationLibrary(folder: .init(root: rig.root.appendingPathComponent(name, isDirectory: true)),
+                                   session: { (writer: writer, satellites: satellites) }, catchUp: { _ in }, askServer: ask)
+        }
+
+        let silent = library("silent") { _ in throw URLError(.timedOut) }
+        rig.use(silent)
+        await #expect(throws: MobileTextToSpeechPreparationError.self, "no answer is not a no") {
+            _ = try await silent.existingNarration(sourceID: "src-1", waiting: {})
+        }
+
+        let empty = library("empty") { _ in true }
+        rig.use(empty)
+        let none = try await empty.existingNarration(sourceID: "src-1", waiting: {})
+        #expect(none == nil, "the server has none: one may be made")
+
+        // The Mac's pointer is on the server and not in the replica until the source is asked for by name.
+        let behind = library("behind") { id in
+            try await writer.transaction { try $0.saveNarration(sourceID: id, zoneKey: F.catalog, manifest: file) }
+            return true
+        }
+        rig.use(behind)
+        let found = try await behind.existingNarration(sourceID: "src-1", waiting: {})
+        #expect(found == expected)
+
+        // A narration that reached the replica is laid down without a Listen, and told of once.
+        let arriving = library("arriving") { _ in true }
+        rig.use(arriving)
+        #expect(await arriving.layDownArrivals(known: []))
+        #expect(SyncedArticleAudioStore.publishedManifest(sourceID: "src-1") == expected)
+        #expect(await arriving.layDownArrivals(known: []) == false)
+    }
+
     @Test("A pending narration is adopted when its pointer arrives in a sync round", .timeLimit(.minutes(1)))
     func waitsForReplicaChanges() async throws {
         let rig = try await Rig()
